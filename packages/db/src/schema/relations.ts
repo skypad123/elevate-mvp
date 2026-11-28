@@ -1,5 +1,6 @@
 import { defineRelations } from 'drizzle-orm'
 import { identities, magicLinks, sessions, userRoles, users } from './auth'
+import { classFiles, classJoiningDetails, classPlanLessons } from './class-materials'
 import { attendanceEventLocations, attendanceEvents, classBlocks, classes } from './classes'
 import { enrollments, payments, promoCodes, refunds } from './commerce'
 import {
@@ -55,6 +56,9 @@ const tables = {
   classBlocks,
   attendanceEvents,
   attendanceEventLocations,
+  classPlanLessons,
+  classFiles,
+  classJoiningDetails,
   seatRefunds,
   classCancellations,
   payoutRuns,
@@ -276,6 +280,8 @@ export const relations = defineRelations(tables, (r) => ({
       to: r.enrollments.id,
       optional: false,
     }),
+    /** Null on a self-paced certificate. */
+    class: r.one.classes({ from: r.certificates.classId, to: r.classes.id }),
   },
   classes: {
     profile: r.one.profiles({ from: r.classes.profileId, to: r.profiles.id, optional: false }),
@@ -291,10 +297,19 @@ export const relations = defineRelations(tables, (r) => ({
       from: r.classes.id,
       to: r.classCancellations.classId,
     }),
+    planLessons: r.many.classPlanLessons({ from: r.classes.id, to: r.classPlanLessons.classId }),
+    files: r.many.classFiles({ from: r.classes.id, to: r.classFiles.classId }),
+    // No relation to `classJoiningDetails`, on purpose: no `with: { ... }` on a class can load the
+    // joining link. `ClassJoiningService` queries that table by `classId`.
   },
   classBlocks: {
     class: r.one.classes({ from: r.classBlocks.classId, to: r.classes.id, optional: false }),
     events: r.many.attendanceEvents({ from: r.classBlocks.id, to: r.attendanceEvents.blockId }),
+    planLessons: r.many.classPlanLessons({
+      from: r.classBlocks.id,
+      to: r.classPlanLessons.blockId,
+    }),
+    files: r.many.classFiles({ from: r.classBlocks.id, to: r.classFiles.blockId }),
   },
   attendanceEvents: {
     class: r.one.classes({ from: r.attendanceEvents.classId, to: r.classes.id, optional: false }),
@@ -318,6 +333,34 @@ export const relations = defineRelations(tables, (r) => ({
     location: r.one.attendanceEventLocations({
       from: r.attendanceEvents.id,
       to: r.attendanceEventLocations.eventId,
+    }),
+  },
+  classPlanLessons: {
+    class: r.one.classes({
+      from: r.classPlanLessons.classId,
+      to: r.classes.id,
+      optional: false,
+    }),
+    /** Null is "before the class". */
+    block: r.one.classBlocks({ from: r.classPlanLessons.blockId, to: r.classBlocks.id }),
+    // No relation to `lessons`, on purpose: readers match `lessonId` against the `live_lessons`
+    // view, so a plan row cannot return a draft or raw lesson row.
+  },
+  classFiles: {
+    class: r.one.classes({ from: r.classFiles.classId, to: r.classes.id, optional: false }),
+    /** Null is "before the class". */
+    block: r.one.classBlocks({ from: r.classFiles.blockId, to: r.classBlocks.id }),
+    media: r.one.mediaAssets({
+      from: r.classFiles.mediaAssetId,
+      to: r.mediaAssets.id,
+      optional: false,
+    }),
+  },
+  classJoiningDetails: {
+    class: r.one.classes({
+      from: r.classJoiningDetails.classId,
+      to: r.classes.id,
+      optional: false,
     }),
   },
   seatRefunds: {

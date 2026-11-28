@@ -1,4 +1,5 @@
 export * from './auth'
+export * from './class-materials'
 export * from './classes'
 export * from './commerce'
 export * from './courses'

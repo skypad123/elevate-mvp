@@ -115,6 +115,23 @@ describe('the API database role', () => {
     expect(updated.affectedRows).toBe(1)
   })
 
+  it('may write the class-materials tables', async () => {
+    const inserted = await client.query(
+      `insert into class_joining_details (class_id, url) values ($1, 'https://example.com/j')`,
+      [ids.class],
+    )
+    expect(inserted.affectedRows).toBe(1)
+    const updated = await client.query(
+      `update class_joining_details set url = 'https://example.com/k' where class_id = $1`,
+      [ids.class],
+    )
+    expect(updated.affectedRows).toBe(1)
+    const deleted = await client.query('delete from class_joining_details where class_id = $1', [
+      ids.class,
+    ])
+    expect(deleted.affectedRows).toBe(1)
+  })
+
   it('may read the migration journal', async () => {
     const { rows } = await client.query('select id from drizzle.__drizzle_migrations')
     expect(rows.length).toBeGreaterThan(0)

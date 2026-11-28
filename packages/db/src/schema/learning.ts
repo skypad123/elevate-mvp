@@ -10,6 +10,7 @@ import {
   text,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { classes } from './classes'
 import { createdAt, id, ts, updatedAt } from './columns'
 import { enrollments } from './commerce'
 import { artefacts, quizzes } from './courses'
@@ -69,4 +70,22 @@ export const certificates = snakeCase.table('certificates', {
   teacherName: text().notNull(),
   issuedAt: createdAt(),
   revokedAt: ts(),
+  // `classId`, `className`, `classTimeZone` and `classSessions` are a snapshot of the class the
+  // certificate was earned in (docs/designs/scheduled-classes-materials.md). They are set together
+  // by `ClassCertificatesService.tryIssue`, or not at all, and are null on a self-paced
+  // certificate.
+  /** The class the certificate was earned in. Null on a self-paced certificate. */
+  classId: uuid().references(() => classes.id, { onDelete: 'restrict' }),
+  /** The class's name at issue. Null on a self-paced certificate. */
+  className: text(),
+  /** The class's IANA time zone at issue. Null on a self-paced certificate. */
+  classTimeZone: text(),
+  /**
+   * The blocks the certificate was earned on, earliest first, each as `{ startsAt, endsAt }` ISO
+   * strings, written once at issue (D13). A later change to the class's schedule does not change
+   * it. Null on a self-paced certificate.
+   */
+  classSessions: jsonb().$type<{ startsAt: string; endsAt: string }[]>(),
+  /** Claims the one email of a class certificate (S45). It stays null on every self-paced row. */
+  emailedAt: ts(),
 })

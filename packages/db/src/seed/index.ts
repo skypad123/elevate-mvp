@@ -39,9 +39,9 @@ export type SeedOptions = {
   storage: SeedStorage | null
   log?: (message: string) => void
   /**
-   * In demo mode, a published demo class on the first demo profile with 20 class enrollments, and
-   * a fresh class once the last has ended. Pass the API's `CLASSES` setting, so class data exists
-   * only where class routes are on. Default false.
+   * In demo mode, a published demo class on the first demo profile with a lesson planned in each
+   * block and 20 class enrollments, and a fresh class once the last has ended. Pass the API's
+   * `CLASSES` setting, so class data exists only where class routes are on. Default false.
    */
   classes?: boolean
   /** Testers' addresses to add to the demo class; a user is created for an unknown one. */
@@ -476,8 +476,10 @@ function addDays(date: string, days: number): string {
 
 /**
  * The demo class on the first demo profile: the newest one, or a new one dated today in Singapore
- * when there is none or the newest has ended. Then any missing class enrollment for the demo
- * learner, the made-up class learners and the testers. No existing row is changed.
+ * when there is none or the newest has ended. Then, for a class with no plan row, one live lesson
+ * of its course in each block, in course order, so that the class meets the minimum to be on sale
+ * (docs/designs/scheduled-classes-materials.md, S50). Then any missing class enrollment for the
+ * demo learner, the made-up class learners and the testers. No existing row is changed.
  */
 async function seedDemoClass(
   db: AnyDb,
@@ -544,6 +546,34 @@ async function seedDemoClass(
   }
   const classRow = await db.query.classes.findFirst({ where: { id: demo.id } })
   if (!classRow) throw new Error('the demo class disappeared')
+
+  const planned = await db.query.classPlanLessons.findFirst({
+    where: { classId: classRow.id },
+    columns: { lessonId: true },
+  })
+  if (!planned) {
+    const blocks = await db.query.classBlocks.findMany({
+      where: { classId: classRow.id },
+      orderBy: { position: 'asc' },
+      columns: { id: true },
+    })
+    const liveLessons = await db.query.lessons.findMany({
+      where: { courseId: classRow.courseId, changeSetId: { isNull: true } },
+      orderBy: { position: 'asc' },
+      columns: { id: true },
+    })
+    // Block n with lesson n, as far as the shorter list reaches.
+    const rows = blocks.slice(0, liveLessons.length).map((block, n) => ({
+      classId: classRow.id,
+      lessonId: (liveLessons[n] as { id: string }).id,
+      blockId: block.id,
+      createdBy: owner.userId,
+      createdAt: now,
+      updatedAt: now,
+    }))
+    if (rows.length > 0) await db.insert(s.classPlanLessons).values(rows)
+    log(`${classRow.name}: ${rows.length} lessons planned, one per block`)
+  }
 
   const learners = [await upsertUser(db, 'learner@example.com', 'Alex Learner')]
   for (let n = 1; n <= MADE_UP_CLASS_LEARNERS; n++) {

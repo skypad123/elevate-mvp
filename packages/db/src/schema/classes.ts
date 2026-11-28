@@ -80,7 +80,12 @@ export const classes = snakeCase.table(
 
 /**
  * One meeting of a class. Its times can change, and it can be removed, until it has a `check_in`
- * or `manual_mark` event; after that the API refuses the change.
+ * or `manual_mark` event; after that the API refuses the change. Part 3 adds refusals of its own
+ * to a change of times (docs/designs/scheduled-classes-materials.md, S41 and S46). A plan row or a
+ * class file that points at a block stays when the block is deleted: its `block_id` becomes null,
+ * which is 'before the class'. `ClassesService.update` calls `ClassPlanService.moveBlockRows`
+ * before it deletes a removed block, to count the rows for the audit entry and to place the moved
+ * files (S42).
  */
 export const classBlocks = snakeCase.table(
   'class_blocks',

@@ -22,6 +22,12 @@ import { profiles } from './schema/profiles'
  * The content keys are named `live…` on purpose: they differ from the raw relations' keys
  * (`lessons`, `artefacts`, `quiz`, `prerequisites`), which is how `schema-guard.test.ts` tells a
  * learner read from a raw one.
+ *
+ * A class seat is never read through this set. The class services (`class-access.service.ts`,
+ * `class-learning.service.ts`, `class-certificates.service.ts`) read the seat through the full
+ * client and the course's live lessons through this one
+ * (docs/designs/scheduled-classes-materials.md, D17). `certificates` has class columns, which are
+ * null on every row this client reaches through an enrollment.
  */
 const tables = {
   users,
