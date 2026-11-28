@@ -14,6 +14,7 @@ import {
   checkInMix,
   checkInWindow,
   checkInWindowStatus,
+  countedInBlock,
   DISPUTE_WINDOW_MS,
   distanceMeters,
   FLAG_REASONS,
@@ -402,6 +403,44 @@ describe('checkInMix', () => {
   })
 })
 
+describe('countedInBlock', () => {
+  it('is false with no events, or refused attempts only', () => {
+    expect(countedInBlock([], at(MIN))).toBe(false)
+    expect(countedInBlock([refusal('code_wrong', 0), refusal('closed', MIN)], at(2 * MIN))).toBe(
+      false,
+    )
+  })
+
+  it('is true for a standing check-in, ok or out of range', () => {
+    expect(countedInBlock([checkIn('ok')], at(MIN))).toBe(true)
+    expect(countedInBlock([checkIn('out_of_range')], at(MIN))).toBe(true)
+  })
+
+  it('is false for an overturned check-in', () => {
+    const c = checkIn('out_of_range')
+    expect(countedInBlock([c, overturn(c)], at(2 * MIN))).toBe(false)
+  })
+
+  it('counts a manual mark only once its dispute window has passed', () => {
+    const m = mark(0)
+    expect(countedInBlock([m], at(DISPUTE_WINDOW_MS))).toBe(false)
+    expect(countedInBlock([m], at(DISPUTE_WINDOW_MS + 1))).toBe(true)
+  })
+
+  it('is false for a disputed mark and an upheld mark, past the window', () => {
+    const m = mark(0)
+    const d = dispute(m, MIN)
+    expect(countedInBlock([m, d], at(DISPUTE_WINDOW_MS + 1))).toBe(false)
+    expect(countedInBlock([m, d, decision(d, 'upheld', 2 * MIN)], at(DISPUTE_WINDOW_MS + 1))).toBe(
+      false,
+    )
+  })
+
+  it('is false for a voided mark', () => {
+    expect(countedInBlock(voidedMark(0), at(DISPUTE_WINDOW_MS + 1))).toBe(false)
+  })
+})
+
 describe('moneyAttendance', () => {
   const NONE = { counted: false, openMarkUntil: null }
 
@@ -458,5 +497,22 @@ describe('moneyAttendance', () => {
     })
     expect(moneyAttendance({ b1: [early], b2: [late], b3: [checkIn()] }, now).counted).toBe(true)
     expect(moneyAttendance({}, now)).toEqual(NONE)
+  })
+
+  it('counts a block exactly when countedInBlock does', () => {
+    const c = checkIn('ok')
+    const overturned = checkIn('out_of_range')
+    const m = mark(0)
+    const disputed = mark(0)
+    const cases: [AttendanceEventFacts[], Date][] = [
+      [[c], at(MIN)],
+      [[overturned, overturn(overturned)], at(2 * MIN)],
+      [[m], at(DISPUTE_WINDOW_MS)],
+      [[m], at(DISPUTE_WINDOW_MS + 1)],
+      [[disputed, dispute(disputed, MIN)], at(DISPUTE_WINDOW_MS + 1)],
+    ]
+    for (const [events, now] of cases) {
+      expect(moneyAttendance({ b1: events }, now).counted).toBe(countedInBlock(events, now))
+    }
   })
 })

@@ -101,6 +101,10 @@ export type ClassForSale = {
   blocks: { startsAt: string; endsAt: string }[]
   seatsLeft: number
   instructorName: string
+  /** The live lessons in the class's plan, in any set, counted when the page is read (S47). */
+  plannedLessons: number
+  /** The live lessons of the course, counted when the page is read. */
+  courseLessons: number
 }
 
 /** The signed-in learner's seat in a class of the course. */

@@ -55,6 +55,7 @@ describe('classOnSale', () => {
     profile: { classSalesAcceptedAt: at(-DAY) },
     payoutAccount: { payoutMode: 'manual', leaveRequestedAt: null, payable: true },
     course: { status: 'live' },
+    planMeetsMinimum: true,
     salesEnabled: true,
     now: at(0),
     ...overrides,
@@ -73,6 +74,7 @@ describe('classOnSale', () => {
       [onSale({ class: { status: 'published', cancelledAt: at(-HOUR) } }), 'cancelled'],
       [onSale({ now: firstStart }), 'started'],
       [onSale({ now: at(17 * DAY + 2 * HOUR - SEAT_HORIZON_MS - 1) }), 'too_far_ahead'],
+      [onSale({ planMeetsMinimum: false }), 'plan_below_minimum'],
       [onSale({ profile: { classSalesAcceptedAt: null } }), 'profile_not_opted_in'],
       [
         onSale({
@@ -102,6 +104,30 @@ describe('classOnSale', () => {
     expect(
       classOnSale(onSale({ profile: { classSalesAcceptedAt: null }, course: { status: 'draft' } })),
     ).toBe('profile_not_opted_in')
+    expect(classOnSale(onSale({ planMeetsMinimum: false, now: firstStart }))).toBe('started')
+    expect(
+      classOnSale(
+        onSale({ planMeetsMinimum: false, now: at(17 * DAY + 2 * HOUR - SEAT_HORIZON_MS - 1) }),
+      ),
+    ).toBe('too_far_ahead')
+    expect(
+      classOnSale(onSale({ planMeetsMinimum: false, profile: { classSalesAcceptedAt: null } })),
+    ).toBe('plan_below_minimum')
+  })
+
+  it('lists the reasons in the order it tests them', () => {
+    expect(NOT_ON_SALE_REASONS).toEqual([
+      'sales_off',
+      'not_published',
+      'cancelled',
+      'started',
+      'too_far_ahead',
+      'plan_below_minimum',
+      'profile_not_opted_in',
+      'profile_leaving',
+      'account_not_payable',
+      'course_not_on_sale',
+    ])
   })
 
   it('sells a class whose last block ends exactly 75 days ahead, and not a millisecond more', () => {

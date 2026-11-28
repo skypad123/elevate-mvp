@@ -355,13 +355,26 @@ export function attendanceState(
   return { ...NO_DETAIL, state: 'not_arrived' }
 }
 
+// ── Counted as attended ─────────────────────────────────────────────────────
+
+/**
+ * The one definition of "counted as attended" for one learner in one block: a check-in that
+ * stands (flagged or not), or a manual mark whose sub-state is `settled`. A mark the learner
+ * disputed never counts, even when it was upheld (S13).
+ */
+export function countedInBlock(events: readonly AttendanceEventFacts[], now: Instant): boolean {
+  const view = attendanceState(events, now)
+  if (view.state === 'present' || view.state === 'present_flagged') return true
+  return view.state === 'marked_by_hand' && view.subState === 'settled'
+}
+
 // ── Attendance for money ────────────────────────────────────────────────────
 
 /** What a learner's attendance in a class means for refunds and release (Part 2, decision 3). */
 export type MoneyAttendance = {
   /**
-   * Counted as attended: some block has a check-in that stands (flagged or not) or a manual mark
-   * whose sub-state is `settled`. A mark the learner disputed never counts, even when upheld.
+   * Counted as attended: some block is `countedInBlock`. A mark the learner disputed never counts,
+   * even when upheld.
    */
   counted: boolean
   /** The latest dispute deadline among the learner's manual marks that are `open`, or null. */
@@ -385,9 +398,8 @@ export function moneyAttendance(
   let counted = false
   let openMarkUntil: Date | null = null
   for (const events of blocks) {
+    if (countedInBlock(events, now)) counted = true
     const view = attendanceState(events, now)
-    if (view.state === 'present' || view.state === 'present_flagged') counted = true
-    if (view.state === 'marked_by_hand' && view.subState === 'settled') counted = true
     if (view.state === 'marked_by_hand' && view.subState === 'open' && view.disputeUntil) {
       if (!openMarkUntil || view.disputeUntil > openMarkUntil) openMarkUntil = view.disputeUntil
     }

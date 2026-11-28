@@ -139,6 +139,7 @@ export const NOT_ON_SALE_REASONS = [
   'cancelled',
   'started',
   'too_far_ahead',
+  'plan_below_minimum',
   'profile_not_opted_in',
   'profile_leaving',
   'account_not_payable',
@@ -214,6 +215,8 @@ export type ClassOnSaleInput = {
     payable: boolean
   } | null
   course: { status: string }
+  /** At least one block's set holds a live lesson: `planMeetsMinimum` in `class-access.ts` (D19). */
+  planMeetsMinimum: boolean
   /** The server setting `CLASS_SALES`. */
   salesEnabled: boolean
   now: Instant
@@ -223,7 +226,8 @@ export type ClassOnSaleInput = {
  * `true` when learners can buy a seat, or the first reason they cannot, tested in the order of
  * `NOT_ON_SALE_REASONS`. A class that was never published (or has no blocks) is `not_published`;
  * one whose status is `cancelled`, or that has a cancellation time, is `cancelled`. A profile is
- * opted in when it accepted the terms and its account's payout mode is `manual`.
+ * opted in when it accepted the terms and its account's payout mode is `manual`. A published class
+ * in which no block's set holds a live lesson is `plan_below_minimum`.
  */
 export function classOnSale(input: ClassOnSaleInput): true | NotOnSaleReason {
   const now = toMillis(input.now)
@@ -236,6 +240,7 @@ export function classOnSale(input: ClassOnSaleInput): true | NotOnSaleReason {
   if (start === null || end === null) return 'not_published'
   if (now >= start) return 'started'
   if (end - now > SEAT_HORIZON_MS) return 'too_far_ahead'
+  if (!input.planMeetsMinimum) return 'plan_below_minimum'
   const account = input.payoutAccount
   if (input.profile.classSalesAcceptedAt == null || account?.payoutMode !== 'manual') {
     return 'profile_not_opted_in'

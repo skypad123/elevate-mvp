@@ -72,4 +72,17 @@ export const apiErrorEn = {
   'apiError.refund_in_progress': 'A refund for this seat is already on its way.',
   'apiError.seat_has_no_payment':
     'This seat was not paid for, so there is nothing to refund. Contact the teacher.',
+
+  // Class materials. The `.<reason>` keys are picked by `details.reason`, which is `not_started`
+  // or `class_cancelled`; anything else gets the base sentence.
+  'apiError.lesson_not_open': 'This lesson is not open to you yet.',
+  'apiError.lesson_not_open.not_started':
+    'This lesson belongs to a session that has not started. It opens when that session starts.',
+  'apiError.lesson_not_open.class_cancelled':
+    'This class was cancelled before this lesson opened for you, so it stays closed.',
+  'apiError.file_not_open': 'This file is not open to you yet.',
+  'apiError.file_not_open.not_started':
+    'This file belongs to a session that has not started. It opens when that session starts.',
+  'apiError.file_not_open.class_cancelled':
+    'This class was cancelled before this file opened for you, so it stays closed.',
 } as const

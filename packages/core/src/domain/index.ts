@@ -1,6 +1,7 @@
 export * from './analytics'
 export * from './attendance'
 export * from './categories'
+export * from './class-access'
 export * from './class-code'
 export * from './class-sales'
 export * from './class-time'

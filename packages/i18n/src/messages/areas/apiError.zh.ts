@@ -62,4 +62,15 @@ export const apiErrorZh = {
   'apiError.class_cancelled': '这个班级已取消，您的退款将随取消一并处理。',
   'apiError.refund_in_progress': '这个名额的退款已在处理中。',
   'apiError.seat_has_no_payment': '这个名额没有付款记录，因此没有可退的款项。请联系教师。',
+
+  // Class materials: drafted by Claude; signed off by the author on 2026-11-27.
+  'apiError.lesson_not_open': '本课时尚未对您开放。',
+  'apiError.lesson_not_open.not_started':
+    '本课时所属的课节尚未开始。该课节开始后，本课时即会开放。',
+  'apiError.lesson_not_open.class_cancelled':
+    '这个班级在本课时对您开放之前已取消，因此本课时不会开放。',
+  'apiError.file_not_open': '此文件尚未对您开放。',
+  'apiError.file_not_open.not_started': '此文件所属的课节尚未开始。该课节开始后，此文件即会开放。',
+  'apiError.file_not_open.class_cancelled':
+    '这个班级在此文件对您开放之前已取消，因此此文件不会开放。',
 } satisfies Record<keyof typeof apiErrorEn, string>

@@ -3,7 +3,8 @@
  * the Teach portal, the Support portal and the learner app type against
  * (docs/designs/scheduled-classes-attendance.md). Instants are ISO strings.
  *
- * No answer carries a block's code secret. Only `SupportClassBlock` carries coordinates.
+ * No answer carries a block's code secret. Only `SupportClassBlock` carries coordinates. No type in
+ * this file carries a joining link.
  */
 import { z } from 'zod'
 import {
@@ -24,6 +25,7 @@ import {
   type OverturnReasonCode,
   type RefusalReason,
 } from '../domain/attendance'
+import { MAX_REMOVAL_REASON } from '../domain/class-access'
 import { LINK_CODE_LENGTH, normaliseTypedCode, TYPED_CODE_LENGTH } from '../domain/class-code'
 import type { NotOnSaleReason } from '../domain/class-sales'
 import { isValidZonedDateTime, MAX_BLOCKS } from '../domain/class-time'
@@ -69,7 +71,11 @@ export const createClassSchema = z.object({
 })
 export type CreateClass = z.infer<typeof createClassSchema>
 
-/** A block with an `id` changes that block; one without is new; a block left out is removed. */
+/**
+ * A block with an `id` changes that block; one without is new; a block left out is removed.
+ * `removalReason` is the reason for the blocks this save removes; a published class needs one
+ * (S42).
+ */
 export const updateClassSchema = z
   .object({
     ...classFields,
@@ -77,6 +83,7 @@ export const updateClassSchema = z
       .array(classBlockInputSchema.and(z.object({ id: uuidSchema.optional() })))
       .min(1)
       .max(MAX_BLOCKS),
+    removalReason: z.string().trim().min(1).max(MAX_REMOVAL_REASON),
   })
   .partial()
 export type UpdateClass = z.infer<typeof updateClassSchema>
@@ -240,6 +247,10 @@ export type ClassDetail = ClassSummary & {
   seatsTaken: number
   /** The seats a block-time edit would give the right to withdraw in full. */
   seatsWithChangeRight: number
+  /** The live lessons in the class's plan, in any set; the live lessons of its course; its class files. */
+  plan: { lessons: number; courseLessons: number; files: number }
+  /** Joining details have been saved for the class. Never the link. */
+  joiningDetailsSet: boolean
 }
 
 export type ManualMarkView = {
@@ -279,7 +290,10 @@ export type CodeView = {
   checkInClosesAt: string
 }
 
-/** `GET /me/classes`. */
+/**
+ * `GET /me/classes`. `GET /me/classes/:enrollmentId` answers `LearnerClassPage`
+ * (`contracts/class-materials.ts`), which is this type and more.
+ */
 export type LearnerClass = {
   enrollmentId: string
   class: {

@@ -71,6 +71,10 @@ export const USER_ERROR_CODES = [
   'class_cancelled', // the cancellation handles the refund
   'refund_in_progress', // the seat already has an unfinished seat refund
   'seat_has_no_payment', // a seat given without a payment (the demo seed), so nothing to return
+
+  // Class materials (class-learning.service.ts)
+  'lesson_not_open', // details.reason, not_started or class_cancelled; details.blockId, or null
+  'file_not_open', // details.reason, not_started or class_cancelled; details.blockId, or null
 ] as const
 
 export type UserErrorCode = (typeof USER_ERROR_CODES)[number]
