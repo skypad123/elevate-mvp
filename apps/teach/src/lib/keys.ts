@@ -36,6 +36,11 @@ export const classKeys = {
     ['teach', profileId, 'class', id, 'disputes'] as const,
   /** The seats bought in a class, with their money and refunds. */
   seats: (profileId: string, id: string) => ['teach', profileId, 'class', id, 'seats'] as const,
+  /** The class's plan: its lessons by set, and its files. */
+  plan: (profileId: string, id: string) => ['teach', profileId, 'class', id, 'plan'] as const,
+  /** A remote class's joining link and note. */
+  joining: (profileId: string, id: string) =>
+    ['teach', profileId, 'class', id, 'joining-details'] as const,
   /** The classes one learner of this class can be moved to. */
   moveTargets: (profileId: string, id: string, enrollmentId: string) =>
     ['teach', profileId, 'class', id, 'move-targets', enrollmentId] as const,

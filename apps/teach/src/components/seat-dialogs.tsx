@@ -244,6 +244,9 @@ export function MoveSeatDialog({
       description="The seat and its payment move to the other class, and this seat is free again. The learner is emailed, and until the new class starts they can withdraw with a full refund; you bear Stripe’s fee on it."
     >
       <form onSubmit={submit} className="space-y-4">
+        <p className="text-small text-ink-secondary">
+          The learner will see the new class’s materials and lose access to this class’s.
+        </p>
         {targets.isPending ? (
           <p className="text-small text-ink-secondary">Looking for classes…</p>
         ) : targets.isError ? (

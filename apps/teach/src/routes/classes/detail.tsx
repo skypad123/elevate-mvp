@@ -37,7 +37,9 @@ import { ArrowLeft, Ban, Lock, Pencil, Send, Trash2, UserRoundCog } from 'lucide
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { MANUAL_MARK_REASON_LABEL } from '../../components/attendance-dialogs'
+import { JoiningDetailsCard } from '../../components/joining-details-card'
 import { CancelClassDialog, MoveSeatDialog, RefundSeatDialog } from '../../components/seat-dialogs'
+import { blocksWithoutAttendance, coverageLine, filesLine } from '../../lib/class-plan'
 import {
   formatBlockSpan,
   formatClassInstant,
@@ -68,6 +70,8 @@ const PUBLISH_PROBLEM: Record<string, string> = {
   block_ended: 'A block has already ended. Move it or remove it.',
   instructor_not_member: 'The instructor is no longer the owner or a member of this profile.',
   venue_address_missing: 'An in-person class needs a venue address.',
+  plan_below_minimum:
+    'No block covers a lesson yet. On the plan page, put at least one lesson in a block.',
 }
 
 /** Why learners cannot buy a seat in a published class, in words. */
@@ -84,6 +88,8 @@ const NOT_ON_SALE: Record<NotOnSaleReason, string> = {
   account_not_payable:
     'The profile’s Stripe account cannot take payments. The owner can finish it from Settings.',
   course_not_on_sale: 'The course is not on sale.',
+  plan_below_minimum:
+    'No block covers a lesson, so no seats are sold. On the plan page, put at least one lesson in a block.',
 }
 
 type Tone = 'neutral' | 'warning' | 'success' | 'danger'
@@ -225,6 +231,8 @@ function ClassView({ detail }: { detail: ClassDetail }) {
   const canCancel =
     manages && detail.status === 'published' && detail.releasedAt === null && seats.isSuccess
   const zone = detail.timeZone
+  const remote = detail.delivery === 'remote'
+  const unattended = blocksWithoutAttendance(detail, Date.now())
 
   async function publish() {
     setBusy('publish')
@@ -335,6 +343,42 @@ function ClassView({ detail }: { detail: ClassDetail }) {
         </div>
       ) : null}
 
+      {unattended.map((block) => (
+        <div
+          key={block.id}
+          role="status"
+          className="mb-6 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
+        >
+          <p>
+            Block {block.number} ({formatBlockSpan(block, zone)}) has ended with no attendance.
+            While it stays in the schedule, nobody in this class can earn the certificate.{' '}
+            {block.removable
+              ? 'If it was not held, remove it and give the reason.'
+              : 'Check-in attempts were made for it, so it cannot be removed.'}
+          </p>
+          {block.removable && manages ? (
+            <Link
+              to={path(`/classes/${detail.id}/edit`)}
+              className="mt-1 inline-block font-semibold text-brand-fg hover:underline"
+            >
+              Edit the schedule
+            </Link>
+          ) : null}
+        </div>
+      ))}
+
+      {remote && !cancelled && !detail.joiningDetailsSet ? (
+        <div
+          role="status"
+          className="mb-6 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
+        >
+          <p>
+            This remote class has no joining details. Learners with a seat see “Joining details have
+            not been provided yet” on their class page.
+          </p>
+        </div>
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">
           <section className="space-y-3">
@@ -403,6 +447,21 @@ function ClassView({ detail }: { detail: ClassDetail }) {
         </div>
 
         <div className="space-y-6">
+          <Card as="section">
+            <CardHeader title="Plan" />
+            <p className="text-small text-ink">
+              {coverageLine(detail.plan.lessons, detail.plan.courseLessons)}.
+            </p>
+            <p className="mt-1 text-small text-ink-secondary">{filesLine(detail.plan.files)}</p>
+            <div className="mt-4">
+              <Button asChild variant="secondary" size="sm">
+                <Link to={path(`/classes/${detail.id}/plan`)}>
+                  {manages && !cancelled ? 'Plan lessons and files' : 'View plan'}
+                </Link>
+              </Button>
+            </div>
+          </Card>
+          {remote ? <JoiningDetailsCard detail={detail} /> : null}
           <Card as="section">
             <CardHeader title="Details" />
             <DescriptionList
@@ -593,7 +652,11 @@ function ReassignDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Change instructor"
-      description="Only the instructor runs the blocks and corrects attendance. The change is recorded."
+      description={
+        detail.status === 'published'
+          ? 'Only the instructor runs the blocks and corrects attendance. The change is recorded. Learners with a seat are emailed the new instructor’s name.'
+          : 'Only the instructor runs the blocks and corrects attendance. The change is recorded.'
+      }
     >
       <form onSubmit={submit} className="space-y-4">
         <NativeSelect label="Instructor" value={userId} onChange={(e) => setUserId(e.target.value)}>

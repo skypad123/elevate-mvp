@@ -3,6 +3,8 @@ import {
   type ClassDelivery,
   type ClassDetail,
   type CreateClass,
+  classEnded,
+  MAX_REMOVAL_REASON,
   type UpdateClass,
 } from '@elevate/core'
 import {
@@ -15,6 +17,7 @@ import {
   NativeSelect,
   PageHeader,
   Skeleton,
+  Textarea,
   useToast,
 } from '@elevate/web-ui'
 import { ApiError, errorMessage, fieldErrors } from '@elevate/web-ui/portal'
@@ -31,7 +34,14 @@ import {
   type ScheduleRow,
   scheduleProblems,
 } from '../../components/class-schedule-editor'
-import { formatClassInstant, useClass, useClassActions } from '../../lib/classes'
+import { REFUSAL_TEXT, removedBlocks } from '../../lib/class-plan'
+import {
+  classRefusal,
+  formatBlockSpan,
+  formatClassInstant,
+  useClass,
+  useClassActions,
+} from '../../lib/classes'
 import { useCourses } from '../../lib/courses'
 import { useMembers } from '../../lib/members'
 import { useCurrentProfile } from '../../lib/profile'
@@ -101,6 +111,9 @@ function timesKey(blocks: readonly { date: string; startTime: string; endTime: s
     .join('|')
 }
 
+/** The API's sentence for a Part 3 code (entry 6.2's table). */
+const refusal = (code: string): string => REFUSAL_TEXT[code] ?? code
+
 /** The details of an `ApiError` as a plain record, when it has one. */
 function detailsOf(error: unknown): Record<string, unknown> {
   return error instanceof ApiError && error.details && typeof error.details === 'object'
@@ -132,6 +145,10 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
   const [busy, setBusy] = useState(false)
   /** An edit held back until the change to the blocks' times is confirmed. */
   const [confirming, setConfirming] = useState<UpdateClass | null>(null)
+  /** One reason for every block the save removes (S42). */
+  const [removalReason, setRemovalReason] = useState('')
+  /** The API asked for a reason: the class was published after the form opened on its draft. */
+  const [reasonForced, setReasonForced] = useState(false)
 
   const set = <K extends keyof Values>(key: K, value: Values[K]) =>
     setValues((v) => ({ ...v, [key]: value }))
@@ -174,6 +191,15 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
       shownRowProblems.set(row.key, mine)
     }
   }
+  const removed = initial
+    ? removedBlocks(
+        initial.blocks.map((b) => b.id),
+        rows.map((r) => r.id),
+      )
+    : []
+  const needsReason = removed.length > 0 && (published || reasonForced)
+  const ended = published && initial !== null && classEnded(initial.blocks, Date.now())
+
   // Until the profile has loaded there is no owner to default to.
   const instructorUserId = values.instructorUserId || ownerId
 
@@ -233,6 +259,16 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
       const row = rows.find((r) => r.id === details.blockId)
       if (row) byRow.set(row.key, error.message)
     }
+    if (code === 'block_set_open') {
+      const row = rows.find((r) => r.id === details.blockId)
+      if (row) byRow.set(row.key, refusal('block_set_open'))
+    }
+    if (code === 'schedule_locked') fields.schedule = refusal('schedule_locked')
+    if (code === 'removal_reason_required') {
+      fields.removalReason = refusal('removal_reason_required')
+      setReasonForced(true)
+    }
+    if (code === 'venue_address_missing') fields.venueAddress = refusal('venue_address_missing')
     if (code === 'instructor_not_member') fields.instructorUserId = errorMessage(error)
     if (code === 'capacity_below_taken' && typeof details.taken === 'number') {
       fields.seats = `${details.taken} seats are taken, so the class needs at least that many.`
@@ -245,7 +281,7 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
       description:
         code === 'class_too_late_for_seat' && typeof details.latestEndsAt === 'string'
           ? `The class must end by ${formatClassInstant(details.latestEndsAt, timeZone)}, 75 days after a learner’s payment.`
-          : errorMessage(error),
+          : classRefusal(error),
     })
     focusFirstInvalid(formRef.current)
   }
@@ -260,7 +296,20 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
       return
     }
     if (initial) {
+      const problems: Record<string, string> = {}
+      if (published && values.delivery === 'in_person' && !values.venueAddress.trim()) {
+        problems.venueAddress = refusal('venue_address_missing')
+      }
+      if (needsReason && !removalReason.trim()) {
+        problems.removalReason = refusal('removal_reason_required')
+      }
+      if (Object.keys(problems).length > 0) {
+        setErrors(problems)
+        focusFirstInvalid(formRef.current)
+        return
+      }
       const patch = patchBody(initial)
+      if (needsReason) patch.removalReason = removalReason.trim()
       // Changing a block's time gives every seat not counted as attended the right to withdraw
       // with a full refund, at the profile's cost, so it is confirmed first.
       if (
@@ -315,7 +364,7 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
         title={initial ? 'Edit class' : 'New class'}
         description={
           published
-            ? 'This class is published. Its course and delivery are fixed; everything else can still change, except the times of a block that has attendance.'
+            ? 'This class is published. Its course and delivery are fixed. A block’s times cannot change once it has attendance, or once it has started with lessons or files that learners can open.'
             : 'The class stays a draft until you publish it from its page.'
         }
       />
@@ -330,7 +379,11 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
             hint={
               published
                 ? 'The course of a published class cannot change.'
-                : 'Only courses on sale are listed.'
+                : initial && initial.plan.lessons > 0
+                  ? initial.plan.lessons === 1
+                    ? 'Only courses on sale are listed. This class’s plan has 1 lesson. If you change the course, saving takes it out of the plan; class files stay.'
+                    : `Only courses on sale are listed. This class’s plan has ${initial.plan.lessons} lessons. If you change the course, saving takes them out of the plan; class files stay.`
+                  : 'Only courses on sale are listed.'
             }
             error={errors.courseId}
             required
@@ -384,7 +437,11 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
           {values.delivery === 'in_person' ? (
             <Input
               label="Venue address"
-              hint="Needed before publishing. The venue's position is set later, on the roster screen, from the instructor's device."
+              hint={
+                published
+                  ? 'Changing the address emails every learner with a seat the old address and the new one. A published class must keep an address.'
+                  : "Needed before publishing. The venue's position is set later, on the roster screen, from the instructor's device."
+              }
               value={values.venueAddress}
               onChange={(e) => set('venueAddress', e.target.value)}
               maxLength={300}
@@ -419,6 +476,20 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
               30 minutes after it ends.
             </p>
           </div>
+          {errors.schedule ? (
+            <p role="alert" className="text-small text-danger">
+              {errors.schedule}
+            </p>
+          ) : null}
+          {ended ? (
+            <div
+              role="status"
+              className="rounded-control border border-border bg-surface-muted px-3 py-2 text-small text-ink"
+            >
+              This class has ended. A block cannot be added now, and no block’s times can change. A
+              block with no check-in attempt and no manual mark can still be removed, with a reason.
+            </div>
+          ) : null}
           <ClassScheduleEditor
             rows={rows}
             onChange={changeRows}
@@ -426,6 +497,40 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
             problems={shownRowProblems}
             disabled={busy}
           />
+          {initial && removed.length > 0 ? (
+            <div
+              role="status"
+              className="space-y-1 rounded-control border border-warning bg-warning-tint px-3 py-2 text-small text-ink"
+            >
+              {removed.map((entry) => {
+                const block = initial.blocks.find((b) => b.id === entry.id)
+                const time = block ? formatBlockSpan(block, timeZone) : ''
+                return (
+                  <p key={entry.id}>
+                    {published
+                      ? `Block ${entry.number} (${time}) will be removed. Any lessons and files planned for it move to “Before the class”, where every learner with a seat can open them at once.`
+                      : `Block ${entry.number} (${time}) will be removed. Any lessons and files planned for it move to “Before the class”.`}
+                  </p>
+                )
+              })}
+            </div>
+          ) : null}
+          {needsReason ? (
+            <Textarea
+              label={
+                removed.length > 1
+                  ? 'Reason for removing the blocks'
+                  : 'Reason for removing the block'
+              }
+              hint="Learners with a seat are emailed the new schedule with this reason. It is kept on the record."
+              value={removalReason}
+              onChange={(e) => setRemovalReason(e.target.value)}
+              required
+              rows={3}
+              maxLength={MAX_REMOVAL_REASON}
+              error={errors.removalReason}
+            />
+          ) : null}
         </Card>
 
         <div className="flex justify-end gap-2">

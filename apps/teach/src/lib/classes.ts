@@ -1,26 +1,33 @@
 import {
+  type AddClassFile,
   type CancelClass,
   CLASS_SALES_TERMS_VERSION,
   type ClassDetail,
+  type ClassPlanView,
   type ClassSalesStatus,
   type ClassSummary,
   type CodeView,
   type CreateClass,
   type DisputeDecisionInput,
   type DisputeView,
+  type JoiningDetailsView,
   type ManualMark,
   type MoveTarget,
   type Overturn,
   type RosterView,
   type SeatRefundRequest,
   type SeatView,
+  type SetJoiningDetails,
+  type SetPlanLessons,
   type SetVenueLocation,
   type UpdateClass,
+  type UpdateClassFile,
 } from '@elevate/core'
-import { ApiError, unwrap } from '@elevate/web-ui/portal'
+import { ApiError, errorMessage, unwrap } from '@elevate/web-ui/portal'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { api } from './api'
+import { refusalText } from './class-plan'
 import { classKeys, teachKeys } from './keys'
 import { useCurrentProfile } from './profile'
 
@@ -37,6 +44,14 @@ export const CODES_POLL_MS = 20_000
 /** A refusal from the API is an answer, not a blip: asking again would only delay showing it. */
 const retryUnlessRefused = (count: number, error: unknown) =>
   !(error instanceof ApiError) && count < 2
+
+/**
+ * The words for a failed class call: the sentence for a Part 3 code, which is the API's own
+ * message, else the API's message.
+ */
+export function classRefusal(error: unknown): string {
+  return refusalText(error instanceof ApiError ? error.code : undefined, errorMessage(error))
+}
 
 export function useClasses() {
   const { profileId } = useCurrentProfile()
@@ -109,6 +124,36 @@ export function useDisputes(id: string, enabled = true) {
     queryFn: async () =>
       (await unwrap(await scoped.classes[':id'].disputes.$get({ param: { profileId, id } })))
         .items as DisputeView[],
+  })
+}
+
+/** The class's plan: its lessons by set, the unplanned lessons, and its files. */
+export function usePlan(id: string) {
+  const { profileId } = useCurrentProfile()
+  return useQuery({
+    queryKey: classKeys.plan(profileId, id),
+    enabled: !!id,
+    retry: retryUnlessRefused,
+    staleTime: 0,
+    queryFn: async () =>
+      (await unwrap(await scoped.classes[':id'].plan.$get({ param: { profileId, id } })))
+        .plan as ClassPlanView,
+  })
+}
+
+/** A remote class's joining link and note; null when none has been saved. */
+export function useJoiningDetails(id: string, enabled = true) {
+  const { profileId } = useCurrentProfile()
+  return useQuery({
+    queryKey: classKeys.joining(profileId, id),
+    enabled: enabled && !!id,
+    retry: retryUnlessRefused,
+    queryFn: async () =>
+      (
+        await unwrap(
+          await scoped.classes[':id']['joining-details'].$get({ param: { profileId, id } }),
+        )
+      ).joining as JoiningDetailsView | null,
   })
 }
 
@@ -187,17 +232,28 @@ export function useClassActions() {
       await reloadClass(id)
       return roster
     }
+    /** The plan as the write answered it; the class is read again for its counts and on-sale reason. */
+    const storePlan = (id: string, plan: ClassPlanView) => {
+      queryClient.setQueryData(classKeys.plan(profileId, id), plan)
+      void queryClient.invalidateQueries({ queryKey: classKeys.detail(profileId, id), exact: true })
+      return plan
+    }
+    const onFile = (id: string, fileId: string) => ({ profileId, id, fileId })
     return {
       create: async (input: CreateClass) =>
         storeClass(
           (await unwrap(await scoped.classes.$post({ param: { profileId }, json: input })))
             .class as ClassDetail,
         ),
-      update: async (id: string, patch: UpdateClass) =>
-        storeClass(
+      update: async (id: string, patch: UpdateClass) => {
+        const detail = storeClass(
           (await unwrap(await scoped.classes[':id'].$patch({ param: on(id), json: patch })))
             .class as ClassDetail,
-        ),
+        )
+        // Removing a block moves its plan rows and files.
+        void queryClient.invalidateQueries({ queryKey: classKeys.plan(profileId, id) })
+        return detail
+      },
       publish: async (id: string) =>
         storeClass(
           (await unwrap(await scoped.classes[':id'].publish.$post({ param: on(id) })))
@@ -264,6 +320,57 @@ export function useClassActions() {
         )
         await reloadClass(id)
         return dispute as DisputeView
+      },
+
+      // ── The plan, the files and the joining details ──
+      /** Saves the whole plan: every lesson in a set; a lesson left out is not in the class. */
+      savePlanLessons: async (id: string, input: SetPlanLessons) =>
+        storePlan(
+          id,
+          (
+            await unwrap(
+              await scoped.classes[':id'].plan.lessons.$put({ param: on(id), json: input }),
+            )
+          ).plan as ClassPlanView,
+        ),
+      addClassFile: async (id: string, input: AddClassFile) =>
+        storePlan(
+          id,
+          (await unwrap(await scoped.classes[':id'].files.$post({ param: on(id), json: input })))
+            .plan as ClassPlanView,
+        ),
+      updateClassFile: async (id: string, fileId: string, input: UpdateClassFile) =>
+        storePlan(
+          id,
+          (
+            await unwrap(
+              await scoped.classes[':id'].files[':fileId'].$patch({
+                param: onFile(id, fileId),
+                json: input,
+              }),
+            )
+          ).plan as ClassPlanView,
+        ),
+      removeClassFile: async (id: string, fileId: string) =>
+        storePlan(
+          id,
+          (
+            await unwrap(
+              await scoped.classes[':id'].files[':fileId'].$delete({ param: onFile(id, fileId) }),
+            )
+          ).plan as ClassPlanView,
+        ),
+      setJoiningDetails: async (id: string, input: SetJoiningDetails) => {
+        const { joining } = await unwrap(
+          await scoped.classes[':id']['joining-details'].$put({ param: on(id), json: input }),
+        )
+        const view = joining as JoiningDetailsView
+        queryClient.setQueryData(classKeys.joining(profileId, id), view)
+        void queryClient.invalidateQueries({
+          queryKey: classKeys.detail(profileId, id),
+          exact: true,
+        })
+        return view
       },
 
       // ── Class sales ──

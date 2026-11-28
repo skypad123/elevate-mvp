@@ -8,6 +8,7 @@ import { CodeScreen } from './routes/classes/code-screen'
 import { ClassDetailPage } from './routes/classes/detail'
 import { ClassFormPage } from './routes/classes/form'
 import { ClassesPage } from './routes/classes/list'
+import { ClassPlanPage } from './routes/classes/plan'
 import { RosterPage } from './routes/classes/roster'
 import { CourseBuilder } from './routes/courses/builder'
 import { CourseChangesPage } from './routes/courses/changes'
@@ -83,6 +84,7 @@ export const router = createBrowserRouter([
           { path: 'classes/new', element: <ClassFormPage /> },
           { path: 'classes/:id', element: <ClassDetailPage /> },
           { path: 'classes/:id/edit', element: <ClassFormPage /> },
+          { path: 'classes/:id/plan', element: <ClassPlanPage /> },
           // The roster screen, and the code screen it opens in a new window for a projector.
           { path: 'classes/:id/blocks/:blockId', element: <RosterPage /> },
           { path: 'classes/:id/blocks/:blockId/code', element: <CodeScreen /> },
