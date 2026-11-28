@@ -21,6 +21,9 @@ import { createTestApp, type TestApp } from './helpers/test-app'
  *   `attendance.take`, and the actor must be the class's assigned instructor. The fixture's class
  *   is taught by a writer, so here that is "a writer with `attendance.take`".
  * - `roster`: a block's roster. `class.read`, then `attendance.read` or being the instructor.
+ * - `joining`: a class's joining details, read. `class.read`, then `class.manage` or being the
+ *   assigned instructor, so staff are refused. The fixture's class is taught by a writer, so here
+ *   that is "a writer".
  */
 type Status = 'draft' | 'rejected' | 'pending_review' | 'live'
 type Fixture = Awaited<ReturnType<TestApp['createCourse']>> & {
@@ -43,14 +46,34 @@ type Fixture = Awaited<ReturnType<TestApp['createCourse']>> & {
   deletableClassId: string
   /** A second published class of the course, for a move. */
   moveTargetClassId: string
+  /** A ready PDF of the profile, on no class. */
+  documentMediaId: string
+  /** A file on the fixture's class, in "before the class". */
+  fileId: string
 }
 type Route = {
   method: string
   /** As registered, after `/teach/profiles/:profileId/`. */
   pattern: string
-  capability: Capability | 'content' | 'details' | 'membership' | 'owner' | 'instructor' | 'roster'
+  capability:
+    | Capability
+    | 'content'
+    | 'details'
+    | 'membership'
+    | 'owner'
+    | 'instructor'
+    | 'roster'
+    | 'joining'
   path: (f: Fixture) => string
   body?: (f: Fixture) => unknown
+  /**
+   * What an actor the table allows gets back, where the row's answer is fixed. It runs straight
+   * after the call, before the next route changes the fixture.
+   */
+  answer?: (
+    res: { status: number; body: { error?: { code?: string } } },
+    f: Fixture,
+  ) => void | Promise<void>
 }
 
 const quiz = {
@@ -416,6 +439,66 @@ const ROUTES: Route[] = [
     path: (f) => `/classes/${f.classId}/learners/${f.absentEnrollmentId}/refund`,
     body: () => ({ amountCents: 100, reason: 'A goodwill refund.' }),
   },
+  // ── class materials (scheduled-classes-materials.md, 3.15) ──
+  {
+    method: 'GET',
+    pattern: 'classes/:id/plan',
+    capability: 'class.read',
+    path: (f) => `/classes/${f.classId}/plan`,
+  },
+  {
+    // The fixture's plan, so nothing moves.
+    method: 'PUT',
+    pattern: 'classes/:id/plan/lessons',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/plan/lessons`,
+    body: (f) => ({ lessons: [{ lessonId: f.lessonA, blockId: f.blockId }] }),
+    answer: async (res, f) => {
+      expect(res.status).toBe(200)
+      const rows = await t.db.query.classPlanLessons.findMany({
+        where: { classId: f.classId },
+        columns: { lessonId: true, blockId: true },
+      })
+      expect(rows).toEqual([{ lessonId: f.lessonA, blockId: f.blockId }])
+    },
+  },
+  {
+    method: 'POST',
+    pattern: 'classes/:id/files',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/files`,
+    body: (f) => ({ mediaAssetId: f.documentMediaId, blockId: null, title: 'Worksheet' }),
+  },
+  {
+    method: 'PATCH',
+    pattern: 'classes/:id/files/:fileId',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/files/${f.fileId}`,
+    body: () => ({ title: 'Renamed by the table' }),
+  },
+  {
+    // `{ joining: null }`: the fixture's class has no joining details.
+    method: 'GET',
+    pattern: 'classes/:id/joining-details',
+    capability: 'joining',
+    path: (f) => `/classes/${f.classId}/joining-details`,
+    answer: (res) => {
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual({ joining: null })
+    },
+  },
+  {
+    // 422 class_not_remote: the fixture's class is in person.
+    method: 'PUT',
+    pattern: 'classes/:id/joining-details',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/joining-details`,
+    body: () => ({ url: 'https://example.com/room' }),
+    answer: (res) => {
+      expect(res.status).toBe(422)
+      expect(res.body.error?.code).toBe('class_not_remote')
+    },
+  },
   {
     // Last of the class routes: the fixture's class is closed once it is cancelled.
     method: 'POST',
@@ -423,6 +506,13 @@ const ROUTES: Route[] = [
     capability: 'class.manage',
     path: (f) => `/classes/${f.classId}/cancel`,
     body: () => ({ reason: 'The teacher is unwell.' }),
+  },
+  {
+    // After the cancel: a file can still be taken off a cancelled class (S4).
+    method: 'DELETE',
+    pattern: 'classes/:id/files/:fileId',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/files/${f.fileId}`,
   },
   {
     method: 'DELETE',
@@ -489,6 +579,9 @@ function allowed(actor: Actor, route: Route, status: Status = 'draft'): boolean 
   }
   if (route.capability === 'roster') {
     return can(actor, 'class.read') && (can(actor, 'attendance.read') || actor.role === 'writer')
+  }
+  if (route.capability === 'joining') {
+    return can(actor, 'class.read') && (can(actor, 'class.manage') || actor.role === 'writer')
   }
   return can(actor, route.capability)
 }
@@ -583,6 +676,9 @@ async function fixture(profileId: string, status: Status = 'draft'): Promise<Fix
     instructorUserId: instructor.id,
     blocks: [{ startMs: 10 * 24 * 60 * 60_000, endMs: 10 * 24 * 60 * 60_000 + 60 * 60_000 }],
   })
+  // One PDF for the add row, and another already on the class, so the add is not a duplicate.
+  const documentMediaId = await t.createDocumentMedia(profileId)
+  const fileId = await t.classFile(classes.classId, null, await t.createDocumentMedia(profileId))
   const [invitation] = await t.db
     .insert(s.profileInvitations)
     .values({
@@ -604,14 +700,23 @@ async function fixture(profileId: string, status: Status = 'draft'): Promise<Fix
     instructorUserId: instructor.id,
     deletableClassId: deletable.classId,
     moveTargetClassId: moveTarget.classId,
+    documentMediaId,
+    fileId,
   }
 }
 
 /**
  * Calls every route as `token` on `profileId` and returns the status of each, by route. Leaving
  * is left out unless asked for: a member who has left is not on the profile for the next route.
+ * A route's `answer` is checked when `allowedTo` says the caller may use it.
  */
-async function callAll(token: string, profileId: string, f: Fixture, leaving = false) {
+async function callAll(
+  token: string,
+  profileId: string,
+  f: Fixture,
+  leaving = false,
+  allowedTo: (route: Route) => boolean = () => false,
+) {
   const statuses = new Map<Route, number>()
   for (const route of ROUTES) {
     if (route.capability === 'membership' && !leaving) continue
@@ -619,6 +724,7 @@ async function callAll(token: string, profileId: string, f: Fixture, leaving = f
       token,
       body: route.body?.(f),
     })
+    if (route.answer && allowedTo(route)) await route.answer(res, f)
     statuses.set(route, res.status)
   }
   return statuses
@@ -646,7 +752,13 @@ async function checkAgainstTable(
   profileId: string,
   status: Status = 'draft',
 ): Promise<string[]> {
-  const statuses = await callAll(await signIn(email), profileId, await fixture(profileId, status))
+  const statuses = await callAll(
+    await signIn(email),
+    profileId,
+    await fixture(profileId, status),
+    false,
+    (route) => allowed(actor, route, status),
+  )
   const refused: string[] = []
   for (const [route, got] of statuses) {
     const where = `${label(route)} on a ${status} course`
@@ -707,10 +819,17 @@ const CLASS_MANAGE_ROUTES = [
   'GET classes/:id/learners/:enrollmentId/move-targets',
   'POST classes/:id/learners/:enrollmentId/move',
   'POST classes/:id/cancel',
+  'PUT classes/:id/plan/lessons',
+  'POST classes/:id/files',
+  'PATCH classes/:id/files/:fileId',
+  'PUT classes/:id/joining-details',
+  'DELETE classes/:id/files/:fileId',
 ]
 /** `class.refund`: the owner and managers only. */
 const CLASS_REFUND = ['POST classes/:id/learners/:enrollmentId/refund']
 const DISPUTE_ROUTES = ['GET classes/:id/disputes', 'POST classes/:id/disputes/:eventId/decision']
+/** The joining details' read: managers and the assigned instructor, not staff. */
+const JOINING_READ = ['GET classes/:id/joining-details']
 
 beforeAll(async () => {
   t = await createTestApp()
@@ -794,6 +913,7 @@ describe('the role table, route by route', () => {
           ...CLASS_REFUND,
           ...INSTRUCTOR_ROUTES,
           ...DISPUTE_ROUTES,
+          ...JOINING_READ,
         ].sort(),
       )
     })
@@ -929,6 +1049,8 @@ describe('the role table, route by route', () => {
     for (const route of [
       { method: 'GET', path: base },
       { method: 'GET', path: `${block}/roster` },
+      { method: 'GET', path: `${base}/plan` },
+      { method: 'GET', path: `${base}/joining-details` },
       ...instructorRoutes,
     ]) {
       const res = await t.api(route.method, route.path, { token: writer, body: route.body })

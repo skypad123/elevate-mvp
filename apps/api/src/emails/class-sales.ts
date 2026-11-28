@@ -4,9 +4,10 @@ import type { MailMessage } from '../providers/mailer'
 import { simpleEmail } from './templates'
 
 /**
- * The learner emails of class sales (docs/designs/scheduled-classes-selling.md, "Emails"), in the
- * learner's account language (ADR 010). Every name, title and address in them was typed by a
- * person, so each goes in only through `simpleEmail`, which escapes it.
+ * The learner emails of class sales (docs/designs/scheduled-classes-selling.md, "Emails", and
+ * docs/designs/scheduled-classes-materials.md), in the learner's account language (ADR 010). Every
+ * name, title and address in them was typed by a person, so each goes in only through
+ * `simpleEmail`, which escapes it.
  */
 
 type Block = { startsAt: Date; endsAt: Date }
@@ -166,6 +167,8 @@ export function classTimesChangedEmail(input: {
   after: readonly Block[]
   /** The learner may now withdraw with a full refund until the class starts. */
   canWithdraw: boolean
+  /** What the teacher typed when the edit removed a session; null otherwise. */
+  removedReason: string | null
 }): MailMessage {
   const lang = input.locale
   const zone = zoneName(lang, input.timeZone)
@@ -179,6 +182,13 @@ export function classTimesChangedEmail(input: {
       ...blockLines(lang, input.timeZone, input.before),
       translate(lang, 'email.classTimesChanged.after', { timeZone: zone }),
       ...blockLines(lang, input.timeZone, input.after),
+      ...(input.removedReason !== null
+        ? [
+            translate(lang, 'email.classTimesChanged.removedReason', {
+              reason: input.removedReason,
+            }),
+          ]
+        : []),
       ...(input.canWithdraw ? [translate(lang, 'email.classTimesChanged.withdraw')] : []),
     ],
     cta: {
@@ -188,8 +198,11 @@ export function classTimesChangedEmail(input: {
   })
 }
 
-/** The class screen in the learner app, where a learner withdraws or disputes a mark. */
-const classScreen = (learnerUrl: string, enrollmentId: string) =>
+/**
+ * The class screen in the learner app, where a learner withdraws, disputes a mark or opens the
+ * class's materials. `class-notices.ts` links to it too.
+ */
+export const classScreen = (learnerUrl: string, enrollmentId: string) =>
   `${learnerUrl}/class/${enrollmentId}`
 
 /**
@@ -220,6 +233,7 @@ export function manualMarkEmail(input: {
       translate(lang, 'email.manualMark.dispute', {
         date: formatDay(lang, input.timeZone, input.disputeUntil),
       }),
+      translate(lang, 'email.manualMark.certificate'),
     ],
     cta: {
       href: classScreen(input.learnerUrl, input.enrollmentId),
@@ -401,6 +415,7 @@ export function seatMovedEmail(input: {
       translate(lang, 'email.seatMoved.when', { timeZone: zoneName(lang, c.timeZone) }),
       ...blockLines(lang, c.timeZone, c.blocks),
       place,
+      translate(lang, 'email.seatMoved.materials'),
       translate(lang, 'email.seatMoved.withdraw'),
     ],
     cta: {

@@ -23,6 +23,8 @@ let t: TestApp
 let profileId: string
 let courseId: string
 let courseSlug: string
+let lessonA: string
+let lessonB: string
 let ownerEmail: string
 let n = 0
 const MINUTE = 60_000
@@ -41,6 +43,8 @@ beforeAll(async () => {
   })
   courseId = course.courseId
   courseSlug = course.slug
+  lessonA = course.lessonA
+  lessonB = course.lessonB
   await t.optIn(profileId)
 })
 afterAll(async () => {
@@ -257,6 +261,78 @@ describe('when a class is on sale', () => {
     })
     expect((await start(classId, token, {})).status).toBe(400)
     expect(await t.db.$count(s.enrollments, eq(s.enrollments.classId, classId))).toBe(0)
+  })
+
+  const listedOnCoursePage = async (classId: string) =>
+    (await t.api('GET', `/api/catalog/courses/${courseSlug}`)).body.course.classes.find(
+      (c: { id: string }) => c.id === classId,
+    )
+
+  it('shows the buyer how many of the course’s lessons the class covers (S47)', async () => {
+    const { classId } = await newClass()
+    const token = await t.learnerToken(learner())
+    const view = async () =>
+      (await t.api('GET', `/api/checkout/classes/${classId}`, { token })).body.class
+    expect(await view()).toMatchObject({ plannedLessons: 1, courseLessons: 2 })
+    expect(await listedOnCoursePage(classId)).toMatchObject({
+      plannedLessons: 1,
+      courseLessons: 2,
+    })
+    await t.planLessons(classId, [{ lessonId: lessonB, blockId: null }])
+    expect(await view()).toMatchObject({ plannedLessons: 2, courseLessons: 2 })
+    expect(await listedOnCoursePage(classId)).toMatchObject({
+      plannedLessons: 2,
+      courseLessons: 2,
+    })
+  })
+
+  it('takes a class with no lesson in a block off sale, with the reason plan_below_minimum (D19)', async () => {
+    const token = await t.learnerToken(learner())
+    const expectBelowMinimum = async (classId: string) => {
+      expect(await listedOnCoursePage(classId)).toBeUndefined()
+      const viewed = await t.api('GET', `/api/checkout/classes/${classId}`, { token })
+      expect(viewed.status).toBe(409)
+      expect(viewed.body.error).toMatchObject({
+        code: 'class_not_on_sale',
+        details: { reason: 'plan_below_minimum' },
+      })
+      const started = await start(classId, token)
+      expect(started.status).toBe(409)
+      expect(started.body.error).toMatchObject({
+        code: 'class_not_on_sale',
+        details: { reason: 'plan_below_minimum' },
+      })
+      expect(await t.db.$count(s.enrollments, eq(s.enrollments.classId, classId))).toBe(0)
+    }
+
+    // no plan rows
+    const empty = await newClass({ plan: false })
+    await expectBelowMinimum(empty.classId)
+
+    // both lessons only in "before the class"
+    const before = await newClass({ plan: false })
+    await t.planLessons(before.classId, [
+      { lessonId: lessonA, blockId: null },
+      { lessonId: lessonB, blockId: null },
+    ])
+    await expectBelowMinimum(before.classId)
+
+    // a file in the block and no lesson
+    const fileOnly = await newClass({ plan: false })
+    await t.classFile(
+      fileOnly.classId,
+      fileOnly.blockIds[0] as string,
+      await t.createDocumentMedia(profileId),
+    )
+    await expectBelowMinimum(fileOnly.classId)
+
+    // once a lesson is in the block, the class is listed and a seat can be bought
+    await t.planLessons(fileOnly.classId, [
+      { lessonId: lessonA, blockId: fileOnly.blockIds[0] as string },
+    ])
+    expect(await listedOnCoursePage(fileOnly.classId)).toMatchObject({ id: fileOnly.classId })
+    const seat = await t.buySeat(learner(), fileOnly.classId)
+    expect(seat.payment?.status).toBe('succeeded')
   })
 })
 
@@ -760,5 +836,57 @@ describe('the Teach class page and edits once seats are sold', () => {
     ).toBeNull()
     const mail = t.mailer.sent.find((m) => m.to === email)
     expect(mail?.text).not.toContain(translate('en', 'email.classTimesChanged.withdraw'))
+  })
+
+  it('says plan_below_minimum for a published class with no lesson in a block, and null once it has one', async () => {
+    const { classId, blockIds } = await newClass({ plan: false })
+    const reason = async () =>
+      (await t.api('GET', classPath(classId), { token })).body.class.notOnSaleReason
+    expect(await reason()).toBe('plan_below_minimum')
+    await t.planLessons(classId, [{ lessonId: lessonA, blockId: blockIds[0] as string }])
+    expect(await reason()).toBeNull()
+  })
+
+  it('takes a class off sale when its only planned block is removed, and keeps the seat sold (S49)', async () => {
+    const { classId, blockIds } = await newClass({
+      plan: false,
+      blocks: [
+        { startMs: 14 * DAY, endMs: 14 * DAY + HOUR },
+        { startMs: 15 * DAY, endMs: 15 * DAY + HOUR },
+      ],
+    })
+    await t.planLessons(classId, [{ lessonId: lessonA, blockId: blockIds[1] as string }])
+    const email = learner()
+    const seat = await t.buySeat(email, classId)
+    const [first] = await blocksOf(classId)
+    if (!first) throw new Error('no block')
+    const res = await t.api('PATCH', classPath(classId), {
+      token,
+      body: { blocks: [asInput(first)], removalReason: 'The second session is cancelled' },
+    })
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect(res.body.class.notOnSaleReason).toBe('plan_below_minimum')
+    const mine = await t.api('GET', '/api/me/classes', { token: seat.token })
+    expect(mine.status).toBe(200)
+    expect(
+      mine.body.items.find((c: { enrollmentId: string }) => c.enrollmentId === seat.enrollmentId),
+    ).toBeDefined()
+  })
+
+  it('takes a class off sale when the owner deletes the one lesson it plans in a block', async () => {
+    const own = await t.createCourse(profileId, { status: 'live', priceCents: 50000 })
+    const { classId } = await newClass({ course: own.courseId })
+    const reason = async () =>
+      (await t.api('GET', classPath(classId), { token })).body.class.notOnSaleReason
+    expect(await reason()).toBeNull()
+    const deleted = await t.api(
+      'DELETE',
+      `/api/teach/profiles/${profileId}/lessons/${own.lessonA}`,
+      {
+        token,
+      },
+    )
+    expect(deleted.status).toBe(200)
+    expect(await reason()).toBe('plan_below_minimum')
   })
 })

@@ -167,6 +167,8 @@ describe('marking by hand', () => {
       year: 'numeric',
     }).format(until)
     expect(sent[0]?.text).toContain(translate('zh', 'email.manualMark.dispute', { date }))
+    // a disputed mark never counts for the class certificate (S13)
+    expect(sent[0]?.text).toContain(translate('zh', 'email.manualMark.certificate'))
     expect(sent[0]?.text).toContain(`http://learner.test/class/${absent.enrollment.id}`)
   })
 

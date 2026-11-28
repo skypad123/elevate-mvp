@@ -1,8 +1,8 @@
 /**
- * The emails a learner gets: the sign-in code, the receipt, the certificate and the refunds. They
- * are sent in the account's language (the sign-in code in the language of the page that asked);
- * see ADR 010. Teacher and Support emails stay English. The English text is today's, word for
- * word, because tests match it.
+ * The emails a learner gets: the sign-in code, the receipt, the certificate, the class
+ * certificate and the refunds. They are sent in the account's language (the sign-in code in the
+ * language of the page that asked); see ADR 010. Teacher and Support emails stay English. The
+ * English text is today's, word for word, because tests match it.
  *
  * Subjects and text parts are plain text; the HTML part is escaped by the template, so no message
  * contains markup.
@@ -40,6 +40,16 @@ export const emailEn = {
   'email.certificate.congrats': 'Congratulations, {name}. You completed "{course}" by {teacher}.',
   'email.certificate.verify': 'Anyone can verify it at {url} — no sign-in needed.',
   'email.certificate.button': 'View certificate',
+
+  // The class certificate. {className} is the class's name; {name} is the name printed on the
+  // certificate; {course} and {teacher} are as in the certificate email; {start}, {end} and
+  // {date} are dates in the class's time zone. The verify line and the button reuse
+  // email.certificate.verify and email.certificate.button.
+  'email.classCertificate.title': 'Your class certificate: {className}',
+  'email.classCertificate.congrats':
+    'Congratulations, {name}. You were recorded as present at every session of "{className}" and completed the lessons it covers. The class teaches "{course}" by {teacher}.',
+  'email.classCertificate.dates': 'The class ran from {start} to {end}.',
+  'email.classCertificate.date': 'The class was held on {date}.',
 
   // A refund made by Support or in the Stripe dashboard. {amount} is like "89.00 SGD";
   // {reason} is what Support typed, or email.refund.reasonStripe.
@@ -79,7 +89,7 @@ export const emailEn = {
   'email.classReceipt.when': 'The class meets at these times ({timeZone}):',
   'email.classReceipt.where': 'Where: {address}',
   'email.classReceipt.online':
-    'The class is taught online. Your instructor will email you how to join.',
+    'The class is taught online. The joining details are on your class page once your instructor has added them. Your instructor may also send them.',
   'email.classReceipt.terms':
     'You can withdraw until {date}, as long as you have not attended a session, and we refund the price you paid less the payment processing fee that Stripe charged on your payment; after that date you cannot withdraw for a refund.',
   'email.classReceipt.button': 'View your class',
@@ -95,23 +105,45 @@ export const emailEn = {
 
   // The teacher changed a block's time in a class where the learner has a seat. The old and the
   // new times follow .before and .after, one email.class.block each. .withdraw is only for a
-  // learner who may now withdraw with a full refund.
+  // learner who may now withdraw with a full refund. .removedReason is only for an edit that
+  // removed a session; {reason} is what the teacher typed.
   'email.classTimesChanged.title': 'New times for {className}',
   'email.classTimesChanged.changed':
     'The teacher has changed the times of "{className}", a class you have a seat in.',
   'email.classTimesChanged.before': 'The times were ({timeZone}):',
   'email.classTimesChanged.after': 'The new times are ({timeZone}):',
+  'email.classTimesChanged.removedReason': "The teacher's reason for removing a session: {reason}",
   'email.classTimesChanged.withdraw':
     "If the new times do not suit you, you can withdraw on the class's page in Elevate for a full refund until the class starts.",
   'email.classTimesChanged.button': 'View your class',
 
+  // The teacher changed the venue, the instructor or the joining details of a class where the
+  // learner has a seat. {className} is the class's name; {address} is a venue as the teacher
+  // typed it; {before} and {after} are instructors' names. The joining link is never in this
+  // email.
+  'email.classDetailsChanged.title': 'Changes to {className}',
+  'email.classDetailsChanged.changed':
+    'The teacher has changed "{className}", a class you have a seat in.',
+  'email.classDetailsChanged.venueBefore': 'The venue was: {address}',
+  'email.classDetailsChanged.venueAfter': 'The new venue is: {address}',
+  'email.classDetailsChanged.instructor':
+    'Your instructor was {before}. Your instructor is now {after}.',
+  'email.classDetailsChanged.instructorNow': 'Your instructor is now {after}.',
+  'email.classDetailsChanged.instructorNoName': 'Your instructor for this class has changed.',
+  'email.classDetailsChanged.joining':
+    'The joining details for this class have been updated. Open your class page in Elevate to see them.',
+  'email.classDetailsChanged.button': 'View your class',
+
   // The teacher marked the learner present by hand. {block} is one email.class.block line,
   // followed by the time zone's name; {date} is the last day the learner can dispute the mark.
+  // .certificate follows .dispute.
   'email.manualMark.title': 'You were marked present: {className}',
   'email.manualMark.marked':
     'Your teacher marked you present by hand in "{className}" for the session on {block}.',
   'email.manualMark.dispute':
     "If you were not there, dispute the mark on the class's page in Elevate by {date}. After that it counts as attendance, and a refund for this class is the teacher's decision.",
+  'email.manualMark.certificate':
+    'If you dispute the mark, the session will not count towards your class certificate, whatever the teacher decides.',
   'email.manualMark.button': 'View your class',
 
   // The class was cancelled and the refund has been made. {amount} is like "S$500.00". .refunded
@@ -161,11 +193,13 @@ export const emailEn = {
 
   // The teacher moved the learner to another class of the course. {fromClass} and {className}
   // are the old and the new class. The new class's times follow .when, one email.class.block
-  // each; {timeZone} is like "Singapore Standard Time".
+  // each; {timeZone} is like "Singapore Standard Time". .materials follows the place line.
   'email.seatMoved.title': 'Your class has changed: {className}',
   'email.seatMoved.moved':
     'The teacher has moved you from "{fromClass}" to "{className}", another class of "{course}".',
   'email.seatMoved.when': 'The new class meets at these times ({timeZone}):',
+  'email.seatMoved.materials':
+    'You now see the materials of your new class on its class page. The materials of your old class are no longer open to you.',
   'email.seatMoved.withdraw':
     "Because your class changed, you can withdraw on the class's page in Elevate for a full refund until the new class starts.",
   'email.seatMoved.button': 'View your class',

@@ -1,5 +1,6 @@
 import {
   acceptClassSalesSchema,
+  addClassFileSchema,
   type Capability,
   cancelClassSchema,
   createClassSchema,
@@ -9,7 +10,10 @@ import {
   overturnSchema,
   seatRefundRequestSchema,
   setInstructorSchema,
+  setJoiningDetailsSchema,
+  setPlanLessonsSchema,
   setVenueLocationSchema,
+  updateClassFileSchema,
   updateClassSchema,
 } from '@elevate/core'
 import { Hono } from 'hono'
@@ -24,6 +28,8 @@ import {
 } from '../middleware/auth'
 import { requireClasses } from '../middleware/classes-enabled'
 import { AttendanceService } from '../services/attendance.service'
+import { ClassJoiningService } from '../services/class-joining.service'
+import { ClassPlanService } from '../services/class-plan.service'
 import { ClassSalesService } from '../services/class-sales.service'
 import { ClassesService } from '../services/classes.service'
 import { SeatsService } from '../services/seats.service'
@@ -45,12 +51,18 @@ import { SeatsService } from '../services/seats.service'
  * Seats show money, so they need `earnings.read`. Cancelling a class and a discretionary refund
  * send money out and cannot be undone, so they also ask for a recent sign-in. None of these
  * routes calls Stripe: they write refund rows, which the release job sends.
+ *
+ * The plan, file and joining-details routes are in docs/designs/scheduled-classes-materials.md.
+ * The joining-details read asks `class.read`, so the instructor who is a writer gets in; the
+ * service then refuses staff.
  */
 export const teachClassRoutes = (deps: Deps) => {
   const classes = new ClassesService(deps)
   const attendance = new AttendanceService(deps)
   const classSales = new ClassSalesService(deps)
   const seats = new SeatsService(deps)
+  const plan = new ClassPlanService(deps)
+  const joining = new ClassJoiningService(deps)
   const enabled = requireClasses(deps)
   const recentSignIn = requireRecentSignIn(deps)
   const on = (capability: Capability) => requireProfile(deps, capability)
@@ -58,6 +70,7 @@ export const teachClassRoutes = (deps: Deps) => {
   const blockId = uuidParam('blockId', 'Block')
   const enrollmentId = uuidParam('enrollmentId', 'Learner')
   const eventId = uuidParam('eventId', 'Dispute')
+  const fileId = uuidParam('fileId', 'File')
   const base = '/profiles/:profileId/classes'
 
   const sales = '/profiles/:profileId/class-sales'
@@ -287,6 +300,91 @@ export const teachClassRoutes = (deps: Deps) => {
           c.req.valid('json'),
         )
         return c.json({ seat }, 200)
+      },
+    )
+    .get(`${base}/:id/plan`, enabled, on('class.read'), classId, async (c) => {
+      const view = await plan.get(ensureActor(c.get('actor')), c.req.param('id'))
+      return c.json({ plan: view }, 200)
+    })
+    .put(
+      `${base}/:id/plan/lessons`,
+      enabled,
+      on('class.manage'),
+      classId,
+      validate('json', setPlanLessonsSchema),
+      async (c) => {
+        const view = await plan.setLessons(
+          ensureActor(c.get('actor')),
+          c.req.param('id'),
+          c.req.valid('json'),
+        )
+        return c.json({ plan: view }, 200)
+      },
+    )
+    .post(
+      `${base}/:id/files`,
+      enabled,
+      on('class.manage'),
+      classId,
+      validate('json', addClassFileSchema),
+      async (c) => {
+        const view = await plan.addFile(
+          ensureActor(c.get('actor')),
+          c.req.param('id'),
+          c.req.valid('json'),
+        )
+        return c.json({ plan: view }, 200)
+      },
+    )
+    .patch(
+      `${base}/:id/files/:fileId`,
+      enabled,
+      on('class.manage'),
+      classId,
+      fileId,
+      validate('json', updateClassFileSchema),
+      async (c) => {
+        const view = await plan.updateFile(
+          ensureActor(c.get('actor')),
+          c.req.param('id'),
+          c.req.param('fileId'),
+          c.req.valid('json'),
+        )
+        return c.json({ plan: view }, 200)
+      },
+    )
+    .delete(
+      `${base}/:id/files/:fileId`,
+      enabled,
+      on('class.manage'),
+      classId,
+      fileId,
+      async (c) => {
+        const view = await plan.removeFile(
+          ensureActor(c.get('actor')),
+          c.req.param('id'),
+          c.req.param('fileId'),
+        )
+        return c.json({ plan: view }, 200)
+      },
+    )
+    .get(`${base}/:id/joining-details`, enabled, on('class.read'), classId, async (c) => {
+      const view = await joining.get(ensureActor(c.get('actor')), c.req.param('id'))
+      return c.json({ joining: view }, 200)
+    })
+    .put(
+      `${base}/:id/joining-details`,
+      enabled,
+      on('class.manage'),
+      classId,
+      validate('json', setJoiningDetailsSchema),
+      async (c) => {
+        const view = await joining.set(
+          ensureActor(c.get('actor')),
+          c.req.param('id'),
+          c.req.valid('json'),
+        )
+        return c.json({ joining: view }, 200)
       },
     )
     .post(

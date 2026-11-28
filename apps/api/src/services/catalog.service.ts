@@ -16,7 +16,13 @@ import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
 import { hasRole, type SessionUser } from '../middleware/auth'
 import { loadActor } from './auth.service'
-import { FOR_SALE_RELATIONS, onSale, seatsTaken, toClassForSale } from './class-checkout.service'
+import {
+  FOR_SALE_RELATIONS,
+  onSale,
+  planCoverage,
+  seatsTaken,
+  toClassForSale,
+} from './class-checkout.service'
 import { MediaService } from './media.service'
 import { profileAvatarUrl } from './profiles.service'
 
@@ -248,10 +254,13 @@ export class CatalogService {
       where: { courseId, status: 'published' },
       with: FOR_SALE_RELATIONS,
     })
+    const coverage = await planCoverage(db, rows)
     const classes: ClassForSale[] = []
     for (const row of rows) {
-      if (onSale(this.deps.env, row, now) !== true) continue
-      classes.push(toClassForSale(row, seatsLeft(row.seats, await seatsTaken(db, row.id, now))))
+      const c = coverage.get(row.id)
+      if (!c) continue
+      if (onSale(this.deps.env, row, now, c.meetsMinimum) !== true) continue
+      classes.push(toClassForSale(row, seatsLeft(row.seats, await seatsTaken(db, row.id, now)), c))
     }
     classes.sort((a, b) => (a.blocks[0]?.startsAt ?? '').localeCompare(b.blocks[0]?.startsAt ?? ''))
     const seats = viewer

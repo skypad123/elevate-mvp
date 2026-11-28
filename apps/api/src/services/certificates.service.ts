@@ -10,11 +10,27 @@ import { errors } from '../lib/errors'
 import type { SessionUser } from '../middleware/auth'
 import { recordAudit, trackEvent } from './audit.service'
 
-type CertificateRow = typeof s.certificates.$inferSelect
+export type CertificateRow = typeof s.certificates.$inferSelect
 
 /** The name printed on the certificate: the profile name, or the email until one is set. */
-const displayName = (user: { name: string | null; email: string }) =>
+export const displayName = (user: { name: string | null; email: string }) =>
   user.name?.trim() || user.email
+
+/**
+ * A class certificate's class, from its snapshot columns: answered only when all four are set,
+ * so a row that lacks any of them reads as self-paced. The sessions keep their stored order,
+ * earliest first, as `ClassCertificatesService.tryIssue` writes them.
+ */
+export function classOfCertificate(row: CertificateRow): CertificateView['class'] {
+  if (
+    row.classId === null ||
+    row.className === null ||
+    row.classTimeZone === null ||
+    row.classSessions === null
+  )
+    return null
+  return { name: row.className, timeZone: row.classTimeZone, sessions: row.classSessions }
+}
 
 export class CertificatesService {
   constructor(private readonly deps: Deps) {}
@@ -27,13 +43,14 @@ export class CertificatesService {
     return `${this.deps.env.API_URL}/api/certificates/${token}/pdf`
   }
 
-  private view(row: CertificateRow): CertificateView {
+  view(row: CertificateRow): CertificateView {
     return {
       id: row.id,
       token: row.token,
       learnerName: row.learnerName,
       courseTitle: row.courseTitle,
       teacherName: row.teacherName,
+      class: classOfCertificate(row),
       issuedAt: row.issuedAt.toISOString(),
       revokedAt: row.revokedAt?.toISOString() ?? null,
       verifyUrl: this.verifyUrl(row.token),
@@ -140,7 +157,7 @@ export class CertificatesService {
    * The PDF snapshots the learner's name at issue time. If they add or correct their profile name
    * later, reprint under the same token so every verify link and QR code stays valid.
    */
-  private async refreshName(
+  async refreshName(
     actor: SessionUser,
     certificate: CertificateRow,
     learner: { name: string | null; email: string },
@@ -156,6 +173,7 @@ export class CertificatesService {
         issuedAt: certificate.issuedAt,
         verifyUrl: this.verifyUrl(certificate.token),
         token: certificate.token,
+        class: classOfCertificate(certificate),
       },
       { fallbackFonts: await listFallbackFonts(this.deps.env.CERTIFICATE_FALLBACK_FONTS) },
     )

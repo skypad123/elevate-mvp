@@ -1,4 +1,6 @@
+import { CLASS_TIME_ZONE, instantToZoned } from '@elevate/core'
 import { schema as s } from '@elevate/db'
+import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, type TestApp } from './helpers/test-app'
@@ -11,6 +13,8 @@ import { createTestApp, type TestApp } from './helpers/test-app'
 let t: TestApp
 let profileId: string
 let liveCourseId: string
+let liveLessonA: string
+let liveLessonB: string
 let draftCourseId: string
 let owner: string
 let writer: string
@@ -30,7 +34,10 @@ beforeAll(async () => {
   const created = await t.createProfile('owner@example.com')
   profileId = created.profile.id
   ownerId = created.user.id
-  liveCourseId = (await t.createCourse(profileId, { status: 'live' })).courseId
+  const live = await t.createCourse(profileId, { status: 'live' })
+  liveCourseId = live.courseId
+  liveLessonA = live.lessonA
+  liveLessonB = live.lessonB
   draftCourseId = (await t.createCourse(profileId)).courseId
   writerId = (await t.addMember(profileId, 'writer@example.com', 'writer')).id
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
@@ -59,6 +66,32 @@ function create(body: Record<string, unknown> = {}, token = owner) {
 
 const audits = (action: string, entityId: string) =>
   t.db.query.auditLog.findMany({ where: { action, entityId } })
+
+const HOUR = 60 * 60_000
+const DAY = 24 * HOUR
+/** A block a week from the test clock, as `t.createClass` takes it. */
+const NEXT_WEEK = { startMs: 7 * DAY, endMs: 7 * DAY + HOUR }
+
+/** A class of the live course written straight to the database: published, planned, a week away. */
+const fixtureClass = (options: Parameters<TestApp['createClass']>[2] = {}) =>
+  t.createClass(profileId, liveCourseId, { blocks: [NEXT_WEEK], ...options })
+
+let seatCounter = 0
+/** An active seat in the class for a new learner; answers the learner's email address. */
+async function seatIn(classId: string): Promise<string> {
+  const email = `classes-learner-${++seatCounter}@example.com`
+  await t.enrolInClass(email, classId)
+  return email
+}
+
+const mailsTo = (email: string) => t.mailer.sent.filter((m) => m.to === email)
+
+/** A block as the form sends it back, moved by `shiftMs`. */
+const blockInput = (b: { id: string; startsAt: Date; endsAt: Date }, shiftMs = 0) => {
+  const from = instantToZoned(new Date(b.startsAt.getTime() + shiftMs), CLASS_TIME_ZONE)
+  const to = instantToZoned(new Date(b.endsAt.getTime() + shiftMs), CLASS_TIME_ZONE)
+  return { id: b.id, date: from.date, startTime: from.time, endTime: to.time }
+}
 
 describe('creating and editing', () => {
   it('creates a draft with its blocks as instants in Singapore time, each with its own secret', async () => {
@@ -168,6 +201,123 @@ describe('creating and editing', () => {
     const theirs = await t.createCourse(other.profile.id, { status: 'live' })
     expect((await create({ courseId: theirs.courseId })).status).toBe(404)
   })
+
+  it('answers a new class with an empty plan and no joining details', async () => {
+    const c = (await create()).body.class
+    const courseLessons = (
+      await t.db
+        .select({ id: s.liveLessons.id })
+        .from(s.liveLessons)
+        .where(eq(s.liveLessons.courseId, liveCourseId))
+    ).length
+    expect(courseLessons).toBeGreaterThan(0)
+    expect(c.plan).toEqual({ lessons: 0, courseLessons, files: 0 })
+    expect(c.joiningDetailsSet).toBe(false)
+  })
+
+  it('refuses to clear the address of a published in-person class, and lets a draft clear it (S33)', async () => {
+    const published = await fixtureClass()
+    const res = await t.api('PATCH', `${base}/${published.classId}`, {
+      token: owner,
+      body: { venueAddress: '' },
+    })
+    expect(res.status).toBe(422)
+    expect(res.body.error).toMatchObject({
+      code: 'venue_address_missing',
+      message: 'A published in-person class needs a venue address.',
+    })
+    expect(
+      (await t.db.query.classes.findFirst({ where: { id: published.classId } }))?.venueAddress,
+    ).toBe('1 Fixture Road')
+
+    const draft = await fixtureClass({ status: 'draft' })
+    const cleared = await t.api('PATCH', `${base}/${draft.classId}`, {
+      token: owner,
+      body: { venueAddress: '' },
+    })
+    expect(cleared.status).toBe(200)
+    expect(
+      (await t.db.query.classes.findFirst({ where: { id: draft.classId } }))?.venueAddress ?? '',
+    ).toBe('')
+  })
+
+  it('emails each seat a new address of a published class, once, and records it', async () => {
+    const c = await fixtureClass()
+    const seats = [await seatIn(c.classId), await seatIn(c.classId)]
+    t.mailer.sent.length = 0
+    const res = await t.api('PATCH', `${base}/${c.classId}`, {
+      token: owner,
+      body: { venueAddress: '9 Kiln Lane' },
+    })
+    expect(res.status).toBe(200)
+    for (const email of seats) {
+      const mails = mailsTo(email)
+      expect(mails).toHaveLength(1)
+      expect(mails[0]?.text).toContain(
+        translate('en', 'email.classDetailsChanged.venueBefore', { address: '1 Fixture Road' }),
+      )
+      expect(mails[0]?.text).toContain(
+        translate('en', 'email.classDetailsChanged.venueAfter', { address: '9 Kiln Lane' }),
+      )
+    }
+    expect((await audits('class.details_changed', c.classId)).map((e) => e.metadata)).toEqual([
+      { fields: ['venue'], seats: 2 },
+    ])
+  })
+
+  it('emails nobody for the same address, a new name, a new map pin, a draft or a class with no seat', async () => {
+    const expectQuiet = async (classId: string) => {
+      expect(t.mailer.sent).toEqual([])
+      expect(await audits('class.details_changed', classId)).toEqual([])
+    }
+    const c = await fixtureClass()
+    await seatIn(c.classId)
+    t.mailer.sent.length = 0
+    const patch = (classId: string, body: Record<string, unknown>) =>
+      t.api('PATCH', `${base}/${classId}`, { token: owner, body })
+
+    expect((await patch(c.classId, { venueAddress: '1 Fixture Road' })).status).toBe(200)
+    await expectQuiet(c.classId)
+    expect((await patch(c.classId, { name: 'A new name' })).status).toBe(200)
+    await expectQuiet(c.classId)
+    const pinned = await t.api('PUT', `${base}/${c.classId}/venue-location`, {
+      token: owner,
+      body: { lat: 1.3, lng: 103.86, accuracyM: 12 },
+    })
+    expect(pinned.status).toBe(200)
+    await expectQuiet(c.classId)
+
+    const draft = await fixtureClass({ status: 'draft' })
+    await seatIn(draft.classId)
+    t.mailer.sent.length = 0
+    expect((await patch(draft.classId, { venueAddress: '9 Kiln Lane' })).status).toBe(200)
+    await expectQuiet(draft.classId)
+
+    const empty = await fixtureClass()
+    expect((await patch(empty.classId, { venueAddress: '9 Kiln Lane' })).status).toBe(200)
+    await expectQuiet(empty.classId)
+  })
+
+  it('sends both emails for one edit of a block’s time and the address (S36)', async () => {
+    const c = await fixtureClass()
+    const email = await seatIn(c.classId)
+    const [b] = await t.db.query.classBlocks.findMany({ where: { classId: c.classId } })
+    if (!b) throw new Error('no block')
+    t.mailer.sent.length = 0
+    const res = await t.api('PATCH', `${base}/${c.classId}`, {
+      token: owner,
+      body: { venueAddress: '9 Kiln Lane', blocks: [blockInput(b, HOUR)] },
+    })
+    expect(res.status).toBe(200)
+    const subjects = mailsTo(email).map((m) => m.subject)
+    const className = res.body.class.name
+    expect(subjects.sort()).toEqual(
+      [
+        translate('en', 'email.classTimesChanged.title', { className }),
+        translate('en', 'email.classDetailsChanged.title', { className }),
+      ].sort(),
+    )
+  })
 })
 
 describe('publishing', () => {
@@ -188,6 +338,7 @@ describe('publishing', () => {
         'no_blocks',
         'instructor_not_member',
         'venue_address_missing',
+        'plan_below_minimum',
       ].sort(),
     )
     const ended = await t.createClass(profileId, liveCourseId, {
@@ -205,6 +356,8 @@ describe('publishing', () => {
 
   it('publishes a class once; publishing again answers it unchanged', async () => {
     const c = (await create()).body.class
+    // a class made through the route has no plan, so a lesson is put in its first block (D19)
+    await t.planLessons(c.id, [{ lessonId: liveLessonA, blockId: c.blocks[0].id }])
     const first = await t.api('POST', `${base}/${c.id}/publish`, { token: owner })
     expect(first.status).toBe(200)
     expect(first.body.class.status).toBe('published')
@@ -231,6 +384,34 @@ describe('publishing', () => {
     expect(deleted.status).toBe(409)
     expect(deleted.body.error.code).toBe('class_published')
   })
+
+  it('refuses a class with no lesson in a block: no plan, lessons only before the class, or a file alone (D19)', async () => {
+    const draft = () => fixtureClass({ status: 'draft', plan: false })
+    const expectBelowMinimum = async (classId: string) => {
+      const res = await t.api('POST', `${base}/${classId}/publish`, { token: owner })
+      expect(res.status).toBe(422)
+      expect(res.body.error.code).toBe('class_not_publishable')
+      expect(res.body.error.details.problems).toEqual(['plan_below_minimum'])
+      expect((await t.db.query.classes.findFirst({ where: { id: classId } }))?.status).toBe('draft')
+    }
+    await expectBelowMinimum((await draft()).classId)
+
+    const before = await draft()
+    await t.planLessons(before.classId, [
+      { lessonId: liveLessonA, blockId: null },
+      { lessonId: liveLessonB, blockId: null },
+    ])
+    await expectBelowMinimum(before.classId)
+
+    const fileOnly = await draft()
+    await t.classFile(fileOnly.classId, fileOnly.blockId, await t.createDocumentMedia(profileId))
+    await expectBelowMinimum(fileOnly.classId)
+
+    await t.planLessons(fileOnly.classId, [{ lessonId: liveLessonA, blockId: fileOnly.blockId }])
+    const published = await t.api('POST', `${base}/${fileOnly.classId}/publish`, { token: owner })
+    expect(published.status).toBe(200)
+    expect(published.body.class.status).toBe('published')
+  })
 })
 
 describe('the instructor', () => {
@@ -255,6 +436,99 @@ describe('the instructor', () => {
     })
     expect(refused.status).toBe(422)
     expect(refused.body.error.code).toBe('instructor_not_member')
+  })
+
+  let memberCounter = 0
+  /** A writer of the profile, with the given name or none. */
+  async function member(name?: string) {
+    const email = `instructor-${++memberCounter}@example.com`
+    await t.ensureUser(email, name)
+    return t.addMember(profileId, email, 'writer')
+  }
+
+  it('emails nobody when a draft’s instructor changes', async () => {
+    const [a, b] = [await member('Ada Tan'), await member('Ben Lim')]
+    const c = await fixtureClass({ status: 'draft', instructorUserId: a.id })
+    await seatIn(c.classId)
+    t.mailer.sent.length = 0
+    const res = await t.api('PUT', `${base}/${c.classId}/instructor`, {
+      token: owner,
+      body: { userId: b.id },
+    })
+    expect(res.status).toBe(200)
+    expect(t.mailer.sent).toEqual([])
+    expect(await audits('class.details_changed', c.classId)).toEqual([])
+  })
+
+  it('emails each seat of a published class the new instructor, by PUT instructor and by PATCH', async () => {
+    const [a, b] = [await member('Ada Tan'), await member('Ben Lim')]
+    for (const send of [
+      (classId: string) =>
+        t.api('PUT', `${base}/${classId}/instructor`, { token: owner, body: { userId: b.id } }),
+      (classId: string) =>
+        t.api('PATCH', `${base}/${classId}`, { token: owner, body: { instructorUserId: b.id } }),
+    ]) {
+      const c = await fixtureClass({ instructorUserId: a.id })
+      const email = await seatIn(c.classId)
+      t.mailer.sent.length = 0
+      expect((await send(c.classId)).status).toBe(200)
+      const mails = mailsTo(email)
+      expect(mails).toHaveLength(1)
+      expect(mails[0]?.text).toContain(
+        translate('en', 'email.classDetailsChanged.instructor', {
+          before: 'Ada Tan',
+          after: 'Ben Lim',
+        }),
+      )
+      expect((await audits('class.details_changed', c.classId)).map((e) => e.metadata)).toEqual([
+        { fields: ['instructor'], seats: 1 },
+      ])
+    }
+  })
+
+  it('never names an instructor by email address', async () => {
+    const named = await member('Ada Tan')
+    const unnamed = await member()
+    // the new instructor has no name
+    const one = await fixtureClass({ instructorUserId: named.id })
+    const first = await seatIn(one.classId)
+    t.mailer.sent.length = 0
+    await t.api('PUT', `${base}/${one.classId}/instructor`, {
+      token: owner,
+      body: { userId: unnamed.id },
+    })
+    const noName = mailsTo(first)[0]
+    expect(noName?.text).toContain(translate('en', 'email.classDetailsChanged.instructorNoName'))
+    expect(noName?.text).not.toContain(unnamed.email)
+    expect(noName?.html).not.toContain(unnamed.email)
+
+    // only the old one has no name
+    const two = await fixtureClass({ instructorUserId: unnamed.id })
+    const second = await seatIn(two.classId)
+    t.mailer.sent.length = 0
+    await t.api('PUT', `${base}/${two.classId}/instructor`, {
+      token: owner,
+      body: { userId: named.id },
+    })
+    const now = mailsTo(second)[0]
+    expect(now?.text).toContain(
+      translate('en', 'email.classDetailsChanged.instructorNow', { after: 'Ada Tan' }),
+    )
+    expect(now?.text).not.toContain(unnamed.email)
+  })
+
+  it('sends nothing when the current instructor is chosen again', async () => {
+    const a = await member('Ada Tan')
+    const c = await fixtureClass({ instructorUserId: a.id })
+    await seatIn(c.classId)
+    t.mailer.sent.length = 0
+    const res = await t.api('PUT', `${base}/${c.classId}/instructor`, {
+      token: owner,
+      body: { userId: a.id },
+    })
+    expect(res.status).toBe(200)
+    expect(t.mailer.sent).toEqual([])
+    expect(await audits('class.details_changed', c.classId)).toEqual([])
   })
 })
 
@@ -353,6 +627,25 @@ describe('deleting', () => {
     expect(await t.db.query.classes.findFirst({ where: { id: c.id } })).toBeUndefined()
     expect(await t.db.query.classBlocks.findMany({ where: { classId: c.id } })).toEqual([])
     expect((await t.api('GET', `${base}/${c.id}`, { token: owner })).status).toBe(404)
+  })
+
+  it('deletes a draft’s plan rows, files and joining details with it', async () => {
+    const c = await fixtureClass({ status: 'draft', delivery: 'remote', plan: false })
+    await t.planLessons(c.classId, [
+      { lessonId: liveLessonA, blockId: c.blockId },
+      { lessonId: liveLessonB, blockId: null },
+    ])
+    await t.classFile(c.classId, c.blockId, await t.createDocumentMedia(profileId))
+    await t.joiningDetails(c.classId, 'https://meet.example.com/draft-room')
+    const res = await t.api('DELETE', `${base}/${c.classId}`, { token: owner })
+    expect(res.status).toBe(200)
+    expect(await t.db.query.classPlanLessons.findMany({ where: { classId: c.classId } })).toEqual(
+      [],
+    )
+    expect(await t.db.query.classFiles.findMany({ where: { classId: c.classId } })).toEqual([])
+    expect(
+      await t.db.query.classJoiningDetails.findMany({ where: { classId: c.classId } }),
+    ).toEqual([])
   })
 })
 

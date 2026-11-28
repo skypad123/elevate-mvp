@@ -247,6 +247,8 @@ describe('moving a learner', () => {
     expect(mailTo(learner.email).map((m) => m.subject)).toEqual([
       translate('en', 'email.seatMoved.title', { className: await nameOf(to.classId) }),
     ])
+    // the moved learner now sees the new class's materials (D14)
+    expect(mailTo(learner.email)[0]?.text).toContain(translate('en', 'email.seatMoved.materials'))
     // the move gives the right to withdraw in full until the new class starts
     const mine = await t.api('GET', '/api/me/classes', { token: learner.token })
     expect(mine.body.items[0].seat).toMatchObject({

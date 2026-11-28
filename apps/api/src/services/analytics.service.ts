@@ -53,7 +53,14 @@ export class AnalyticsService {
         s.liveLessons,
         sql`${s.liveLessons.id}::text = ${s.analyticsEvents.properties}->>'lessonId'`,
       )
-      .where(eq(s.analyticsEvents.name, ANALYTICS_EVENTS.lessonStarted))
+      // A class seat's events carry `classId` and are left out, as class enrollments are left
+      // out of the completion numbers.
+      .where(
+        and(
+          eq(s.analyticsEvents.name, ANALYTICS_EVENTS.lessonStarted),
+          sql`${s.analyticsEvents.properties}->>'classId' is null`,
+        ),
+      )
       .groupBy(s.liveLessons.position)
       .orderBy(asc(s.liveLessons.position))
     const events = await db

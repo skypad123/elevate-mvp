@@ -11,6 +11,7 @@ import {
   type CreateClass,
   checkInMix,
   checkInWindow,
+  classEnded,
   type DisputeDecision,
   type Locale,
   type LocationStatus,
@@ -32,6 +33,9 @@ import type { ProfileActor } from '../middleware/auth'
 import { AttendanceService } from './attendance.service'
 import { recordAudit } from './audit.service'
 import { onSale, seatsTaken } from './class-checkout.service'
+import { ClassJoiningService } from './class-joining.service'
+import { type ClassDetailsChange, ClassNoticesService } from './class-notices.service'
+import { ClassPlanService } from './class-plan.service'
 import type { Tx } from './seat-refunds.service'
 
 export type ClassRow = typeof s.classes.$inferSelect
@@ -197,9 +201,18 @@ function assertNotCancelled(row: ClassRow): void {
  *
  * It reads `attendance_events` to decide whether a block is frozen and to count the check-in
  * mix; it never writes them.
+ *
+ * It reads the plan and the joining details through `ClassPlanService` and `ClassJoiningService`
+ * and never writes their tables (docs/designs/scheduled-classes-materials.md). The two writes it
+ * asks `ClassPlanService` for are `moveBlockRows`, when a block is removed, and `clearLessons`,
+ * when a draft's course changes. Both of those services hold a `ClassesService`, so they are built
+ * where they are used.
  */
 export class ClassesService {
-  constructor(private readonly deps: Deps) {}
+  private readonly notices: ClassNoticesService
+  constructor(private readonly deps: Deps) {
+    this.notices = new ClassNoticesService(deps)
+  }
 
   /** The one class lookup every method here and `AttendanceService` use. */
   async load(actor: ProfileActor, id: string): Promise<ClassRow> {
@@ -259,8 +272,11 @@ export class ClassesService {
       },
     })
     if (!row) throw errors.notFound('Class')
+    const counts = await new ClassPlanService(this.deps).counts(db, row)
+    const joiningDetailsSet =
+      row.delivery === 'remote' && (await new ClassJoiningService(this.deps).isSet(db, id))
     const events = await db.query.attendanceEvents.findMany({ where: { classId: id } })
-    const onSaleNow = onSale(this.deps.env, row, now)
+    const onSaleNow = onSale(this.deps.env, row, now, counts.meetsMinimum)
     const started = row.blocks.some((b) => b.startsAt.getTime() <= now.getTime())
     const attendance = started
       ? null
@@ -309,6 +325,8 @@ export class ClassesService {
       releasedAt: row.releasedAt?.toISOString() ?? null,
       seatsTaken: await seatsTaken(db, id, now),
       seatsWithChangeRight,
+      plan: { lessons: counts.lessons, courseLessons: counts.courseLessons, files: counts.files },
+      joiningDetailsSet,
     }
   }
 
@@ -378,6 +396,24 @@ export class ClassesService {
         'The course and delivery of a published class cannot change',
       )
     }
+    // A draft may clear its address; a published in-person class keeps one (S33).
+    if (
+      published &&
+      row.delivery === 'in_person' &&
+      input.venueAddress !== undefined &&
+      input.venueAddress.trim() === ''
+    ) {
+      throw errors.unprocessable(
+        'venue_address_missing',
+        'A published in-person class needs a venue address.',
+      )
+    }
+    // A new map pin and a new name are not venue changes.
+    const venueChanges =
+      published &&
+      row.delivery === 'in_person' &&
+      input.venueAddress !== undefined &&
+      input.venueAddress.trim() !== (row.venueAddress ?? '').trim()
     if (courseChanges && input.courseId) await this.courseOf(actor, input.courseId)
     const instructorChanges =
       input.instructorUserId !== undefined && input.instructorUserId !== row.instructorUserId
@@ -396,6 +432,7 @@ export class ClassesService {
       ...(input.instructorUserId !== undefined ? { instructorUserId: input.instructorUserId } : {}),
     }
     const now = this.deps.now()
+    const planService = new ClassPlanService(this.deps)
     const told = await db.transaction(async (tx) => {
       // The class row is locked first, as checkout and fulfilment lock it, so the seats counted
       // here cannot change before this edit commits.
@@ -404,6 +441,7 @@ export class ClassesService {
         .from(s.classes)
         .where(eq(s.classes.id, row.id))
         .for('update')
+      if (plan) await this.assertScheduleChange(tx as unknown as Tx, row, plan, input, now)
       if (input.seats !== undefined) {
         const taken = await seatsTaken(tx as unknown as Tx, row.id, now)
         if (input.seats < taken) {
@@ -421,8 +459,31 @@ export class ClassesService {
         .update(s.classes)
         .set({ ...fields, updatedAt: now })
         .where(eq(s.classes.id, row.id))
+      // A draft's plan lessons belong to its old course; its files stay.
+      if (courseChanges) await planService.clearLessons(tx as unknown as Tx, row.id)
       if (!plan) return seats
       if (plan.removed.length) {
+        // The rows move before the delete, so they are counted and the files are placed after
+        // the last file of "before the class". The `set null` keys are only the backstop.
+        const moved = await planService.moveBlockRows(tx as unknown as Tx, row.id, plan.removed)
+        if (published) {
+          const removed = new Set(plan.removed)
+          await tx.insert(s.auditLog).values({
+            actorId: actor.userId,
+            action: 'class.block_removed',
+            entityType: 'class',
+            entityId: row.id,
+            profileId: row.profileId,
+            metadata: {
+              reason: input.removalReason,
+              blocks: plan.before
+                .filter((block) => removed.has(block.id))
+                .map((block) => ({ blockId: block.id, ...spanIso(block) })),
+              lessonsMoved: moved.lessons,
+              filesMoved: moved.files,
+            },
+          })
+        }
         await tx.delete(s.classBlocks).where(inArray(s.classBlocks.id, plan.removed))
       }
       // Out of the way first, so the new order never collides with the old one.
@@ -471,6 +532,8 @@ export class ClassesService {
         },
       })
       const className = input.name ?? row.name
+      const removedReason =
+        published && plan && plan.removed.length > 0 ? (input.removalReason ?? null) : null
       for (const seat of told) {
         await this.deps.mailer.send(
           classTimesChangedEmail({
@@ -483,6 +546,7 @@ export class ClassesService {
             before: change.before,
             after: change.after,
             canWithdraw: seat.canWithdraw,
+            removedReason,
           }),
         )
       }
@@ -500,6 +564,27 @@ export class ClassesService {
     if (instructorChanges) {
       await this.auditInstructor(actor, row, input.instructorUserId as string)
     }
+    if (published && (venueChanges || instructorChanges)) {
+      const changed: ClassDetailsChange = {
+        ...(venueChanges && input.venueAddress !== undefined
+          ? {
+              venue: {
+                before: (row.venueAddress ?? '').trim(),
+                after: input.venueAddress.trim(),
+              },
+            }
+          : {}),
+        ...(instructorChanges
+          ? {
+              instructor: await this.instructorNames(
+                row.instructorUserId,
+                input.instructorUserId as string,
+              ),
+            }
+          : {}),
+      }
+      await this.notices.detailsChanged(row.id, changed, actor)
+    }
     const instructorUserId = input.instructorUserId ?? row.instructorUserId
     return this.detail(row.id, isAssignedInstructor(actor, { instructorUserId }))
   }
@@ -514,13 +599,14 @@ export class ClassesService {
     assertNotCancelled(row)
     if (row.status === 'published') return this.detail(row.id, isAssignedInstructor(actor, row))
     const now = this.deps.now()
-    const [course, blocks, instructorOk] = await Promise.all([
+    const [course, blocks, instructorOk, meetsMinimum] = await Promise.all([
       db.query.courses.findFirst({
         where: { id: row.courseId, profileId: row.profileId },
         columns: { status: true },
       }),
       db.query.classBlocks.findMany({ where: { classId: row.id }, columns: { endsAt: true } }),
       this.isOwnerOrMember(row.profileId, row.instructorUserId),
+      new ClassPlanService(this.deps).meetsMinimum(db, row.id),
     ])
     const problems: string[] = []
     if (course?.status !== 'live') problems.push('course_not_published')
@@ -530,6 +616,8 @@ export class ClassesService {
     if (row.delivery === 'in_person' && !row.venueAddress?.trim()) {
       problems.push('venue_address_missing')
     }
+    // D19, S44: a published class has at least one lesson in a block.
+    if (!meetsMinimum) problems.push('plan_below_minimum')
     if (problems.length) {
       throw errors.unprocessable('class_not_publishable', 'The class cannot be published yet', {
         problems,
@@ -560,6 +648,13 @@ export class ClassesService {
         .set({ instructorUserId: userId, updatedAt: this.deps.now() })
         .where(eq(s.classes.id, row.id))
       await this.auditInstructor(actor, row, userId)
+      if (row.status === 'published') {
+        await this.notices.detailsChanged(
+          row.id,
+          { instructor: await this.instructorNames(row.instructorUserId, userId) },
+          actor,
+        )
+      }
     }
     return this.detail(row.id, isAssignedInstructor(actor, { instructorUserId: userId }))
   }
@@ -621,6 +716,92 @@ export class ClassesService {
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
+
+  /**
+   * The three schedule refusals of a block edit, inside the edit's transaction after the class
+   * row lock and Part 1's own refusals, before the first write (S46, S41, S42). In this order: an
+   * ended class takes no new or moved block; a started block with plan rows or files in a class
+   * with an active seat keeps its times; a published class's removal needs a reason.
+   */
+  private async assertScheduleChange(
+    tx: Tx,
+    row: ClassRow,
+    plan: BlockPlan,
+    input: UpdateClass,
+    now: Date,
+  ): Promise<void> {
+    const published = row.status === 'published'
+    const was = new Map(plan.before.map((b) => [b.id, b]))
+    const retimed = plan.kept.filter((block) => {
+      const old = was.get(block.id)
+      return (
+        !old ||
+        old.startsAt.getTime() !== block.startsAt.getTime() ||
+        old.endsAt.getTime() !== block.endsAt.getTime()
+      )
+    })
+    // 1. Once a class has ended every block has started, so this answer comes first.
+    if (
+      published &&
+      classEnded(plan.before, now) &&
+      (plan.added.length > 0 || retimed.length > 0)
+    ) {
+      throw errors.conflict(
+        'schedule_locked',
+        'This class has ended. A block can still be removed, but none can be added or given new times.',
+      )
+    }
+    // 2. A started block whose lessons and files learners can open keeps its times.
+    const startedRetimed = retimed.filter((block) => {
+      const old = was.get(block.id)
+      return old !== undefined && old.startsAt.getTime() <= now.getTime()
+    })
+    if (startedRetimed.length > 0) {
+      const [seat] = await tx
+        .select({ id: s.enrollments.id })
+        .from(s.enrollments)
+        .where(and(eq(s.enrollments.classId, row.id), eq(s.enrollments.status, 'active')))
+        .limit(1)
+      if (seat) {
+        const withMaterials = await new ClassPlanService(this.deps).blocksWithMaterials(
+          tx,
+          startedRetimed.map((block) => block.id),
+        )
+        const open = startedRetimed.find((block) => withMaterials.has(block.id))
+        if (open) {
+          throw new HttpError(
+            409,
+            'block_set_open',
+            'This block has started and learners can open its lessons and files, so its times cannot change. To change them, first move its lessons and files to "Before the class" or to another block that has started, on the plan page.',
+            { blockId: open.id },
+          )
+        }
+      }
+    }
+    // 3. Every seat holder is emailed the reason for a removal.
+    if (published && plan.removed.length > 0 && input.removalReason === undefined) {
+      throw errors.unprocessable(
+        'removal_reason_required',
+        'Give a reason for removing a block. Every learner with a seat is emailed the reason.',
+      )
+    }
+  }
+
+  /**
+   * The two instructors' names for the change email: `users.name` trimmed, or null when it is
+   * empty or the user is missing. Never the email address (S35).
+   */
+  private async instructorNames(
+    beforeId: string,
+    afterId: string,
+  ): Promise<{ before: string | null; after: string | null }> {
+    const users = await this.deps.db.query.users.findMany({
+      where: { id: { in: [beforeId, afterId] } },
+      columns: { id: true, name: true },
+    })
+    const nameOfId = (id: string) => users.find((u) => u.id === id)?.name?.trim() || null
+    return { before: nameOfId(beforeId), after: nameOfId(afterId) }
+  }
 
   /**
    * A block-time edit in a class with seats (R3), inside the edit's transaction. It is refused

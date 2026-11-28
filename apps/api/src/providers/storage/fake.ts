@@ -54,7 +54,18 @@ export class FakeStorage implements StorageProvider {
     if (this.failDeleteKeys.has(key)) throw new Error(`fake delete failure: ${key}`)
     this.objects.delete(key)
   }
-  async getUrl(key: string): Promise<string> {
+  /** One entry per `getUrl` call, so a test can read a link's lifetime and download name. */
+  readonly urlRequests: {
+    key: string
+    ttlSeconds: number | undefined
+    downloadName: string | undefined
+  }[] = []
+  async getUrl(
+    key: string,
+    ttlSeconds?: number,
+    options?: { downloadName?: string },
+  ): Promise<string> {
+    this.urlRequests.push({ key, ttlSeconds, downloadName: options?.downloadName })
     return isPublicKey(key)
       ? `${this.apiUrl}/api/files/${key}`
       : `${this.apiUrl}/api/files/${key}?sig=fake`

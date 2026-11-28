@@ -188,6 +188,24 @@ export class MediaService {
     return { kind: asset.kind, url }
   }
 
+  /**
+   * A signed link to download a stored file under `downloadName`, lasting `ttlSeconds` (S9).
+   * The caller has already decided that the reader may have it. Lesson media keeps going
+   * through `playbackFor` and its longer lifetime.
+   */
+  async downloadFor(
+    asset: MediaAssetRow,
+    downloadName: string,
+    ttlSeconds: number,
+  ): Promise<{ url: string; filename: string; expiresAt: string }> {
+    if (asset.status !== 'ready')
+      throw errors.conflict('asset_not_ready', 'This file is still processing')
+    if (!asset.storageKey) throw errors.conflict('asset_not_ready', 'This file has no storage key')
+    const url = await this.deps.storage.getUrl(asset.storageKey, ttlSeconds, { downloadName })
+    const expiresAt = new Date(this.deps.now().getTime() + ttlSeconds * 1000).toISOString()
+    return { url, filename: downloadName, expiresAt }
+  }
+
   /** Applies a provider webhook (Mux) to the matching media row. Idempotent and monotonic. */
   async applyVideoEvent(event: VideoWebhookEvent): Promise<'applied' | 'ignored' | 'unmatched'> {
     const { db } = this.deps

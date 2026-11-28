@@ -1,0 +1,682 @@
+import {
+  type AddClassFile,
+  type ClassFileView,
+  type ClassPlanLesson,
+  type ClassPlanSetView,
+  type ClassPlanView,
+  MAX_CLASS_FILES,
+  MAX_UPLOAD_BYTES,
+  planMeetsMinimum,
+  type SetPlanLessons,
+  type UpdateClassFile,
+} from '@elevate/core'
+import { schema as s } from '@elevate/db'
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import type { Deps } from '../deps'
+import { errors, HttpError } from '../lib/errors'
+import type { ProfileActor } from '../middleware/auth'
+import { planCoverage } from './class-checkout.service'
+import { ClassesService, type ClassRow } from './classes.service'
+import { MediaService } from './media.service'
+import type { Tx } from './seat-refunds.service'
+
+/**
+ * A class's plan of lessons and its files (docs/designs/scheduled-classes-materials.md, "The plan
+ * and class files"). This is the only file under `apps/api/src` that inserts, updates or deletes
+ * `class_plan_lessons` and `class_files`. Every Teach lookup goes through `ClassesService.load`,
+ * and every write runs under a lock on the class row. Lesson ids and titles come from the
+ * `live_lessons` view only, so a draft lesson can never be planned or shown.
+ *
+ * A set is "before the class" (`blockId` null) or one block. A started set is what S3 and S40 call
+ * an open set: a block whose start has passed, or "before the class" once the class has an active
+ * seat. A lesson or a file in a started set can move only to another started set (S3, S40).
+ */
+
+type FileRow = typeof s.classFiles.$inferSelect
+type PlanRow = typeof s.classPlanLessons.$inferSelect
+
+/** The one message of `plan_set_started`, for a lesson and for a file alike. */
+const SET_STARTED_MESSAGE =
+  'A lesson or a file that learners can already open can move only to another open set. A lesson cannot leave the class. A file can be removed.'
+
+const setStarted = (details: { lessonIds: string[] } | { fileId: string }) =>
+  new HttpError(409, 'plan_set_started', SET_STARTED_MESSAGE, details)
+
+const assetNotReady = () =>
+  errors.conflict('asset_not_ready', 'That file has not finished uploading')
+
+/** The bytes every PDF starts with: `%PDF-`. */
+const PDF_MARKER = [0x25, 0x50, 0x44, 0x46, 0x2d] as const
+
+/** A class that was cancelled takes no new plan rows or files (S4). */
+function assertNotCancelled(row: Pick<ClassRow, 'status' | 'cancelledAt'>): void {
+  if (row.status === 'cancelled' || row.cancelledAt !== null) {
+    throw errors.conflict('class_cancelled', 'This class was cancelled')
+  }
+}
+
+/** Files in position order; ties fall back to when they were added, then to the id. */
+function byPosition<T extends Pick<FileRow, 'position' | 'createdAt' | 'id'>>(a: T, b: T): number {
+  return (
+    a.position - b.position ||
+    a.createdAt.getTime() - b.createdAt.getTime() ||
+    a.id.localeCompare(b.id)
+  )
+}
+
+/** Locks the class row and reads it again. */
+async function lockClass(tx: Tx, classId: string): Promise<ClassRow> {
+  const [row] = await tx.select().from(s.classes).where(eq(s.classes.id, classId)).for('update')
+  if (!row) throw errors.notFound('Class')
+  return row
+}
+
+/** The live lessons of a course, in course order. */
+async function liveLessonsOf(tx: Tx, courseId: string): Promise<ClassPlanLesson[]> {
+  const rows = await tx
+    .select({ id: s.liveLessons.id, title: s.liveLessons.title, position: s.liveLessons.position })
+    .from(s.liveLessons)
+    .where(eq(s.liveLessons.courseId, courseId))
+    .orderBy(asc(s.liveLessons.position), asc(s.liveLessons.createdAt))
+  return rows.map((row) => ({ id: row.id, title: row.title, position: row.position }))
+}
+
+/** Whether the class has a seat whose status is `active`: "before the class" is then started. */
+async function hasActiveSeat(tx: Tx, classId: string): Promise<boolean> {
+  const [seat] = await tx
+    .select({ id: s.enrollments.id })
+    .from(s.enrollments)
+    .where(and(eq(s.enrollments.classId, classId), eq(s.enrollments.status, 'active')))
+    .limit(1)
+  return !!seat
+}
+
+/** Which sets of a class are started, read under the caller's lock. */
+async function startedSets(tx: Tx, classId: string, now: Date) {
+  const [blocks, activeSeat] = await Promise.all([
+    tx.query.classBlocks.findMany({
+      where: { classId },
+      columns: { id: true, startsAt: true },
+    }),
+    hasActiveSeat(tx, classId),
+  ])
+  const blockIds = new Set(blocks.map((b) => b.id))
+  const startedBlocks = new Set(
+    blocks.filter((b) => b.startsAt.getTime() <= now.getTime()).map((b) => b.id),
+  )
+  return {
+    blockIds,
+    /** Whether the set is started; a block not of this class reads as not started. */
+    started: (blockId: string | null) =>
+      blockId === null ? activeSeat : startedBlocks.has(blockId),
+  }
+}
+
+/** Gives the files of one set positions from 0, in the order given; writes only what changes. */
+async function renumber(
+  tx: Tx,
+  files: readonly Pick<FileRow, 'id' | 'position'>[],
+  now: Date,
+): Promise<void> {
+  for (const [position, file] of files.entries()) {
+    if (file.position === position) continue
+    await tx
+      .update(s.classFiles)
+      .set({ position, updatedAt: now })
+      .where(eq(s.classFiles.id, file.id))
+  }
+}
+
+/** The class's files of one set, in position order. */
+async function filesOfSet(tx: Tx, classId: string, blockId: string | null): Promise<FileRow[]> {
+  const rows = await tx
+    .select()
+    .from(s.classFiles)
+    .where(
+      and(
+        eq(s.classFiles.classId, classId),
+        blockId === null ? isNull(s.classFiles.blockId) : eq(s.classFiles.blockId, blockId),
+      ),
+    )
+  return rows.sort(byPosition)
+}
+
+/** The first five bytes of a stored object, without downloading the rest of it. */
+async function firstBytes(body: ReadableStream<Uint8Array>, count: number): Promise<number[]> {
+  const reader = body.getReader()
+  const held: number[] = []
+  try {
+    while (held.length < count) {
+      const { done, value } = await reader.read()
+      if (done) break
+      for (const byte of value) {
+        if (held.length >= count) break
+        held.push(byte)
+      }
+    }
+  } finally {
+    await reader.cancel()
+  }
+  return held
+}
+
+export class ClassPlanService {
+  private readonly classes: ClassesService
+  private readonly media: MediaService
+  constructor(private readonly deps: Deps) {
+    this.classes = new ClassesService(deps)
+    this.media = new MediaService(deps)
+  }
+
+  /** `GET .../plan`: every set with its lessons and files, the unplanned lessons and the counts. */
+  async get(actor: ProfileActor, classId: string): Promise<ClassPlanView> {
+    const row = await this.classes.load(actor, classId)
+    const { db } = this.deps
+    const now = this.deps.now()
+    const [blocks, live, planRows, files, activeSeat, coverage] = await Promise.all([
+      db.query.classBlocks.findMany({
+        where: { classId: row.id },
+        columns: { id: true, position: true, startsAt: true, endsAt: true },
+        orderBy: { position: 'asc' },
+      }),
+      liveLessonsOf(db, row.courseId),
+      db.query.classPlanLessons.findMany({ where: { classId: row.id } }),
+      db.query.classFiles.findMany({
+        where: { classId: row.id },
+        orderBy: { position: 'asc', createdAt: 'asc' },
+        with: { media: { columns: { filename: true, sizeBytes: true } } },
+      }),
+      hasActiveSeat(db, row.id),
+      planCoverage(db, [row]),
+    ])
+    const setOfLesson = new Map(planRows.map((p) => [p.lessonId, p.blockId]))
+    const fileView = (file: (typeof files)[number]): ClassFileView => ({
+      id: file.id,
+      blockId: file.blockId,
+      title: file.title,
+      position: file.position,
+      mediaAssetId: file.mediaAssetId,
+      filename: file.media.filename,
+      sizeBytes: file.media.sizeBytes,
+      createdAt: file.createdAt.toISOString(),
+    })
+    const sortedFiles = [...files].sort(byPosition)
+    const set = (
+      blockId: string | null,
+      span: { startsAt: Date; endsAt: Date } | null,
+      started: boolean,
+    ): ClassPlanSetView => ({
+      blockId,
+      startsAt: span?.startsAt.toISOString() ?? null,
+      endsAt: span?.endsAt.toISOString() ?? null,
+      started,
+      lessons: live.filter((l) => setOfLesson.has(l.id) && setOfLesson.get(l.id) === blockId),
+      files: sortedFiles.filter((f) => f.blockId === blockId).map(fileView),
+    })
+    const sets = [
+      set(null, null, activeSeat),
+      ...blocks.map((block) => set(block.id, block, block.startsAt.getTime() <= now.getTime())),
+    ]
+    const { planned, course } = coverage.get(row.id) ?? { planned: 0, course: live.length }
+    return {
+      classId: row.id,
+      courseId: row.courseId,
+      sets,
+      unplannedLessons: live.filter((l) => !setOfLesson.has(l.id)),
+      coverage: { planned, course },
+      editable: !(row.status === 'cancelled' || row.cancelledAt !== null),
+      filesCount: files.length,
+      maxFiles: MAX_CLASS_FILES,
+    }
+  }
+
+  /**
+   * `PUT .../plan/lessons`: the whole wanted plan. Every check runs under the lock before any
+   * write, and only the differences are written. The same body sent again writes nothing.
+   */
+  async setLessons(
+    actor: ProfileActor,
+    classId: string,
+    input: SetPlanLessons,
+  ): Promise<ClassPlanView> {
+    const loaded = await this.classes.load(actor, classId)
+    const now = this.deps.now()
+    await this.deps.db.transaction(async (t) => {
+      const tx = t as unknown as Tx
+      const row = await lockClass(tx, loaded.id)
+      // 1. Cancelled.
+      assertNotCancelled(row)
+      // 2. Only live lessons of the class's course.
+      const live = await liveLessonsOf(tx, row.courseId)
+      const liveIds = live.map((l) => l.id)
+      const liveSet = new Set(liveIds)
+      const strangers = input.lessons.filter((l) => !liveSet.has(l.lessonId)).map((l) => l.lessonId)
+      if (strangers.length > 0) {
+        throw errors.unprocessable(
+          'lesson_not_in_course',
+          "Some of these lessons are not live lessons of this class's course. Check the plan and save again.",
+          { lessonIds: strangers },
+        )
+      }
+      // 3. Only blocks of this class.
+      const sets = await startedSets(tx, row.id, now)
+      if (input.lessons.some((l) => l.blockId !== null && !sets.blockIds.has(l.blockId))) {
+        throw errors.notFound('Block')
+      }
+      // 4. A row in a started set stays in a started set (S3).
+      const stored = (await tx
+        .select()
+        .from(s.classPlanLessons)
+        .where(eq(s.classPlanLessons.classId, row.id))) as PlanRow[]
+      const storedByLesson = new Map(stored.map((p) => [p.lessonId, p]))
+      const wanted = new Map(input.lessons.map((l) => [l.lessonId, l.blockId]))
+      const stuck = live
+        .filter((lesson) => {
+          const current = storedByLesson.get(lesson.id)
+          if (!current || !sets.started(current.blockId)) return false
+          if (!wanted.has(lesson.id)) return true
+          return !sets.started(wanted.get(lesson.id) ?? null)
+        })
+        .map((lesson) => lesson.id)
+      if (stuck.length > 0) throw setStarted({ lessonIds: stuck })
+      // 5. A published class keeps a lesson in a block (D19, S44).
+      if (row.status === 'published' && !planMeetsMinimum(input.lessons, liveIds)) {
+        throw errors.conflict(
+          'plan_below_minimum',
+          'A published class needs at least one lesson in a block. Keep a lesson in a block, or add one.',
+        )
+      }
+
+      const added = input.lessons.filter((l) => !storedByLesson.has(l.lessonId))
+      const moved = input.lessons.filter((l) => {
+        const current = storedByLesson.get(l.lessonId)
+        return current !== undefined && current.blockId !== l.blockId
+      })
+      // A stored row whose lesson is not live is left alone.
+      const removed = stored.filter((p) => liveSet.has(p.lessonId) && !wanted.has(p.lessonId))
+      if (added.length > 0) {
+        await tx.insert(s.classPlanLessons).values(
+          added.map((l) => ({
+            classId: row.id,
+            lessonId: l.lessonId,
+            blockId: l.blockId,
+            createdBy: actor.userId,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        )
+      }
+      for (const l of moved) {
+        await tx
+          .update(s.classPlanLessons)
+          .set({ blockId: l.blockId, updatedAt: now })
+          .where(
+            and(
+              eq(s.classPlanLessons.classId, row.id),
+              eq(s.classPlanLessons.lessonId, l.lessonId),
+            ),
+          )
+      }
+      if (removed.length > 0) {
+        await tx.delete(s.classPlanLessons).where(
+          and(
+            eq(s.classPlanLessons.classId, row.id),
+            inArray(
+              s.classPlanLessons.lessonId,
+              removed.map((p) => p.lessonId),
+            ),
+          ),
+        )
+      }
+      if (added.length + moved.length + removed.length > 0) {
+        await tx.insert(s.auditLog).values({
+          actorId: actor.userId,
+          action: 'class.plan_changed',
+          entityType: 'class',
+          entityId: row.id,
+          profileId: row.profileId,
+          metadata: { added: added.length, moved: moved.length, removed: removed.length },
+        })
+      }
+    })
+    return this.get(actor, classId)
+  }
+
+  /**
+   * `POST .../files`: puts one of the profile's ready PDFs on the class, last in its set. Any set
+   * takes a new file, a started one included (S40).
+   */
+  async addFile(actor: ProfileActor, classId: string, input: AddClassFile): Promise<ClassPlanView> {
+    const loaded = await this.classes.load(actor, classId)
+    const { storage } = this.deps
+    const asset = await this.media.getProfileAsset(actor.profileId, input.mediaAssetId, {
+      ready: true,
+      kind: 'document',
+    })
+    if (!asset.storageKey) throw assetNotReady()
+    const head = await storage.head(asset.storageKey)
+    if (!head) throw assetNotReady()
+    if (head.size > MAX_UPLOAD_BYTES.document) {
+      throw errors.unprocessable('file_too_large', 'That file is larger than 25 MB.')
+    }
+    // `StorageProvider.get` has no range read: read the first bytes, then stop the download.
+    const object = await storage.get(asset.storageKey)
+    if (!object) throw assetNotReady()
+    const marker = await firstBytes(object.body, PDF_MARKER.length)
+    if (
+      marker.length !== PDF_MARKER.length ||
+      PDF_MARKER.some((byte, index) => marker[index] !== byte)
+    ) {
+      throw errors.unprocessable('not_a_pdf', 'That file is not a PDF.')
+    }
+
+    const now = this.deps.now()
+    await this.deps.db.transaction(async (t) => {
+      const tx = t as unknown as Tx
+      const row = await lockClass(tx, loaded.id)
+      assertNotCancelled(row)
+      if (input.blockId !== null) {
+        const block = await tx.query.classBlocks.findFirst({
+          where: { id: input.blockId, classId: row.id },
+          columns: { id: true },
+        })
+        if (!block) throw errors.notFound('Block')
+      }
+      const onClass = await tx
+        .select({ id: s.classFiles.id, mediaAssetId: s.classFiles.mediaAssetId })
+        .from(s.classFiles)
+        .where(eq(s.classFiles.classId, row.id))
+      if (onClass.length >= MAX_CLASS_FILES) {
+        throw errors.unprocessable('too_many_class_files', 'A class can have at most 50 files.', {
+          max: MAX_CLASS_FILES,
+        })
+      }
+      if (onClass.some((f) => f.mediaAssetId === asset.id)) {
+        throw errors.conflict('file_already_on_class', 'That file is already on this class.')
+      }
+      const inSet = await filesOfSet(tx, row.id, input.blockId)
+      const position = inSet.length ? Math.max(...inSet.map((f) => f.position)) + 1 : 0
+      const [created] = await tx
+        .insert(s.classFiles)
+        .values({
+          classId: row.id,
+          blockId: input.blockId,
+          mediaAssetId: asset.id,
+          title: input.title,
+          position,
+          createdBy: actor.userId,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning()
+      if (!created) throw new Error('failed to add the class file')
+      await tx.insert(s.auditLog).values({
+        actorId: actor.userId,
+        action: 'class.file_added',
+        entityType: 'class',
+        entityId: row.id,
+        profileId: row.profileId,
+        metadata: { fileId: created.id, mediaAssetId: asset.id, blockId: input.blockId },
+      })
+    })
+    return this.get(actor, classId)
+  }
+
+  /**
+   * `PATCH .../files/:fileId`: a new title, set or place. A file in a started set moves only to
+   * another started set (S40); a new title or place inside the same set is never refused for it.
+   * A change that changes nothing writes nothing.
+   */
+  async updateFile(
+    actor: ProfileActor,
+    classId: string,
+    fileId: string,
+    input: UpdateClassFile,
+  ): Promise<ClassPlanView> {
+    const loaded = await this.classes.load(actor, classId)
+    const now = this.deps.now()
+    await this.deps.db.transaction(async (t) => {
+      const tx = t as unknown as Tx
+      const row = await lockClass(tx, loaded.id)
+      // 1. The file, on this class.
+      const [file] = await tx
+        .select()
+        .from(s.classFiles)
+        .where(and(eq(s.classFiles.id, fileId), eq(s.classFiles.classId, row.id)))
+      if (!file) throw errors.notFound('File')
+      // 2. Cancelled.
+      assertNotCancelled(row)
+      // 3. The target set.
+      const sets = await startedSets(tx, row.id, now)
+      if (
+        input.blockId !== undefined &&
+        input.blockId !== null &&
+        !sets.blockIds.has(input.blockId)
+      ) {
+        throw errors.notFound('Block')
+      }
+      const target = input.blockId !== undefined ? input.blockId : file.blockId
+      const setChanges = target !== file.blockId
+      // 4. Out of a started set only into another started set (S40).
+      if (setChanges && sets.started(file.blockId) && !sets.started(target)) {
+        throw setStarted({ fileId: file.id })
+      }
+      // 5. The place among the target set's other files.
+      const others = (await filesOfSet(tx, row.id, target)).filter((f) => f.id !== file.id)
+      const currentPlace = setChanges
+        ? null
+        : (await filesOfSet(tx, row.id, file.blockId)).findIndex((f) => f.id === file.id)
+      const place =
+        input.position !== undefined
+          ? Math.min(input.position, others.length)
+          : (currentPlace ?? others.length)
+      const title = input.title ?? file.title
+      // 6. Nothing changes: nothing is written.
+      if (title === file.title && !setChanges && place === currentPlace) return
+      // 7. The row keeps its id; both sets are numbered from 0.
+      await tx
+        .update(s.classFiles)
+        .set({ title, blockId: target, updatedAt: now })
+        .where(eq(s.classFiles.id, file.id))
+      const ordered = [...others.slice(0, place), file, ...others.slice(place)]
+      await renumber(tx, ordered, now)
+      if (setChanges) {
+        await renumber(tx, await filesOfSet(tx, row.id, file.blockId), now)
+      }
+      const fields = [
+        ...(title !== file.title ? ['title'] : []),
+        ...(setChanges ? ['blockId'] : []),
+        ...(place !== file.position ? ['position'] : []),
+      ]
+      await tx.insert(s.auditLog).values({
+        actorId: actor.userId,
+        action: 'class.file_changed',
+        entityType: 'class',
+        entityId: row.id,
+        profileId: row.profileId,
+        metadata: { fileId: file.id, fields },
+      })
+    })
+    return this.get(actor, classId)
+  }
+
+  /**
+   * `DELETE .../files/:fileId`: takes a file off the class, even a cancelled one (S4). The media
+   * asset and its stored object stay.
+   */
+  async removeFile(actor: ProfileActor, classId: string, fileId: string): Promise<ClassPlanView> {
+    const loaded = await this.classes.load(actor, classId)
+    const now = this.deps.now()
+    await this.deps.db.transaction(async (t) => {
+      const tx = t as unknown as Tx
+      const row = await lockClass(tx, loaded.id)
+      const [file] = await tx
+        .select()
+        .from(s.classFiles)
+        .where(and(eq(s.classFiles.id, fileId), eq(s.classFiles.classId, row.id)))
+      if (!file) throw errors.notFound('File')
+      await tx.delete(s.classFiles).where(eq(s.classFiles.id, file.id))
+      await renumber(tx, await filesOfSet(tx, row.id, file.blockId), now)
+      await tx.insert(s.auditLog).values({
+        actorId: actor.userId,
+        action: 'class.file_removed',
+        entityType: 'class',
+        entityId: row.id,
+        profileId: row.profileId,
+        metadata: {
+          fileId: file.id,
+          mediaAssetId: file.mediaAssetId,
+          blockId: file.blockId,
+          title: file.title,
+        },
+      })
+    })
+    return this.get(actor, classId)
+  }
+
+  // ── For ClassesService, inside its own transaction ─────────────────────────
+  // None of these calls `load`: the caller has loaded and locked the class.
+
+  /**
+   * Moves the plan rows and files of blocks about to be removed to "before the class" (S42). The
+   * files go after that set's last file, by their old block's position and then their own. Writes
+   * no audit row; the caller does.
+   */
+  async moveBlockRows(
+    tx: Tx,
+    classId: string,
+    blockIds: readonly string[],
+  ): Promise<{ lessons: number; files: number }> {
+    if (blockIds.length === 0) return { lessons: 0, files: 0 }
+    const now = this.deps.now()
+    const ids = [...blockIds]
+    const lessons = await tx
+      .update(s.classPlanLessons)
+      .set({ blockId: null, updatedAt: now })
+      .where(and(eq(s.classPlanLessons.classId, classId), inArray(s.classPlanLessons.blockId, ids)))
+      .returning({ lessonId: s.classPlanLessons.lessonId })
+    const [blocks, moving, before] = await Promise.all([
+      tx
+        .select({ id: s.classBlocks.id, position: s.classBlocks.position })
+        .from(s.classBlocks)
+        .where(inArray(s.classBlocks.id, ids)),
+      tx
+        .select()
+        .from(s.classFiles)
+        .where(and(eq(s.classFiles.classId, classId), inArray(s.classFiles.blockId, ids))),
+      filesOfSet(tx, classId, null),
+    ])
+    const blockPosition = new Map(blocks.map((b) => [b.id, b.position]))
+    const ordered = [...moving].sort(
+      (a, b) =>
+        (blockPosition.get(a.blockId ?? '') ?? 0) - (blockPosition.get(b.blockId ?? '') ?? 0) ||
+        byPosition(a, b),
+    )
+    let next = before.length ? Math.max(...before.map((f) => f.position)) + 1 : 0
+    for (const file of ordered) {
+      await tx
+        .update(s.classFiles)
+        .set({ blockId: null, position: next, updatedAt: now })
+        .where(eq(s.classFiles.id, file.id))
+      next++
+    }
+    return { lessons: lessons.length, files: ordered.length }
+  }
+
+  /** Whether the class's plan meets the minimum (D19); false when the class is not found. */
+  async meetsMinimum(tx: Tx, classId: string): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: s.classes.id, courseId: s.classes.courseId })
+      .from(s.classes)
+      .where(eq(s.classes.id, classId))
+    if (!row) return false
+    return (await planCoverage(tx, [row])).get(row.id)?.meetsMinimum ?? false
+  }
+
+  /** The ids, among those given, of blocks with at least one plan row or one file. */
+  async blocksWithMaterials(tx: Tx, blockIds: readonly string[]): Promise<Set<string>> {
+    if (blockIds.length === 0) return new Set()
+    const ids = [...blockIds]
+    const [lessons, files] = await Promise.all([
+      tx
+        .selectDistinct({ blockId: s.classPlanLessons.blockId })
+        .from(s.classPlanLessons)
+        .where(inArray(s.classPlanLessons.blockId, ids)),
+      tx
+        .selectDistinct({ blockId: s.classFiles.blockId })
+        .from(s.classFiles)
+        .where(inArray(s.classFiles.blockId, ids)),
+    ])
+    return new Set(
+      [...lessons, ...files].flatMap((row) => (row.blockId === null ? [] : [row.blockId])),
+    )
+  }
+
+  /** The plan's counts for the Teach class answer: planned and course lessons, and files. */
+  async counts(
+    tx: Tx,
+    classRow: { id: string; courseId: string },
+  ): Promise<{ lessons: number; courseLessons: number; files: number; meetsMinimum: boolean }> {
+    const [coverage, files] = await Promise.all([
+      planCoverage(tx, [classRow]),
+      tx
+        .select({ id: s.classFiles.id })
+        .from(s.classFiles)
+        .where(eq(s.classFiles.classId, classRow.id)),
+    ])
+    const c = coverage.get(classRow.id)
+    return {
+      lessons: c?.planned ?? 0,
+      courseLessons: c?.course ?? 0,
+      files: files.length,
+      meetsMinimum: c?.meetsMinimum ?? false,
+    }
+  }
+
+  /** Deletes the class's plan rows. Its files stay. */
+  async clearLessons(tx: Tx, classId: string): Promise<void> {
+    await tx.delete(s.classPlanLessons).where(eq(s.classPlanLessons.classId, classId))
+  }
+}
+
+/**
+ * One audit row per class whose plan holds a live lesson that is being deleted (D10), for the two
+ * places a live lesson is deleted: a direct course edit and a published change set. It deletes
+ * nothing: the database removes the plan rows with the lesson. Answers the number of rows written.
+ */
+export async function recordPlannedLessonDeleted(
+  tx: Tx,
+  input: {
+    lessonId: string
+    title: string
+    actorId: string
+    via: 'course_edit' | 'change_set'
+  },
+): Promise<number> {
+  const rows = await tx
+    .select({
+      classId: s.classPlanLessons.classId,
+      blockId: s.classPlanLessons.blockId,
+      profileId: s.classes.profileId,
+    })
+    .from(s.classPlanLessons)
+    .innerJoin(s.classes, eq(s.classes.id, s.classPlanLessons.classId))
+    .where(eq(s.classPlanLessons.lessonId, input.lessonId))
+  if (rows.length === 0) return 0
+  await tx.insert(s.auditLog).values(
+    rows.map((row) => ({
+      actorId: input.actorId,
+      action: 'class.plan_lesson_deleted',
+      entityType: 'class',
+      entityId: row.classId,
+      profileId: row.profileId,
+      metadata: {
+        lessonId: input.lessonId,
+        title: input.title,
+        blockId: row.blockId,
+        via: input.via,
+      },
+    })),
+  )
+  return rows.length
+}

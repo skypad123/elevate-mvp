@@ -106,6 +106,7 @@ describe('certificates', () => {
       courseTitle: 'Sourdough from Scratch',
       teacherName: 'Daniel Goh',
       revokedAt: null,
+      class: null,
     })
     const token: string = mine.body.certificate.token
     expect(token).toMatch(/^[0-9A-HJKMNP-TV-Z]{20}$/)
@@ -117,6 +118,7 @@ describe('certificates', () => {
     expect(verify.status).toBe(200)
     expect(verify.body.valid).toBe(true)
     expect(verify.body.certificate.teacherName).toBe('Daniel Goh')
+    expect(verify.body.certificate.class).toBeNull()
     expect(verify.body.courseSlug).toBe('sourdough-from-scratch')
 
     const pdf = await t.app.request(`/api/certificates/${token}/pdf`)

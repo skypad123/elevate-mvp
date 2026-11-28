@@ -24,6 +24,14 @@ export const emailZh = {
   'email.certificate.verify': '任何人都可以在 {url} 验证此证书，无需登录。',
   'email.certificate.button': '查看证书',
 
+  // The class certificate: drafted by Claude; signed off by the author on 2026-11-27.
+  'email.classCertificate.title': '您的班级证书：{className}',
+  'email.classCertificate.dates': '班级上课日期：{start} 至 {end}。',
+  'email.classCertificate.date': '班级上课日期：{date}。',
+  // The class certificate, new sentence: drafted by Claude; signed off by the author on 2026-11-28.
+  'email.classCertificate.congrats':
+    '恭喜您，{name}！您在“{className}”的每个课节均被记录为出席，并完成了该班级涵盖的课时。该班级讲授 {teacher} 的“{course}”。',
+
   'email.refund.title': '已为“{course}”办理退款',
   'email.refund.refunded': '我们已将 {amount} 退回您的原付款方式。款项可能需要 5–10 个工作日到账。',
   'email.refund.reason': '原因：{reason}',
@@ -47,7 +55,9 @@ export const emailZh = {
     '感谢您的购买。您已支付 {amount}，获得 {teacher} 的“{course}”课程班级“{className}”的一个名额。',
   'email.classReceipt.when': '上课时间如下（{timeZone}）：',
   'email.classReceipt.where': '地点：{address}',
-  'email.classReceipt.online': '本班级在线授课，讲师会通过电子邮件告诉您如何加入。',
+  // Class changes (Part 3), new sentence: drafted by Claude; signed off by the author on 2026-11-28.
+  'email.classReceipt.online':
+    '本班级为线上授课。讲师添加加入方式后，您可以在班级页面查看。讲师也可能直接发给您。',
   'email.classReceipt.terms':
     '只要您尚未出席任何课节，您可以在 {date} 之前退出，我们会退还您支付的价格，扣除 Stripe 就您的付款收取的支付手续费；该日期之后，您不能再退出并获得退款。',
   'email.classReceipt.button': '查看班级',
@@ -63,6 +73,8 @@ export const emailZh = {
   'email.classTimesChanged.changed': '教师已更改您所报名班级“{className}”的上课时间。',
   'email.classTimesChanged.before': '原上课时间（{timeZone}）：',
   'email.classTimesChanged.after': '新上课时间（{timeZone}）：',
+  // Class changes (Part 3), new sentence: drafted by Claude; signed off by the author on 2026-11-28.
+  'email.classTimesChanged.removedReason': '教师移除课节的原因：{reason}',
   'email.classTimesChanged.withdraw':
     '如果新的时间不适合您，您可以在班级开始前，在 Elevate 的班级页面上退出，并获得全额退款。',
   'email.classTimesChanged.button': '查看班级',
@@ -71,6 +83,8 @@ export const emailZh = {
   'email.manualMark.marked': '教师已为您手动标记出席“{className}”的 {block} 课次。',
   'email.manualMark.dispute':
     '如果您当时不在场，请在 {date} 之前在 Elevate 的班级页面上提出异议。此后该标记将计为出席，本班级是否退款由教师决定。',
+  'email.manualMark.certificate':
+    '如果您对该标记提出申诉，无论教师如何决定，这节课都不会计入您的班级证书。',
   'email.manualMark.button': '查看班级',
 
   'email.classCancelled.title': '班级已取消：{className}',
@@ -110,7 +124,20 @@ export const emailZh = {
   'email.seatMoved.title': '您的班级已更改：{className}',
   'email.seatMoved.moved': '教师已将您从“{fromClass}”调到“{course}”课程的另一个班级“{className}”。',
   'email.seatMoved.when': '新班级的上课时间如下（{timeZone}）：',
+  'email.seatMoved.materials':
+    '您现在可以在新班级的班级页面上查看该班级的资料。原班级的资料不再向您开放。',
   'email.seatMoved.withdraw':
     '由于您的班级已更改，您可以在新班级开始前，在 Elevate 的班级页面上退出，并获得全额退款。',
   'email.seatMoved.button': '查看班级',
+
+  // Class changes: drafted by Claude; signed off by the author on 2026-11-27.
+  'email.classDetailsChanged.title': '“{className}”有变动',
+  'email.classDetailsChanged.changed': '教师已更改您所报名的班级“{className}”。',
+  'email.classDetailsChanged.venueBefore': '原上课地点：{address}',
+  'email.classDetailsChanged.venueAfter': '新上课地点：{address}',
+  'email.classDetailsChanged.instructor': '您的讲师原为 {before}，现为 {after}。',
+  'email.classDetailsChanged.instructorNow': '您的讲师现为 {after}。',
+  'email.classDetailsChanged.instructorNoName': '本班级的讲师已更换。',
+  'email.classDetailsChanged.joining': '本班级的加入方式已更新。请打开 Elevate 的班级页面查看。',
+  'email.classDetailsChanged.button': '查看班级',
 } satisfies Record<keyof typeof emailEn, string>

@@ -13,6 +13,7 @@ let admin: string
 let classId: string
 let blockId: string
 let profileId: string
+let courseId: string
 const enrollments: Record<string, string> = {}
 const users: Record<string, string> = {}
 const userOf = (name: string) => users[name] as string
@@ -21,7 +22,7 @@ beforeAll(async () => {
   t = await createTestApp()
   profileId = (await t.createProfile('owner@example.com', { displayName: 'Clay Corner' })).profile
     .id
-  const courseId = (await t.createCourse(profileId, { status: 'live' })).courseId
+  courseId = (await t.createCourse(profileId, { status: 'live' })).courseId
   ;({ classId, blockId } = await t.createClass(profileId, courseId, {
     name: 'Weekend wheel class',
   }))
@@ -125,6 +126,19 @@ describe('one class and one block', () => {
       markedByHand: 1,
       notArrived: 1,
     })
+    // the Teach answer's plan counts, and whether a remote class has joining details, never the link
+    expect(res.body.class.plan).toEqual({ lessons: 1, courseLessons: 2, files: 0 })
+    expect(res.body.class.joiningDetailsSet).toBe(false)
+    const remote = await t.createClass(profileId, courseId, {
+      name: 'Remote wheel',
+      delivery: 'remote',
+    })
+    const link = 'https://meet.example.com/room-7Q'
+    await t.joiningDetails(remote.classId, link)
+    const read = await t.api('GET', `/api/support/classes/${remote.classId}`, { token: agent })
+    expect(read.status).toBe(200)
+    expect(read.body.class.joiningDetailsSet).toBe(true)
+    expect(JSON.stringify(read.body)).not.toContain(link)
   })
 
   it('reads a block with attempts by reason, each learner’s coordinates and events', async () => {

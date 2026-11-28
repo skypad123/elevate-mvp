@@ -2,7 +2,7 @@ import type { Locale } from '@elevate/core'
 import { CLASS_SALES_TERMS_VERSION, codePeriod, REFUND_TERMS_VERSION } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { createPgliteDb } from '@elevate/db/pglite'
-import { eq } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import { createApp } from '../../src/app'
 import type { Deps } from '../../src/deps'
 import { loadEnv } from '../../src/env'
@@ -226,6 +226,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
   let courseCounter = 0
   let companyCounter = 0
   let videoCounter = 0
+  let documentCounter = 0
 
   /**
    * A ready Mux video of the profile, with no item, written straight to the database. Returns its
@@ -251,6 +252,35 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       })
       .returning()
     if (!media) throw new Error('failed to create video media')
+    return media.id
+  }
+
+  /**
+   * A PDF of the profile, written straight to the test storage and the database: by default ready,
+   * with the bytes `%PDF-1.4` and a line feed. Returns its media ID.
+   */
+  async function createDocumentMedia(
+    profileId: string,
+    options: { bytes?: Uint8Array; status?: 'pending' | 'ready'; filename?: string } = {},
+  ): Promise<string> {
+    const n = ++documentCounter
+    const key = `document/fixture/${n}.pdf`
+    const bytes = options.bytes ?? new TextEncoder().encode('%PDF-1.4\n')
+    await storage.put(key, bytes, 'application/pdf')
+    const [media] = await db
+      .insert(s.mediaAssets)
+      .values({
+        profileId,
+        kind: 'document',
+        provider: 'local',
+        status: options.status ?? 'ready',
+        storageKey: key,
+        filename: options.filename ?? `fixture-${n}.pdf`,
+        mimeType: 'application/pdf',
+        sizeBytes: bytes.byteLength,
+      })
+      .returning()
+    if (!media) throw new Error('failed to create document media')
     return media.id
   }
 
@@ -355,6 +385,10 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
    * venue position set and one block open at the test clock, taught by the profile's owner,
    * unless told otherwise. Each block is given as offsets in milliseconds from the test clock.
    * Returns the class and block IDs, blocks in order.
+   *
+   * Unless `plan: false`, a class with a block whose course has a live lesson plans the course's
+   * first live lesson in its first block, so it meets the minimum of a published class (D19) and
+   * can be sold. With `plan: false` the class has no plan row.
    */
   async function createClass(
     profileId: string,
@@ -369,6 +403,8 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       venue?: { lat: number; lng: number; accuracyM: number; radiusM?: number } | null
       blocks?: { startMs: number; endMs: number }[]
       seats?: number
+      /** Plans the course's first live lesson in the first block; default true. */
+      plan?: boolean
     } = {},
   ) {
     const profile = await db.query.profiles.findFirst({ where: { id: profileId } })
@@ -426,7 +462,114 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
           .returning()
       : []
     const blockIds = blocks.sort((a, b) => a.position - b.position).map((b) => b.id)
+    const firstBlock = blockIds[0]
+    if (options.plan !== false && firstBlock) {
+      const [first] = await db
+        .select({ id: s.liveLessons.id })
+        .from(s.liveLessons)
+        .where(eq(s.liveLessons.courseId, courseId))
+        .orderBy(asc(s.liveLessons.position), asc(s.liveLessons.createdAt))
+        .limit(1)
+      if (first?.id) {
+        await db.insert(s.classPlanLessons).values({
+          classId: row.id,
+          lessonId: first.id,
+          blockId: firstBlock,
+          createdBy: profile.ownerUserId,
+          createdAt: clock,
+          updatedAt: clock,
+        })
+      }
+    }
     return { classId: row.id, blockIds, blockId: blockIds[0] as string }
+  }
+
+  /** The owner of the class's profile, who the fixtures below record as the writer. */
+  async function classOwner(classId: string): Promise<string> {
+    const found = await db.query.classes.findFirst({
+      where: { id: classId },
+      columns: { id: true },
+      with: { profile: { columns: { ownerUserId: true } } },
+    })
+    if (!found) throw new Error(`no class ${classId}`)
+    return found.profile.ownerUserId
+  }
+
+  /**
+   * Plan rows, written straight to the database. A lesson that already has a row in the class (the
+   * default row of `createClass` included) is moved to the given set; a lesson not listed keeps
+   * its row. So a fixture that needs a lesson left out of the plan makes its class with
+   * `plan: false`. An empty list writes nothing.
+   */
+  async function planLessons(
+    classId: string,
+    rows: { lessonId: string; blockId: string | null }[],
+  ): Promise<void> {
+    if (rows.length === 0) return
+    const createdBy = await classOwner(classId)
+    for (const row of rows) {
+      await db
+        .insert(s.classPlanLessons)
+        .values({
+          classId,
+          lessonId: row.lessonId,
+          blockId: row.blockId,
+          createdBy,
+          createdAt: clock,
+          updatedAt: clock,
+        })
+        .onConflictDoUpdate({
+          target: [s.classPlanLessons.classId, s.classPlanLessons.lessonId],
+          set: { blockId: row.blockId, updatedAt: clock },
+        })
+    }
+  }
+
+  /** A file on a class, last in its set, written straight to the database. Returns its ID. */
+  async function classFile(
+    classId: string,
+    blockId: string | null,
+    mediaAssetId: string,
+    title = 'Fixture file',
+  ): Promise<string> {
+    const createdBy = await classOwner(classId)
+    const inSet = await db
+      .select({ position: s.classFiles.position })
+      .from(s.classFiles)
+      .where(
+        and(
+          eq(s.classFiles.classId, classId),
+          blockId === null ? isNull(s.classFiles.blockId) : eq(s.classFiles.blockId, blockId),
+        ),
+      )
+    const position = inSet.length ? Math.max(...inSet.map((f) => f.position)) + 1 : 0
+    const [file] = await db
+      .insert(s.classFiles)
+      .values({
+        classId,
+        blockId,
+        mediaAssetId,
+        title,
+        position,
+        createdBy,
+        createdAt: clock,
+        updatedAt: clock,
+      })
+      .returning()
+    if (!file) throw new Error('failed to add the class file')
+    return file.id
+  }
+
+  /** A remote class's joining details, written straight to the database. */
+  async function joiningDetails(
+    classId: string,
+    url: string,
+    note: string | null = null,
+  ): Promise<void> {
+    const updatedBy = await classOwner(classId)
+    await db
+      .insert(s.classJoiningDetails)
+      .values({ classId, url, note, updatedAt: clock, updatedBy })
   }
 
   /** An active class enrollment for `email` in a class, written straight to the database. */
@@ -573,9 +716,13 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     createProfile,
     createCourse,
     createVideoMedia,
+    createDocumentMedia,
     addMember,
     enrol,
     createClass,
+    planLessons,
+    classFile,
+    joiningDetails,
     enrolInClass,
     validCodeFor,
     makePayable,

@@ -77,6 +77,23 @@ const FROZEN_BY: readonly string[] = ['check_in', 'manual_mark']
 /** A learner with no attendance events: not counted, and no mark open. */
 export const NO_ATTENDANCE: MoneyAttendance = { counted: false, openMarkUntil: null }
 
+/** The relations a learner's class seat is read with, by `listForLearner` and `learnerClass`. */
+const LEARNER_CLASS_WITH = {
+  class: {
+    with: {
+      course: { columns: { title: true } },
+      blocks: { orderBy: { position: 'asc' } },
+    },
+  },
+  attendanceEvents: { orderBy: { createdAt: 'asc' } },
+} as const
+
+/** A class seat with `LEARNER_CLASS_WITH` loaded, and its class present. */
+type LearnerSeatRow = EnrollmentRow & {
+  class: ClassRow & { course: { title: string }; blocks: ClassBlockRow[] }
+  attendanceEvents: AttendanceEventRow[]
+}
+
 /** How long a refunded or withdrawn seat stays on the learner's list, to show its refund. */
 const RECENT_REFUND_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -394,15 +411,7 @@ export class AttendanceService {
         status: { in: ['active', 'refunded', 'cancelled'] },
       },
       orderBy: { createdAt: 'desc' },
-      with: {
-        class: {
-          with: {
-            course: { columns: { title: true } },
-            blocks: { orderBy: { position: 'asc' } },
-          },
-        },
-        attendanceEvents: { orderBy: { createdAt: 'asc' } },
-      },
+      with: LEARNER_CLASS_WITH,
     })
     const ended = enrollments.filter((e) => e.status !== 'active').map((e) => e.id)
     const recent = new Set(
@@ -424,50 +433,85 @@ export class AttendanceService {
       const c = enrollment.class
       if (!c) continue
       if (enrollment.status !== 'active' && !recent.has(enrollment.id)) continue
-      out.push({
-        enrollmentId: enrollment.id,
-        class: {
-          id: c.id,
-          name: c.name,
-          courseTitle: c.course.title,
-          delivery: c.delivery,
-          venueAddress: c.venueAddress,
-          timeZone: c.timeZone,
-        },
-        blocks: c.blocks.map((block) => {
-          const events = enrollment.attendanceEvents
-            .filter((e) => e.blockId === block.id)
-            .sort(byTime)
-          const state = attendanceState(events.map(toFacts), now)
-          const checkIn = latest(events, 'check_in')
-          const overturn = checkIn
-            ? events.find((e) => e.type === 'overturn' && e.refersToEventId === checkIn.id)
-            : undefined
-          return {
-            id: block.id,
-            startsAt: block.startsAt.toISOString(),
-            endsAt: block.endsAt.toISOString(),
-            checkInOpen: checkInWindowStatus(block, now) === 'open',
-            state: state.state,
-            flagReason: state.flagReason,
-            manualMark: manualMarkView(events, state),
-            overturn: overturn
-              ? {
-                  reasonCode: overturn.reasonCode as OverturnReasonCode,
-                  at: overturn.createdAt.toISOString(),
-                }
-              : null,
-          }
-        }),
-        seat: await seats.learnerSeat({
-          enrollment,
-          classRow: c,
-          blocks: c.blocks,
-          events: enrollment.attendanceEvents,
-        }),
-      })
+      out.push(await this.learnerClassOf({ ...enrollment, class: c }, now, seats))
     }
     return out
+  }
+
+  /**
+   * One class seat of the learner, in any state but a reservation: the class page reads one seat
+   * in any state, so a refunded learner still sees where the refund is and an issued
+   * certificate (S27). Unlike `listForLearner` it has no 30-day rule. No such seat, or a seat
+   * with no class, answers null.
+   */
+  async learnerClass(user: SessionUser, enrollmentId: string): Promise<LearnerClass | null> {
+    const enrollment = await this.deps.db.query.enrollments.findFirst({
+      where: {
+        id: enrollmentId,
+        userId: user.id,
+        classId: { isNotNull: true },
+        status: { in: ['active', 'refunded', 'cancelled'] },
+      },
+      with: LEARNER_CLASS_WITH,
+    })
+    const c = enrollment?.class
+    if (!enrollment || !c) return null
+    return this.learnerClassOf(
+      { ...enrollment, class: c },
+      this.deps.now(),
+      new SeatsService(this.deps),
+    )
+  }
+
+  /** One seat as the learner reads it: its class, each block with the learner's state, the seat. */
+  private async learnerClassOf(
+    enrollment: LearnerSeatRow,
+    now: Date,
+    seats: SeatsService,
+  ): Promise<LearnerClass> {
+    const c = enrollment.class
+    return {
+      enrollmentId: enrollment.id,
+      class: {
+        id: c.id,
+        name: c.name,
+        courseTitle: c.course.title,
+        delivery: c.delivery,
+        venueAddress: c.venueAddress,
+        timeZone: c.timeZone,
+      },
+      blocks: c.blocks.map((block) => {
+        const events = enrollment.attendanceEvents
+          .filter((e) => e.blockId === block.id)
+          .sort(byTime)
+        const state = attendanceState(events.map(toFacts), now)
+        const checkIn = latest(events, 'check_in')
+        const overturn = checkIn
+          ? events.find((e) => e.type === 'overturn' && e.refersToEventId === checkIn.id)
+          : undefined
+        return {
+          id: block.id,
+          startsAt: block.startsAt.toISOString(),
+          endsAt: block.endsAt.toISOString(),
+          checkInOpen: checkInWindowStatus(block, now) === 'open',
+          state: state.state,
+          flagReason: state.flagReason,
+          manualMark: manualMarkView(events, state),
+          overturn: overturn
+            ? {
+                reasonCode: overturn.reasonCode as OverturnReasonCode,
+                at: overturn.createdAt.toISOString(),
+              }
+            : null,
+        }
+      }),
+      seat: await seats.learnerSeat({
+        enrollment,
+        classRow: c,
+        blocks: c.blocks,
+        events: enrollment.attendanceEvents,
+      }),
+    }
   }
 
   // ── attendance for money ─────────────────────────────────────────────────
