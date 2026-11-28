@@ -7,7 +7,16 @@ import {
 import type { MessageKey } from '@elevate/i18n'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { ArrowLeft, CalendarDays, Lock, MapPin, Tag, Users, Video } from 'lucide-react-native'
+import {
+  ArrowLeft,
+  BookOpen,
+  CalendarDays,
+  Lock,
+  MapPin,
+  Tag,
+  Users,
+  Video,
+} from 'lucide-react-native'
 import { useCallback, useEffect, useState } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import { ApiError, useErrorMessage } from '@/lib/api-error'
@@ -361,7 +370,10 @@ export default function ClassCheckout() {
   )
 }
 
-/** The class: course, name, instructor, sessions, place and seats left. */
+/**
+ * The class: course, name, instructor, sessions, place and seats left, and how many of the
+ * course's lessons it covers.
+ */
 function ClassSummary({ view }: { view: ClassCheckoutView }) {
   const theme = useTheme()
   const { t } = usePreferences()
@@ -378,6 +390,17 @@ function ClassSummary({ view }: { view: ClassCheckoutView }) {
         </Text>
       </View>
       <ClassFacts item={c} heading={t('learnerCheckout.class.sessions')} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+        <BookOpen size={14} color={theme.colors.inkTertiary} />
+        <Text variant="small" tone="secondary" testID="class-checkout-covers">
+          {t(
+            c.courseLessons === 1
+              ? 'learnerCheckout.class.covers.one'
+              : 'learnerCheckout.class.covers.other',
+            { planned: c.plannedLessons, course: c.courseLessons },
+          )}
+        </Text>
+      </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
         <Users size={14} color={theme.colors.inkTertiary} />
         <Text variant="small" tone={c.seatsLeft <= 0 ? 'warning' : 'secondary'}>

@@ -3,15 +3,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { renderRouter } from 'expo-router/testing-library'
 import { Text } from 'react-native'
-import ClassScreen from '@/app/class/[enrollmentId]'
+import ClassScreen from '@/app/class/[enrollmentId]/index'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/query-client'
 import { tokenStorage } from '@/lib/token-storage'
 import { jsonResponse } from '@/test-utils/api'
+import { classPage } from '@/test-utils/class-fixtures'
 import { TestProviders } from '@/test-utils/providers'
 
 const getMe = api.auth.me.$get as unknown as jest.Mock
-const getClasses = api.me.classes.$get as unknown as jest.Mock
+const getPage = api.me.classes[':enrollmentId'].$get as unknown as jest.Mock
 const postWithdraw = api.me.classes[':enrollmentId'].withdraw.$post as unknown as jest.Mock
 
 const ENROLLMENT_ID = '7a1f2c3e-0000-4000-8000-0000000000e1'
@@ -90,10 +91,10 @@ const canWithdraw: Partial<LearnerSeat> = {
 async function renderClass(item: LearnerClass) {
   await tokenStorage.set('token')
   getMe.mockResolvedValue(jsonResponse({ user }))
-  getClasses.mockResolvedValue(jsonResponse({ items: [item] }))
+  getPage.mockResolvedValue(jsonResponse({ class: classPage({ ...item }) }))
   await renderRouter(
     {
-      'class/[enrollmentId]': ClassScreen,
+      'class/[enrollmentId]/index': ClassScreen,
       learning: () => <Text>My Learning</Text>,
       index: () => null,
     },
@@ -121,14 +122,14 @@ describe('the seat on the class screen', () => {
     expect(screen.getByText('Withdraw from this class?')).toBeTruthy()
     expect(postWithdraw).not.toHaveBeenCalled()
 
-    postWithdraw.mockResolvedValue(
-      jsonResponse({
-        class: classWith({ refund: refund({ status: 'waiting', waitingFor: 'stripe_fee' }) }),
-      }),
-    )
+    const withdrawn = classWith({ refund: refund({ status: 'waiting', waitingFor: 'stripe_fee' }) })
+    postWithdraw.mockResolvedValue(jsonResponse({ class: withdrawn }))
+    // applyClassUpdate refetches the page, which then answers the withdrawn seat.
+    getPage.mockResolvedValue(jsonResponse({ class: classPage({ ...withdrawn }) }))
     await fireEvent.press(screen.getByTestId('class-seat-confirm-withdraw'))
     await waitFor(() => expect(postWithdraw).toHaveBeenCalledTimes(1))
     expect(postWithdraw.mock.calls[0]?.[0]).toEqual({ param: { enrollmentId: ENROLLMENT_ID } })
+    await waitFor(() => expect(getPage).toHaveBeenCalledTimes(2))
     expect(await screen.findByText('Refund on its way')).toBeTruthy()
     expect(
       screen.getByText('You withdrew from this class, and you no longer have a seat.'),

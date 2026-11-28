@@ -137,4 +137,51 @@ export const learnerClassZh = {
   'learnerClass.signedOut.openApp': '打开 Elevate App 并输入签到码',
   'learnerClass.signedOut.signIn': '在此登录',
   'learnerClass.signedOut.fallback': '如果没有反应，请在此登录',
+
+  // Class materials (Part 3): drafted by Claude; signed off by the author on 2026-11-27.
+  'learnerClass.class.instructor': '讲师：{name}',
+  'learnerClass.class.instructorUnnamed': '由您的讲师授课',
+  'learnerClass.joining.title': '加入方式',
+  'learnerClass.joining.open': '打开加入链接',
+  'learnerClass.joining.notProvided': '加入方式尚未提供。',
+  'learnerClass.joining.notProvidedBody': '教师添加后，我们会通过电子邮件通知您。',
+  'learnerClass.materials.title': '班级资料',
+  'learnerClass.materials.before': '开课前',
+  'learnerClass.materials.session': '这节课的资料',
+  'learnerClass.materials.files': '文件',
+  'learnerClass.materials.download': '下载',
+  'learnerClass.materials.cancelled':
+    '这个班级已取消。已向您开放的内容仍可使用，不会再有新的内容开放。',
+  'learnerClass.closed.seat_inactive': '您已不再拥有这个班级的名额，因此班级资料不再向您开放。',
+  'learnerClass.closed.class_cancelled': '这个班级已取消，不会再有新的内容开放。',
+  'learnerClass.closed.not_started': '这节课开始时即会开放。',
+  'learnerClass.certificate.title': '班级证书',
+  'learnerClass.certificate.rule':
+    '班级结束后，如果您被计为出席了全部课节，并完成了所有课时，即可获得证书。',
+  'learnerClass.certificate.ready': '您的证书已可下载和分享。',
+  'learnerClass.certificate.preparing': '您已获得证书。证书正在准备中，稍后会显示在这里。',
+  'learnerClass.certificate.needs.seat_inactive': '您已不再拥有这个班级的名额，因此无法获得证书。',
+  'learnerClass.certificate.needs.class_cancelled': '这个班级已取消，因此无法获得证书。',
+  'learnerClass.certificate.needs.class_not_ended': '班级尚未结束。',
+  'learnerClass.certificate.needs.attendance': '您尚未被计为出席全部课节。',
+  'learnerClass.certificate.needs.lessons.one': '完成所有课时：已完成 {completed}/{total} 个课时。',
+  'learnerClass.certificate.needs.lessons.other':
+    '完成所有课时：已完成 {completed}/{total} 个课时。',
+  'learnerClass.certificate.uncounted.not_present':
+    '您在第 {number} 节课未被标记为出席，因此无法获得证书。',
+  'learnerClass.certificate.uncounted.check_in_overturned':
+    '您第 {number} 节课的签到已被撤销，因此无法获得证书。',
+  'learnerClass.certificate.uncounted.mark_voided':
+    '您第 {number} 节课的出席标记已作废，因此无法获得证书。',
+  'learnerClass.certificate.uncounted.mark_open':
+    '讲师已手动将您标记为出席第 {number} 节课。如果您不提出申诉，该标记将在 {date} 之后计入。',
+  'learnerClass.certificate.uncounted.mark_disputed':
+    '您对第 {number} 节课的标记提出了申诉，因此这节课不计入，您无法获得证书。',
+  'learnerClass.dispute.certificate':
+    '如果您对该标记提出申诉，无论结果如何，这节课都不会计入您的班级证书。',
+
+  // Class materials (Part 3), new sentences: drafted by Claude; signed off by the author on 2026-11-28.
+  'learnerClass.materials.empty': '教师尚未为这个班级添加课时或文件。',
+  'learnerClass.certificate.needs.lessons.none':
+    '这个班级尚无课时。班级有了课时且您全部完成后，才能获得证书。',
 } satisfies Record<keyof typeof learnerClassEn, string>

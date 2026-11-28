@@ -127,7 +127,9 @@ function RootNavigator() {
             <Stack.Screen name="learn/[enrollmentId]/index" />
             <Stack.Screen name="learn/[enrollmentId]/lesson/[lessonId]" />
             <Stack.Screen name="learn/[enrollmentId]/certificate" />
-            <Stack.Screen name="class/[enrollmentId]" />
+            <Stack.Screen name="class/[enrollmentId]/index" />
+            <Stack.Screen name="class/[enrollmentId]/lesson/[lessonId]" />
+            <Stack.Screen name="class/[enrollmentId]/certificate" />
           </Stack.Protected>
           <Stack.Screen name="+not-found" />
         </Stack>

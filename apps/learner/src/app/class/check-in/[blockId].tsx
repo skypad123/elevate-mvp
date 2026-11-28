@@ -42,7 +42,8 @@ function platform(): CheckInPlatform {
 /**
  * Check-in for one session (CUJs 2 to 5), on web and in the app. It opens signed out: in a
  * browser it offers the app or sign-in; in the app it goes to sign-in and comes back. The QR
- * link carries the code as `?c=`; otherwise the learner types the six characters.
+ * link carries the code as `?c=`; otherwise the learner types the six characters. A successful
+ * check-in goes to the class screen, which shows the result.
  */
 export default function CheckInScreen() {
   const { blockId = '', c } = useLocalSearchParams<{ blockId: string; c?: string }>()
@@ -180,6 +181,7 @@ function CheckInForm({
   leave: { label: string; onPress: () => void }
 }) {
   const theme = useTheme()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const { t, locale } = usePreferences()
   const zoned = { timeZone: context.timeZone, locale }
@@ -191,7 +193,6 @@ function CheckInForm({
   const [busy, setBusy] = useState(false)
   // Kept as data and worded at render, so a language switch rewords it.
   const [error, setError] = useState<unknown>(null)
-  const [done, setDone] = useState(false)
   const asksLocationHere = isWeb() && context.asksLocation
   const ready = fromLink ? code.length === LINK_CODE_LENGTH : code.length === TYPED_CODE_LENGTH
 
@@ -213,9 +214,13 @@ function CheckInForm({
         clientTime: new Date().toISOString(),
         location,
       })
-      setDone(true)
       void queryClient.invalidateQueries({ queryKey: classKeys.mine })
       void queryClient.invalidateQueries({ queryKey: classKeys.checkIn(context.blockId) })
+      // The class page shows the result from the session's own state.
+      router.replace({
+        pathname: '/class/[enrollmentId]',
+        params: { enrollmentId: context.enrollmentId, checkedIn: context.blockId },
+      })
     } catch (e) {
       setError(e)
       if (isCodeRefusal(e)) {
@@ -237,11 +242,7 @@ function CheckInForm({
     </View>
   )
 
-  const outcome = done
-    ? t('learnerClass.checkIn.done')
-    : PRESENT.includes(context.state)
-      ? t('learnerClass.checkIn.already')
-      : null
+  const outcome = PRESENT.includes(context.state) ? t('learnerClass.checkIn.already') : null
   if (outcome) {
     return (
       <Screen maxWidth={560} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>

@@ -114,10 +114,15 @@ export const learnerCheckoutZh = {
     '您已获得“{course}”课程班级“{name}”的一个名额。包含上课日期和退款条款的收据将通过电子邮件发送给您。',
   'learnerCheckout.classSuccess.when': '课节',
   'learnerCheckout.classSuccess.venue': '上课地点：{address}',
-  'learnerCheckout.classSuccess.remote': '线上班级：讲师会通过电子邮件告诉您如何加入。',
   'learnerCheckout.classSuccess.view': '查看您的班级',
   'learnerCheckout.seatLost.title': '您付款期间名额已被占用',
   'learnerCheckout.seatLost.body':
     '您的付款到账时名额已不再可用，因此您没有获得这个班级的名额。我们会全额退还您支付的价格，退款发出后会通过电子邮件通知您。',
   'learnerCheckout.seatLost.back': '返回课程',
+
+  // Classes (Part 3), new sentences: drafted by Claude; signed off by the author on 2026-11-28.
+  'learnerCheckout.classSuccess.remote':
+    '线上班级：讲师添加加入方式后，您可以在班级页面查看。讲师也可能直接发给您。',
+  'learnerCheckout.class.covers.one': '涵盖本课程 {course} 个课时中的 {planned} 个',
+  'learnerCheckout.class.covers.other': '涵盖本课程 {course} 个课时中的 {planned} 个',
 } satisfies Record<keyof typeof learnerCheckoutEn, string>

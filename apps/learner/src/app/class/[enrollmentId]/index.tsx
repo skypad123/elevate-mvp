@@ -1,19 +1,23 @@
-import type { AttendanceState, LearnerClass } from '@elevate/core'
+import type { AttendanceState, LearnerClass, LearnerClassSet } from '@elevate/core'
 import type { Locale } from '@elevate/i18n'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocalSearchParams, useRouter } from 'expo-router'
-import { ArrowLeft, CalendarDays, MapPin, Video } from 'lucide-react-native'
+import { ArrowLeft, CalendarDays, CheckCircle2, MapPin, Video } from 'lucide-react-native'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
+import { ClassCertificateCard } from '@/components/ClassCertificateCard'
+import { ClassJoining } from '@/components/ClassJoining'
+import { ClassMaterialsSummary, ClassSet } from '@/components/ClassMaterials'
 import { ClassSeat } from '@/components/ClassSeat'
-import { useErrorMessage } from '@/lib/api-error'
+import { ApiError, useErrorMessage } from '@/lib/api-error'
 import {
-  classKeys,
+  applyClassUpdate,
   disputeMark,
   formatBlockTime,
   formatClassDay,
+  seatInactive,
   seatState,
-  useMyClasses,
+  useClassPage,
 } from '@/lib/classes'
 import { usePreferences } from '@/lib/preferences'
 import { useTheme } from '@/theme/ThemeProvider'
@@ -43,22 +47,30 @@ const STATE_TONE: Record<AttendanceState, BadgeTone> = {
 /** States from which the learner can still check in, while the session's window is open. */
 const CAN_CHECK_IN: readonly AttendanceState[] = ['not_arrived', 'mark_voided']
 
+/** The states after which a check-in that landed here shows the "checked in" banner. */
+const CHECKED_IN: readonly AttendanceState[] = ['present', 'present_flagged']
+
 /**
- * One class enrolment: the class, the seat (withdrawing, a refund, a cancelled class), each
- * session with the learner's own state, check-in while a session's window is open, and "This was
- * not me" on a manual mark. Part 3 adds materials here.
+ * One class enrolment: the class and its instructor, the joining details, the seat (withdrawing,
+ * a refund, a cancelled class), the materials (what is open and what opens when, and progress),
+ * each session with the learner's own state and its own materials, check-in while a session's
+ * window is open, "This was not me" on a manual mark, and the class certificate. A check-in lands
+ * here with `checkedIn`, the session's id, and the page shows the result from that session's own
+ * state (docs/designs/scheduled-classes-materials.md).
  */
 export default function ClassScreen() {
-  const { enrollmentId = '' } = useLocalSearchParams<{ enrollmentId: string }>()
+  const { enrollmentId = '', checkedIn } = useLocalSearchParams<{
+    enrollmentId: string
+    checkedIn?: string
+  }>()
   const theme = useTheme()
   const router = useRouter()
   const { t } = usePreferences()
   const errorMessage = useErrorMessage()
-  const classes = useMyClasses(true)
-  const item = classes.data?.find((c) => c.enrollmentId === enrollmentId)
+  const query = useClassPage(enrollmentId)
   const back = () => router.replace('/learning')
 
-  if (classes.isPending) {
+  if (query.isPending) {
     return (
       <Screen maxWidth={880}>
         <View style={{ gap: theme.space[4] }}>
@@ -70,22 +82,30 @@ export default function ClassScreen() {
       </Screen>
     )
   }
-  if (classes.isError || !item) {
+  if (query.isError) {
+    const notFound = query.error instanceof ApiError && query.error.status === 404
     return (
       <Screen maxWidth={880}>
         <EmptyState
           tone="danger"
           title={t('learnerClass.class.loadError')}
-          body={classes.isError ? errorMessage(classes.error) : t('learnerClass.class.notFound')}
+          body={notFound ? t('learnerClass.class.notFound') : errorMessage(query.error)}
           action={{ label: t('learnerClass.class.backToLearning'), onPress: back }}
         />
       </Screen>
     )
   }
 
-  const c = item.class
+  const page = query.data
+  const c = page.class
+  const inactive = seatInactive(page)
+  const setOf = (blockId: string | null) =>
+    page.materials.sets.find((set) => set.blockId === blockId)
+  const beforeSet = setOf(null)
+  const landed = checkedIn ? page.blocks.find((b) => b.id === checkedIn) : undefined
+  const banner = landed && CHECKED_IN.includes(landed.state) ? landed : undefined
   // A seat given up, or a class cancelled, takes no more check-ins; an open mark can still be disputed.
-  const seatEnded = item.seat.classCancelled || seatState(item).kind === 'withdrawn'
+  const seatEnded = page.seat.classCancelled || seatState(page).kind === 'withdrawn'
   return (
     <Screen maxWidth={880}>
       <View style={{ gap: theme.space[6] }}>
@@ -117,16 +137,54 @@ export default function ClassScreen() {
                 : t('learnerClass.class.venue', { address: c.venueAddress })}
             </Text>
           </View>
+          <Text variant="small" tone="secondary" testID="class-instructor">
+            {page.instructorName !== null
+              ? t('learnerClass.class.instructor', { name: page.instructorName })
+              : t('learnerClass.class.instructorUnnamed')}
+          </Text>
         </View>
 
-        <ClassSeat item={item} />
+        {banner ? (
+          <Card style={{ gap: theme.space[2] }} testID="class-checked-in">
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+              <CheckCircle2 size={20} color={theme.colors.success} />
+              <Text variant="bodyStrong">{t('learnerClass.checkIn.done')}</Text>
+            </View>
+            {banner.state === 'present_flagged' && banner.flagReason ? (
+              <Text variant="small" tone="secondary">
+                {t(`learnerClass.flag.${banner.flagReason}`)}
+              </Text>
+            ) : null}
+          </Card>
+        ) : null}
+
+        <ClassJoining page={page} />
+
+        <ClassSeat item={page} />
+
+        <ClassMaterialsSummary page={page} />
+        {!inactive && beforeSet ? (
+          <ClassSet
+            enrollmentId={page.enrollmentId}
+            set={beforeSet}
+            heading={t('learnerClass.materials.before')}
+          />
+        ) : null}
 
         <View style={{ gap: theme.space[3] }}>
           <Text variant="h2">{t('learnerClass.class.sessions')}</Text>
-          {item.blocks.map((block) => (
-            <BlockCard key={block.id} item={item} block={block} seatEnded={seatEnded} />
+          {page.blocks.map((block) => (
+            <BlockCard
+              key={block.id}
+              item={page}
+              block={block}
+              seatEnded={seatEnded}
+              set={inactive ? undefined : setOf(block.id)}
+            />
           ))}
         </View>
+
+        <ClassCertificateCard page={page} />
       </View>
     </Screen>
   )
@@ -136,10 +194,13 @@ function BlockCard({
   item,
   block,
   seatEnded,
+  set,
 }: {
   item: LearnerClass
   block: Block
   seatEnded: boolean
+  /** The session's materials; left out while the seat is not active. */
+  set?: LearnerClassSet
 }) {
   const theme = useTheme()
   const router = useRouter()
@@ -182,6 +243,14 @@ function BlockCard({
       ) : null}
 
       {mark ? <MarkDetails item={item} mark={mark} zoned={zoned} /> : null}
+
+      {set ? (
+        <ClassSet
+          enrollmentId={item.enrollmentId}
+          set={set}
+          heading={t('learnerClass.materials.session')}
+        />
+      ) : null}
 
       {!seatEnded && block.checkInOpen && CAN_CHECK_IN.includes(block.state) ? (
         <Button
@@ -232,9 +301,7 @@ function MarkDetails({
     setError(null)
     try {
       const updated = await disputeMark(mark.eventId, trimmed)
-      queryClient.setQueryData<LearnerClass[]>(classKeys.mine, (old) =>
-        old?.map((c) => (c.enrollmentId === updated.enrollmentId ? updated : c)),
-      )
+      applyClassUpdate(queryClient, updated)
       setOpen(false)
       setNote('')
     } catch (e) {
@@ -279,6 +346,9 @@ function MarkDetails({
                   : errorMessage(error.error)
             }
           />
+          <Text variant="small" tone="secondary" testID="class-dispute-certificate">
+            {t('learnerClass.dispute.certificate')}
+          </Text>
           <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
             <Button
               label={t('learnerClass.dispute.submit')}

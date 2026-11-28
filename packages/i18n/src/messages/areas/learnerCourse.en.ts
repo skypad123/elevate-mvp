@@ -46,15 +46,20 @@ export const learnerCourseEn = {
   'learnerCourse.teacher.eyebrow': 'Your teacher',
 
   // "Take it as a class": the classes of this course on sale, below the enrol card. A class is
-  // the course taught live, on fixed dates, to a small group; a seat is its own purchase.
+  // the course taught live, on fixed dates, to a small group; a seat is its own purchase. A seat
+  // opens the lessons its class plans, and nothing of the self-paced course.
   'learnerCourse.class.title': 'Take it as a class',
   'learnerCourse.class.intro':
-    'A class is this course taught live by an instructor on the dates shown. A seat is bought on its own and does not include the self-paced lessons.',
+    'A class is this course taught live by an instructor on the dates shown. A seat is bought on its own. It includes the lessons the class covers, on your class page, and not the self-paced course.',
   // {name} is the instructor's name
   'learnerCourse.class.instructor': 'Taught by {name}',
   // {address} is the venue address the teacher typed
   'learnerCourse.class.venue': 'Venue: {address}',
   'learnerCourse.class.remote': 'Remote class',
+  // {planned} is the number of lessons in the class's plan, {course} the number of lessons in the
+  // course; the plural follows {course}
+  'learnerCourse.class.covers.one': 'Covers {planned} of {course} lesson',
+  'learnerCourse.class.covers.other': 'Covers {planned} of {course} lessons',
   // {count} is the number of seats still free
   'learnerCourse.class.seatsLeft.one': '{count} seat left',
   'learnerCourse.class.seatsLeft.other': '{count} seats left',

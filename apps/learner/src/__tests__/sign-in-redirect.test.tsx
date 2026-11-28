@@ -66,6 +66,10 @@ describe('needsSignIn', () => {
       '/learn/e/lesson/l',
       '/class/e1',
       '/class/e1/',
+      '/class/e1/lesson/l1',
+      '/class/e1/lesson/l1?artefact=a1',
+      '/class/e1/certificate',
+      '/class/e1/certificate/',
     ])
       expect(needsSignIn(path)).toBe(true)
     for (const path of [
@@ -77,6 +81,8 @@ describe('needsSignIn', () => {
       // The check-in screen opens signed out, to offer the app or sign-in.
       '/class/check-in/b1',
       '/class/check-in/b1?c=ABCDEFGHJKMNPQRSTVWX',
+      '/class/check-in',
+      '/class/check-in/',
     ])
       expect(needsSignIn(path)).toBe(false)
   })

@@ -14,6 +14,10 @@ export type TrailItem = {
   meta?: string
   status?: TrailStatus
   requires?: string[]
+  /** Shown in an `available` node in place of the item's place in the list. */
+  number?: number
+  /** Not pressable, whatever its status. */
+  disabled?: boolean
 }
 
 /** The course "trail": lessons as an ascending path of nodes, used on course pages and in the player. */
@@ -70,7 +74,7 @@ export function Trail({
                   <Play size={14} color={theme.colors.accentInk} fill={theme.colors.accentInk} />
                 ) : (
                   <Text variant="smallStrong" tone="brand">
-                    {index + 1}
+                    {item.number ?? index + 1}
                   </Text>
                 )}
               </View>
@@ -121,7 +125,8 @@ export function Trail({
             </View>
           </View>
         )
-        if (!onPress || status === 'locked') return <View key={item.id}>{content}</View>
+        if (!onPress || status === 'locked' || item.disabled)
+          return <View key={item.id}>{content}</View>
         return (
           <Pressable
             key={item.id}

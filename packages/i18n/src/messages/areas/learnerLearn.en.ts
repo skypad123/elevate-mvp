@@ -4,6 +4,8 @@ export const learnerLearnEn = {
   'learnerLearn.completed': 'Completed',
   'learnerLearn.resume': 'Resume',
   'learnerLearn.backToCourse': 'Back to course',
+  // The back link of a lesson opened through a class seat
+  'learnerLearn.backToClass': 'Back to your class',
   // A whole-number percentage: "40%"
   'learnerLearn.percent': '{percent}%',
   // Joins the separate facts of a meta line: "3 items · 12 min · 40%"
@@ -68,6 +70,10 @@ export const learnerLearnEn = {
   // The lesson player
   'learnerLearn.lesson.locked.eyebrow': 'Locked',
   'learnerLearn.lesson.locked.title': 'Finish the earlier lessons first',
+  // A lesson of a class seat that is not open yet. {title} is the next lesson's title.
+  'learnerLearn.lesson.notOpen.eyebrow': 'Not open',
+  'learnerLearn.lesson.notOpen.title': 'This lesson is not open to you',
+  'learnerLearn.lesson.nextNotOpen': '“{title}” is not open to you yet.',
   'learnerLearn.lesson.loadError': 'Could not load this lesson',
   // One fact of a lesson item's meta line: "video · 12 min · in progress"
   'learnerLearn.lesson.inProgress': 'in progress',

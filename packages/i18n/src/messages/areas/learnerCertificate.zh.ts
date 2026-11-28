@@ -39,4 +39,16 @@ export const learnerCertificateZh = {
   'learnerCertificate.card.copied': '链接已复制',
   'learnerCertificate.card.shareTitle': 'Elevate 证书',
   'learnerCertificate.card.shareMessage': '我在 Elevate 上完成了“{course}”。点此验证：{url}',
+
+  // Class certificate (Part 3): drafted by Claude; signed off by the author on 2026-11-27.
+  'learnerCertificate.card.class': '班级：{name}（{start} 至 {end}）',
+  'learnerCertificate.card.classOneDay': '班级：{name}（{date}）',
+  'learnerCertificate.ownClass.back': '返回班级',
+  'learnerCertificate.ownClass.notYet.title': '您尚未获得这份证书',
+  'learnerCertificate.ownClass.notYet.body':
+    '获得班级证书需要班级已结束、出席全部课节并完成所有课时。您的班级页面会显示尚缺的条件。',
+
+  // Class certificate (Part 3), new sentences: drafted by Claude; signed off by the author on 2026-11-28.
+  'learnerCertificate.card.sessions.one': '共 {count} 节课',
+  'learnerCertificate.card.sessions.other': '共 {count} 节课',
 } satisfies Record<keyof typeof learnerCertificateEn, string>

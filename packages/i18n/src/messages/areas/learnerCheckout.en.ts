@@ -68,6 +68,10 @@ export const learnerCheckoutEn = {
   // {address} is the venue address the teacher typed
   'learnerCheckout.class.venue': 'Venue: {address}',
   'learnerCheckout.class.remote': 'Remote class',
+  // {planned} is the number of lessons in the class's plan, {course} the number of lessons in the
+  // course; the plural follows {course}
+  'learnerCheckout.class.covers.one': 'Covers {planned} of {course} lesson',
+  'learnerCheckout.class.covers.other': 'Covers {planned} of {course} lessons',
   // {count} is the number of seats still free
   'learnerCheckout.class.seatsLeft.one': '{count} seat left',
   'learnerCheckout.class.seatsLeft.other': '{count} seats left',
@@ -145,7 +149,7 @@ export const learnerCheckoutEn = {
   'learnerCheckout.classSuccess.when': 'Sessions',
   'learnerCheckout.classSuccess.venue': 'Venue: {address}',
   'learnerCheckout.classSuccess.remote':
-    'Remote class: your instructor will email you how to join.',
+    'Remote class: the joining details are on your class page once your instructor has added them. Your instructor may also send them.',
   'learnerCheckout.classSuccess.view': 'View your class',
   // The payment arrived after the seat was gone: the class had filled, started or been cancelled
   'learnerCheckout.seatLost.title': 'The seat was taken while you paid',

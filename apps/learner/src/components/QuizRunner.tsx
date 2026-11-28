@@ -1,10 +1,15 @@
-import type { ArtefactContentView, LearnerQuiz, QuizAnswers, QuizSubmitResult } from '@elevate/core'
+import type {
+  ArtefactContentView,
+  LearnerQuiz,
+  QuizAnswers,
+  QuizAttemptStart,
+  QuizSubmitResult,
+} from '@elevate/core'
 import type { Translator } from '@elevate/i18n'
 import { CheckCircle2, CircleAlert, Clock, HelpCircle, Trophy, XCircle } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { ApiError, useErrorMessage } from '@/lib/api-error'
-import { startQuiz, submitQuiz } from '@/lib/learning'
 import { usePreferences } from '@/lib/preferences'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Badge, Button, Card, Text } from '@/ui'
@@ -64,13 +69,19 @@ const attemptOver = (error: unknown) =>
   error instanceof ApiError &&
   (error.code === 'attempt_expired' || error.code === 'already_submitted')
 
+/**
+ * A quiz artefact: the instructions, an attempt and its result. The data functions are inputs, so
+ * a class seat's quiz goes through the class routes, where the open check runs.
+ */
 export function QuizRunner({
-  enrollmentId,
+  start,
+  submit,
   artefact,
   onUpdated,
   onAttemptEnded,
 }: {
-  enrollmentId: string
+  start: (quizId: string) => Promise<QuizAttemptStart>
+  submit: (quizId: string, attemptId: string, answers: QuizAnswers) => Promise<QuizSubmitResult>
   artefact: QuizArtefact
   onUpdated: (result: QuizSubmitResult) => void
   /** An attempt ended without a result (it ran out of time): reload the attempts left. */
@@ -93,7 +104,7 @@ export function QuizRunner({
     setBusy(true)
     setError(null)
     try {
-      const started = await startQuiz(enrollmentId, quizId)
+      const started = await start(quizId)
       setAnswers({})
       setPhase({
         kind: 'taking',
@@ -108,12 +119,12 @@ export function QuizRunner({
     }
   }
 
-  const submit = async () => {
+  const send = async () => {
     if (phase.kind !== 'taking' || !quizId) return
     setBusy(true)
     setError(null)
     try {
-      const result = await submitQuiz(enrollmentId, quizId, phase.attemptId, answers)
+      const result = await submit(quizId, phase.attemptId, answers)
       setPhase({ kind: 'result', result })
       onUpdated(result)
     } catch (e) {
@@ -130,9 +141,9 @@ export function QuizRunner({
   }
 
   // Auto-submit when the time limit runs out, once per attempt: a failed submit must not run again
-  // when `busy` flips back. A ref keeps the latest submit without re-running the effect.
-  const submitRef = useRef(submit)
-  submitRef.current = submit
+  // when `busy` flips back. A ref keeps the latest send without re-running the effect.
+  const submitRef = useRef(send)
+  submitRef.current = send
   const autoSubmitted = useRef<string | null>(null)
   const takingId = phase.kind === 'taking' ? phase.attemptId : null
   useEffect(() => {
@@ -316,7 +327,7 @@ export function QuizRunner({
           size="lg"
           loading={busy}
           disabled={answered < phase.quiz.questions.length}
-          onPress={submit}
+          onPress={send}
         />
       </View>
     )

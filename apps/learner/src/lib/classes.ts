@@ -4,21 +4,32 @@ import type {
   CheckInMethod,
   CheckInPlatform,
   CheckInResult,
+  ClassFileDownload,
   LearnerClass,
+  LearnerClassPage,
   SeatRefundView,
 } from '@elevate/core'
 import { intlLocale, type Locale, type Translator } from '@elevate/i18n'
-import { useQuery } from '@tanstack/react-query'
+import { type QueryClient, type UseQueryResult, useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { ApiError, errorMessage, unwrap } from './api-error'
 
 /**
  * A learner's scheduled classes and check-in (docs/designs/scheduled-classes-attendance.md). A
- * class enrollment lives on `/me/classes` only; the course routes never return one.
+ * class enrollment lives on `/me/classes` only; the course routes never return one. The class
+ * page and a seat's materials also live on `/me/classes`
+ * (docs/designs/scheduled-classes-materials.md).
  */
 export const classKeys = {
+  // A prefix of every key below, so invalidating it refetches the class page, its lessons and
+  // its certificate too.
   mine: ['me', 'classes'] as const,
   checkIn: (blockId: string) => ['me', 'classes', 'block', blockId] as const,
+  page: (enrollmentId: string) => ['me', 'classes', 'page', enrollmentId] as const,
+  lessons: (enrollmentId: string) => ['me', 'classes', 'lesson', enrollmentId] as const,
+  lesson: (enrollmentId: string, lessonId: string) =>
+    [...classKeys.lessons(enrollmentId), lessonId] as const,
+  certificate: (enrollmentId: string) => ['me', 'classes', 'certificate', enrollmentId] as const,
 }
 
 /** The learner's class enrolments. Empty while the `CLASSES` setting is off. */
@@ -40,6 +51,64 @@ export function useCheckInContext(blockId: string, enabled: boolean) {
       (await unwrap(await api.me.classes.blocks[':blockId'].$get({ param: { blockId } })))
         .context as CheckInContext,
   })
+}
+
+/**
+ * The class page of one seat: the class, its materials, joining details and certificate. 404
+ * when the enrolment is not the learner's class seat.
+ */
+export function useClassPage(enrollmentId: string): UseQueryResult<LearnerClassPage> {
+  return useQuery({
+    queryKey: classKeys.page(enrollmentId),
+    enabled: !!enrollmentId,
+    retry: false,
+    queryFn: async () =>
+      (await unwrap(await api.me.classes[':enrollmentId'].$get({ param: { enrollmentId } })))
+        .class as LearnerClassPage,
+  })
+}
+
+/**
+ * A short-lived link to one class file. A plain call, never cached: the link lasts five minutes
+ * (`CLASS_FILE_LINK_SECONDS`).
+ */
+export async function fetchClassFile(
+  enrollmentId: string,
+  fileId: string,
+): Promise<ClassFileDownload> {
+  return (
+    await unwrap(
+      await api.me.classes[':enrollmentId'].files[':fileId'].$get({
+        param: { enrollmentId, fileId },
+      }),
+    )
+  ).download as ClassFileDownload
+}
+
+/**
+ * The seat opens nothing: the certificate needs a seat, or a set is closed because the seat is
+ * not active. `LearnerClass` carries no seat status, so this reads the two places the page states
+ * it. The one place the app decides it.
+ */
+export function seatInactive(page: LearnerClassPage): boolean {
+  return (
+    page.materials.certificate.needs.includes('seat_inactive') ||
+    page.materials.sets.some((set) => set.reason === 'seat_inactive')
+  )
+}
+
+/**
+ * After a write that answers the class as it now stands (a withdrawal, a dispute): put it in the
+ * list of classes, merge it into the cached class page, and refetch that page, whose materials
+ * may have closed.
+ */
+export function applyClassUpdate(queryClient: QueryClient, updated: LearnerClass): void {
+  queryClient.setQueryData<LearnerClass[]>(classKeys.mine, (old) =>
+    old?.map((c) => (c.enrollmentId === updated.enrollmentId ? updated : c)),
+  )
+  const pageKey = classKeys.page(updated.enrollmentId)
+  queryClient.setQueryData<LearnerClassPage>(pageKey, (old) => (old ? { ...old, ...updated } : old))
+  void queryClient.invalidateQueries({ queryKey: pageKey })
 }
 
 export type CheckInInput = {

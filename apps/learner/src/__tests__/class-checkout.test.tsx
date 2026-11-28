@@ -33,6 +33,8 @@ const forSale: ClassForSale = {
   ],
   seatsLeft: 4,
   instructorName: 'Mei Lin',
+  plannedLessons: 13,
+  courseLessons: 16,
 }
 
 const quote = {
@@ -146,6 +148,9 @@ describe('class checkout', () => {
     expect(screen.getByText('Taught by Mei Lin')).toBeTruthy()
     expect(screen.getByText('Venue: 1 Fixture Road')).toBeTruthy()
     expect(screen.getByText('4 seats left')).toBeTruthy()
+    expect(screen.getByTestId('class-checkout-covers').props.children).toBe(
+      'Covers 13 of 16 lessons',
+    )
     expect(screen.getByText('Version 2026-12')).toBeTruthy()
     expect(
       screen.getByText(/^For this class, you can withdraw for a refund until .*12 Dec/),
@@ -172,6 +177,15 @@ describe('class checkout', () => {
     expect(postCheckout.mock.calls[0]?.[0]).toMatchObject({ param: { classId: CLASS_ID } })
     expect(sent()).toEqual({ locale: 'en', termsVersion: '2026-12' })
     expect(await screen.findByText('Class screen')).toBeTruthy()
+  })
+
+  it('says how many of the course’s lessons a one-lesson class covers', async () => {
+    await signIn()
+    getCheckout.mockResolvedValue(jsonResponse(view({ plannedLessons: 1, courseLessons: 1 })))
+    await renderCheckout()
+    expect((await screen.findByTestId('class-checkout-covers')).props.children).toBe(
+      'Covers 1 of 1 lesson',
+    )
   })
 
   it.each([
@@ -306,6 +320,14 @@ describe('the class choice on the course page', () => {
     await renderChoice({ ...course, classes: [forSale] })
     expect(await screen.findByText('Take it as a class')).toBeTruthy()
     expect(screen.getByText('4 seats left')).toBeTruthy()
+    expect(screen.getByTestId(`class-covers-${CLASS_ID}`).props.children).toBe(
+      'Covers 13 of 16 lessons',
+    )
+    expect(
+      screen.getByText(
+        'A class is this course taught live by an instructor on the dates shown. A seat is bought on its own. It includes the lessons the class covers, on your class page, and not the self-paced course.',
+      ),
+    ).toBeTruthy()
     await fireEvent.press(screen.getByTestId(`class-book-${CLASS_ID}`))
     expect(await screen.findByText('Class checkout')).toBeTruthy()
   })
@@ -323,6 +345,7 @@ describe('the class choice on the course page', () => {
       viewerClassSeats: [{ classId: CLASS_ID, enrollmentId: ENROLLMENT_ID, status: 'active' }],
     })
     expect(await screen.findByText('You have a seat')).toBeTruthy()
+    expect(screen.getByTestId(`class-covers-${CLASS_ID}`)).toBeTruthy()
     expect(screen.queryByTestId(`class-book-${CLASS_ID}`)).toBeNull()
     await fireEvent.press(screen.getByTestId(`class-view-${ENROLLMENT_ID}`))
     expect(await screen.findByText('Class screen')).toBeTruthy()
@@ -411,5 +434,33 @@ describe('the confirmation page for a seat', () => {
     expect(screen.queryByText('Start learning')).toBeNull()
     await fireEvent.press(screen.getByTestId('class-booked-view'))
     expect(await screen.findByText('Class screen')).toBeTruthy()
+  })
+
+  it('says where a remote class’s joining details will be', async () => {
+    await signIn()
+    getSync.mockResolvedValue(
+      jsonResponse({
+        status: 'paid',
+        enrollmentId: ENROLLMENT_ID,
+        courseSlug: 'wheel-throwing',
+        classId: CLASS_ID,
+      }),
+    )
+    getClasses.mockResolvedValue(
+      jsonResponse({
+        items: [
+          {
+            ...learnerClass,
+            class: { ...learnerClass.class, delivery: 'remote', venueAddress: null },
+          },
+        ],
+      }),
+    )
+    await renderSuccess()
+    expect(
+      await screen.findByText(
+        'Remote class: the joining details are on your class page once your instructor has added them. Your instructor may also send them.',
+      ),
+    ).toBeTruthy()
   })
 })

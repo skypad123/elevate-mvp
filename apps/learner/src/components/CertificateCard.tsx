@@ -1,4 +1,5 @@
 import type { CertificateView } from '@elevate/core'
+import { intlLocale, type Locale, type Translator } from '@elevate/i18n'
 import { fillSlots } from '@elevate/i18n/react'
 import * as WebBrowser from 'expo-web-browser'
 import { Award, Check, Download, Share2 } from 'lucide-react-native'
@@ -11,11 +12,37 @@ import { Button, Logo, Text, toneColor } from '@/ui'
 
 export type CertificateCardData = Pick<
   CertificateView,
-  'learnerName' | 'courseTitle' | 'teacherName' | 'issuedAt' | 'token'
+  'learnerName' | 'courseTitle' | 'teacherName' | 'issuedAt' | 'token' | 'class'
 >
 
 /** The name and the course in the statement, each laid out as its own large line. */
 const STATEMENT_LINE = /(\{name\}|\{course\})/
+
+/** A class certificate's class line: its name and its first and last days, in its own time zone. */
+function classLine(
+  cls: NonNullable<CertificateCardData['class']>,
+  locale: Locale,
+  t: Translator,
+): string {
+  const day = (iso: string) =>
+    new Date(iso).toLocaleDateString(intlLocale(locale), {
+      timeZone: cls.timeZone,
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
+  let first = cls.sessions[0]?.startsAt ?? ''
+  let last = cls.sessions[0]?.endsAt ?? ''
+  for (const s of cls.sessions) {
+    if (Date.parse(s.startsAt) < Date.parse(first)) first = s.startsAt
+    if (Date.parse(s.endsAt) > Date.parse(last)) last = s.endsAt
+  }
+  const start = day(first)
+  const end = day(last)
+  return start === end
+    ? t('learnerCertificate.card.classOneDay', { name: cls.name, date: start })
+    : t('learnerCertificate.card.class', { name: cls.name, start, end })
+}
 
 /** The on-screen twin of the PDF: same wording, same Atelier framing. */
 export function CertificateCard({ certificate: c }: { certificate: CertificateCardData }) {
@@ -79,6 +106,26 @@ export function CertificateCard({ certificate: c }: { certificate: CertificateCa
             </Text>
           ),
         )}
+        {c.class && c.class.sessions.length > 0 ? (
+          <>
+            <Text variant="small" tone="secondary" align="center" testID="certificate-class">
+              {classLine(c.class, locale, t)}
+            </Text>
+            <Text
+              variant="small"
+              tone="secondary"
+              align="center"
+              testID="certificate-class-sessions"
+            >
+              {t(
+                c.class.sessions.length === 1
+                  ? 'learnerCertificate.card.sessions.one'
+                  : 'learnerCertificate.card.sessions.other',
+                { count: c.class.sessions.length },
+              )}
+            </Text>
+          </>
+        ) : null}
         <Text variant="bodyStrong" align="center">
           {formatDate(c.issuedAt, locale)}
         </Text>

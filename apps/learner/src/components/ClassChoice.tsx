@@ -1,7 +1,7 @@
 import { type ClassForSale, type CoursePublicView, formatSgd } from '@elevate/core'
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { ArrowRight, CalendarDays, MapPin, Users, Video } from 'lucide-react-native'
+import { ArrowRight, BookOpen, CalendarDays, MapPin, Users, Video } from 'lucide-react-native'
 import { useEffect } from 'react'
 import { Platform, View } from 'react-native'
 import { formatBlockTime } from '@/lib/classes'
@@ -163,6 +163,17 @@ function ClassRow({
             {item.delivery === 'remote' || !item.venueAddress
               ? t('learnerCourse.class.remote')
               : t('learnerCourse.class.venue', { address: item.venueAddress })}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+          <BookOpen size={14} color={theme.colors.inkTertiary} />
+          <Text variant="small" tone="secondary" testID={`class-covers-${item.id}`}>
+            {t(
+              item.courseLessons === 1
+                ? 'learnerCourse.class.covers.one'
+                : 'learnerCourse.class.covers.other',
+              { planned: item.plannedLessons, course: item.courseLessons },
+            )}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>

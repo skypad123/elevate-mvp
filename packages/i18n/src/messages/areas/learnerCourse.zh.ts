@@ -34,8 +34,6 @@ export const learnerCourseZh = {
 
   // Classes: drafted by Claude; signed off by the author on 2026-11-27.
   'learnerCourse.class.title': '以班级形式学习',
-  'learnerCourse.class.intro':
-    '班级是由讲师在所示日期现场讲授的本课程。班级名额需单独购买，不包含自学课程。',
   'learnerCourse.class.instructor': '讲师：{name}',
   'learnerCourse.class.venue': '上课地点：{address}',
   'learnerCourse.class.remote': '线上班级',
@@ -51,4 +49,10 @@ export const learnerCourseZh = {
   'learnerCourse.class.seatElsewhere': '您在本课程的一个班级中有名额。',
   'learnerCourse.class.cancelled':
     '付款已取消，系统不再为您保留名额。在仍有名额时，您可以再次报名。',
+
+  // Classes (Part 3), new sentences: drafted by Claude; signed off by the author on 2026-11-28.
+  'learnerCourse.class.intro':
+    '班级是由讲师在所示日期现场讲授的本课程。班级名额需单独购买。名额包含班级所涵盖的课时，您可以在班级页面学习；不包含自学课程。',
+  'learnerCourse.class.covers.one': '涵盖本课程 {course} 个课时中的 {planned} 个',
+  'learnerCourse.class.covers.other': '涵盖本课程 {course} 个课时中的 {planned} 个',
 } satisfies Record<keyof typeof learnerCourseEn, string>

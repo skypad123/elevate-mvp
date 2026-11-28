@@ -11,8 +11,10 @@ const SIGNED_IN_ONLY = [
   /^\/profile\/?$/,
   /^\/checkout\//,
   /^\/learn\//,
-  // The class screen, not the check-in screen (`/class/check-in/<id>`), which opens signed out.
-  /^\/class\/[^/]+\/?$/,
+  // The three class screens: the class (`/class/<id>`), a lesson of its seat
+  // (`/class/<id>/lesson/<lessonId>`) and its certificate (`/class/<id>/certificate`). Never the
+  // check-in screen (`/class/check-in/<id>`), which opens signed out.
+  /^\/class\/(?!check-in(\/|$))[^/]+(\/(lesson\/[^/]+|certificate))?\/?$/,
 ]
 
 export function needsSignIn(path: string): boolean {

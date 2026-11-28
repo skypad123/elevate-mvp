@@ -27,9 +27,41 @@ jest.mock('@/lib/api', () => ({
         $get: jest.fn(),
         blocks: { ':blockId': { $get: jest.fn(), 'check-in': { $post: jest.fn() } } },
         attendance: { ':eventId': { dispute: { $post: jest.fn() } } },
-        ':enrollmentId': { withdraw: { $post: jest.fn() } },
+        ':enrollmentId': {
+          $get: jest.fn(),
+          withdraw: { $post: jest.fn() },
+          lessons: { ':lessonId': { $get: jest.fn() } },
+          artefacts: { ':artefactId': { progress: { $post: jest.fn() } } },
+          quizzes: {
+            ':quizId': {
+              attempts: {
+                $post: jest.fn(),
+                ':attemptId': { submit: { $post: jest.fn() } },
+              },
+            },
+          },
+          files: { ':fileId': { $get: jest.fn() } },
+          certificate: { $get: jest.fn() },
+        },
+      },
+      enrollments: {
+        ':id': {
+          $get: jest.fn(),
+          lessons: { ':lessonId': { $get: jest.fn() } },
+          artefacts: { ':artefactId': { progress: { $post: jest.fn() } } },
+          quizzes: {
+            ':quizId': {
+              attempts: {
+                $post: jest.fn(),
+                ':attemptId': { submit: { $post: jest.fn() } },
+              },
+            },
+          },
+          certificate: { $get: jest.fn() },
+        },
       },
     },
+    certificates: { verify: { ':token': { $get: jest.fn() } } },
     catalog: { courses: { ':slug': { $get: jest.fn() } } },
     checkout: {
       classes: { ':classId': { $get: jest.fn(), $post: jest.fn() } },

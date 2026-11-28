@@ -25,7 +25,9 @@
  *   Counters: 门课程 · 个课时 · 项内容 · 道题 · 次.
  * - Scheduled classes: class 班级 · session (one block of a class) 课节, 这节课 · check in 签到 ·
  *   check-in code 签到码 · instructor 讲师 · venue 上课地点 · remote 线上 · mark present 标记为出席 ·
- *   overturn 撤销 · dispute 申诉 · upheld 维持 · voided 作废.
+ *   overturn 撤销 · dispute 申诉 · upheld 维持 · voided 作废 · class materials 班级资料 · file 文件 ·
+ *   open (a lesson or file) 开放 · joining details 加入方式 · class certificate 班级证书 ·
+ *   counted as attended 计为出席.
  *
  * Style: address the reader as 您; a half-width space between Chinese and Latin letters or
  * digits; full-width punctuation (，。：；？！（）“”) in Chinese sentences.

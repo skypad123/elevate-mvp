@@ -1,6 +1,7 @@
 import type { CheckInContext } from '@elevate/core'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { useLocalSearchParams } from 'expo-router'
 import { renderRouter, screen as routerScreen } from 'expo-router/testing-library'
 import { Platform, Text } from 'react-native'
 import CheckInScreen from '@/app/class/check-in/[blockId]'
@@ -51,10 +52,17 @@ async function signIn() {
   getMe.mockResolvedValue(jsonResponse({ user }))
 }
 
+/** The class page a successful check-in lands on, showing the session it says was checked in. */
+function ClassStub() {
+  const { checkedIn } = useLocalSearchParams<{ checkedIn?: string }>()
+  return <Text>{`Class screen ${checkedIn}`}</Text>
+}
+
 const renderCheckIn = (address: string) =>
   renderRouter(
     {
       'class/check-in/[blockId]': CheckInScreen,
+      'class/[enrollmentId]': ClassStub,
       'sign-in': () => <Text>Sign in</Text>,
       index: () => null,
     },
@@ -93,7 +101,8 @@ describe('the check-in screen, signed in', () => {
     await waitFor(() => expect(postCheckIn).toHaveBeenCalledTimes(1))
     expect(postCheckIn.mock.calls[0]?.[0]).toMatchObject({ param: { blockId: BLOCK_ID } })
     expect(sent()).toMatchObject({ code: LINK_CODE, method: 'qr_link' })
-    expect(await screen.findByText('You are checked in')).toBeTruthy()
+    expect(await screen.findByText(`Class screen ${BLOCK_ID}`)).toBeTruthy()
+    expect(routerScreen).toHavePathname(`/class/${context.enrollmentId}`)
   })
 
   it('normalises a typed code and sends it as typed', async () => {
@@ -178,6 +187,19 @@ describe('the check-in screen, signed in', () => {
     expect(await screen.findByText(message)).toBeTruthy()
     expect(screen.queryByText('English from the API')).toBeNull()
     expect(screen.getByTestId('check-in-code').props.value).toBe(clears ? '' : 'ABC2D9')
+  })
+})
+
+describe('a refused check-in', () => {
+  it('stays on the check-in screen', async () => {
+    await signIn()
+    postCheckIn.mockResolvedValue(refusal(422, 'check_in_code_wrong', { attemptsLeft: 3 }))
+    await renderCheckIn(`/class/check-in/${BLOCK_ID}`)
+    await fireEvent.changeText(await screen.findByTestId('check-in-code'), 'ABC2D9')
+    await fireEvent.press(screen.getByTestId('check-in-submit'))
+    expect(await screen.findByText(/^That code is not right\./)).toBeTruthy()
+    expect(routerScreen).toHavePathname(`/class/check-in/${BLOCK_ID}`)
+    expect(screen.queryByText(/^Class screen/)).toBeNull()
   })
 })
 

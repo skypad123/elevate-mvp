@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { useErrorMessage } from '@/lib/api-error'
 import {
-  classKeys,
+  applyClassUpdate,
   formatClassDay,
   formatClassInstant,
   refundUnfinished,
@@ -217,9 +217,8 @@ function Withdraw({
     setError(null)
     try {
       const updated = await withdraw(item.enrollmentId)
-      queryClient.setQueryData<LearnerClass[]>(classKeys.mine, (old) =>
-        old?.map((c) => (c.enrollmentId === updated.enrollmentId ? updated : c)),
-      )
+      // The list and the class page, whose materials close with the seat.
+      applyClassUpdate(queryClient, updated)
       // The course page's seats changed too.
       await queryClient.invalidateQueries({ queryKey: ['catalog', 'course'] })
     } catch (e) {
