@@ -65,5 +65,9 @@ output "github_environment_variables" {
     # The release job's task, and the schedule the deploy points at each new revision of it.
     ECS_RELEASE_TASK_FAMILY = aws_ecs_task_definition.release.family
     RELEASE_SCHEDULE_NAME   = aws_scheduler_schedule.release.name
+
+    # The certificates task, and the schedule the deploy points at each new revision of it.
+    ECS_CLASS_CERTIFICATES_TASK_FAMILY = aws_ecs_task_definition.class_certificates.family
+    CLASS_CERTIFICATES_SCHEDULE_NAME   = aws_scheduler_schedule.class_certificates.name
   }
 }

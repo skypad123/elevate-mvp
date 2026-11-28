@@ -112,8 +112,14 @@ variable "release_schedule_enabled" {
   default     = false
 }
 
+variable "class_certificates_schedule_enabled" {
+  description = "The schedule starts the certificates task every hour. Off, a class certificate waits for the learner's next visit."
+  type        = bool
+  default     = false
+}
+
 variable "alarm_email" {
-  description = "Email address the release job's alarms are sent to."
+  description = "Email address the release job's and the certificates task's alarms are sent to."
   type        = string
 }
 
@@ -150,8 +156,9 @@ module "environment" {
   classes                = var.classes
   class_sales            = var.class_sales
 
-  release_schedule_enabled = var.release_schedule_enabled
-  alarm_email              = var.alarm_email
+  release_schedule_enabled            = var.release_schedule_enabled
+  class_certificates_schedule_enabled = var.class_certificates_schedule_enabled
+  alarm_email                         = var.alarm_email
 
   api_uses_restricted_database_user = var.api_uses_restricted_database_user
 

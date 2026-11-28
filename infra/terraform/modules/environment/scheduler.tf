@@ -7,6 +7,11 @@
 # placeholder image) and disabled until release_schedule_enabled is set. After that only the
 # Deploy workflow changes which revision it starts, so the target's task definition is ignored
 # here and a later apply cannot point it back at the placeholder.
+#
+# The certificates task's schedule is the second one here: EventBridge Scheduler starts the
+# `class-certificates` task (api.tf) every hour. It has its own role, is disabled until
+# class_certificates_schedule_enabled is set, and its task definition is ignored here for the same
+# reason. It has no dead-letter queue.
 
 resource "aws_sqs_queue" "release_dlq" {
   name                      = "${local.prefix}-release-dlq"
@@ -117,4 +122,84 @@ resource "aws_scheduler_schedule" "release" {
   }
 
   depends_on = [aws_iam_role_policy.release_scheduler]
+}
+
+resource "aws_iam_role" "class_certificates_scheduler" {
+  name               = "${local.prefix}-class-certificates-scheduler"
+  assume_role_policy = data.aws_iam_policy_document.scheduler_assume.json
+}
+
+data "aws_iam_policy_document" "class_certificates_scheduler" {
+  statement {
+    sid       = "RunClassCertificatesTask"
+    actions   = ["ecs:RunTask"]
+    resources = ["arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.class_certificates.family}:*"]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.main.arn]
+    }
+  }
+
+  statement {
+    sid       = "PassTaskRoles"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.api_execution.arn, aws_iam_role.api_task.arn]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ecs-tasks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "class_certificates_scheduler" {
+  name   = "run-class-certificates-task"
+  role   = aws_iam_role.class_certificates_scheduler.id
+  policy = data.aws_iam_policy_document.class_certificates_scheduler.json
+}
+
+resource "aws_scheduler_schedule" "class_certificates" {
+  name                = "${local.prefix}-class-certificates"
+  description         = "Starts the certificates task (node dist/class-certificates.js) every hour."
+  schedule_expression = "rate(1 hour)"
+  state               = var.class_certificates_schedule_enabled ? "ENABLED" : "DISABLED"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_ecs_cluster.main.arn
+    role_arn = aws_iam_role.class_certificates_scheduler.arn
+
+    ecs_parameters {
+      task_definition_arn = aws_ecs_task_definition.class_certificates.arn
+      launch_type         = "FARGATE"
+      task_count          = 1
+
+      # As the migration task runs: public subnets with a public address, no NAT gateway.
+      network_configuration {
+        subnets          = aws_subnet.public[*].id
+        security_groups  = [aws_security_group.api.id]
+        assign_public_ip = true
+      }
+    }
+
+    # A start more than an hour late would overlap the next run, so it is dropped. There is no
+    # dead-letter queue: the alarm on runs that did not finish (alarms.tf) reports a schedule that
+    # starts nothing.
+    retry_policy {
+      maximum_retry_attempts       = 2
+      maximum_event_age_in_seconds = 3600
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [target[0].ecs_parameters[0].task_definition_arn]
+  }
+
+  depends_on = [aws_iam_role_policy.class_certificates_scheduler]
 }

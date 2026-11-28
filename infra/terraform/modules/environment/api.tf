@@ -13,6 +13,10 @@
 # API's environment and secrets, and its command built in, because a schedule cannot change the
 # command of the task it starts. The deploy registers a new revision of it too, then points the
 # schedule at that revision.
+#
+# A fourth, `class-certificates`, runs the certificates task (`class-certificates.js`) once an hour
+# (scheduler.tf). It is built as `release` is, and the deploy registers a new revision of it and
+# points its schedule at that revision.
 
 locals {
   api_port      = 4400
@@ -157,6 +161,43 @@ resource "aws_ecs_task_definition" "release" {
     image     = local.bootstrap_image
     essential = true
     command   = ["node", "dist/release.js"]
+
+    environment = [for k in sort(keys(local.api_environment)) : { name = k, value = local.api_environment[k] }]
+    secrets     = [for k in sort(keys(local.api_secrets)) : { name = k, valueFrom = local.api_secrets[k] }]
+
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        "awslogs-group"         = aws_cloudwatch_log_group.api.name
+        "awslogs-region"        = local.region
+        "awslogs-stream-prefix" = "api"
+      }
+    }
+  }])
+}
+
+# The certificates task. Built as the release job is: the API's image, roles, sizing, environment,
+# secrets and container name (class-certificates.js loads the API's whole environment and connects
+# as the API's database user), no port, and its command built in.
+resource "aws_ecs_task_definition" "class_certificates" {
+  family                   = "${local.prefix}-class-certificates"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.api_cpu
+  memory                   = var.api_memory
+  execution_role_arn       = aws_iam_role.api_execution.arn
+  task_role_arn            = aws_iam_role.api_task.arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
+  container_definitions = jsonencode([{
+    name      = local.api_container
+    image     = local.bootstrap_image
+    essential = true
+    command   = ["node", "dist/class-certificates.js"]
 
     environment = [for k in sort(keys(local.api_environment)) : { name = k, value = local.api_environment[k] }]
     secrets     = [for k in sort(keys(local.api_secrets)) : { name = k, valueFrom = local.api_secrets[k] }]

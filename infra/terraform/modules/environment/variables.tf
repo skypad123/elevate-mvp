@@ -90,8 +90,14 @@ variable "release_schedule_enabled" {
   default     = false
 }
 
+variable "class_certificates_schedule_enabled" {
+  description = "Whether the schedule starts the certificates task every hour, and the alarm on runs that did not finish exists. Off: a class certificate that no request issued waits for the learner's next visit to the class page. Nothing else waits on it. Turn it on after the first deploy that registers the task."
+  type        = bool
+  default     = false
+}
+
 variable "alarm_email" {
-  description = "Email address the release job's alarms are sent to. AWS sends it a confirmation link first."
+  description = "Email address the release job's and the certificates task's alarms are sent to. AWS sends it a confirmation link first."
   type        = string
 
   validation {

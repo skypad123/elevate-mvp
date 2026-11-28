@@ -27,7 +27,15 @@ classes = true
 # release task, then apply. Never set it back to false while any profile is opted in.
 # release_schedule_enabled = false
 
-# Required: the person the release job's alarms email. Confirm the link AWS sends after the apply.
+# The certificates task's schedule (every hour). Set true after the first deploy that registers the
+# certificates task and after one run started by hand has finished
+# (docs/runbooks/class-certificates.md), then apply. Off, a class certificate waits for the
+# learner's next visit. The apply also creates the alarm on runs that did not finish; one email
+# from it before the first hourly run has finished is possible.
+# class_certificates_schedule_enabled = false
+
+# Required: the person the release job's and the certificates task's alarms email. Confirm the
+# link AWS sends after the apply.
 alarm_email = "ops@example.com"
 
 # The API connects as the restricted database user elevate_api. false is the way back: the API

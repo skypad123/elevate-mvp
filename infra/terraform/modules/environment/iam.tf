@@ -126,7 +126,8 @@ data "aws_iam_policy_document" "deploy" {
   }
 
   # The migrate family runs migrations; the API family runs check-api-role, the seed and previews;
-  # the release family is started by hand when the schedule cannot run it.
+  # the release and class-certificates families are started by hand when their schedule cannot run
+  # them.
   statement {
     sid     = "EcsRunMigration"
     actions = ["ecs:RunTask"]
@@ -134,6 +135,7 @@ data "aws_iam_policy_document" "deploy" {
       "arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.api.family}:*",
       "arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.migrate.family}:*",
       "arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.release.family}:*",
+      "arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.class_certificates.family}:*",
     ]
 
     condition {
@@ -167,18 +169,18 @@ data "aws_iam_policy_document" "deploy" {
     }
   }
 
-  # The deploy points the release schedule at the revision it registered (scheduler.tf). Writing
-  # the schedule back passes its role again.
+  # The deploy points each of the two schedules at the revision it registered (scheduler.tf).
+  # Writing a schedule back passes its role again.
   statement {
     sid       = "ReleaseSchedule"
     actions   = ["scheduler:GetSchedule", "scheduler:UpdateSchedule"]
-    resources = [aws_scheduler_schedule.release.arn]
+    resources = [aws_scheduler_schedule.release.arn, aws_scheduler_schedule.class_certificates.arn]
   }
 
   statement {
     sid       = "PassSchedulerRole"
     actions   = ["iam:PassRole"]
-    resources = [aws_iam_role.release_scheduler.arn]
+    resources = [aws_iam_role.release_scheduler.arn, aws_iam_role.class_certificates_scheduler.arn]
 
     condition {
       test     = "StringEquals"

@@ -35,6 +35,8 @@ jobs:
       ECS_MIGRATE_TASK_FAMILY: ${{ vars.ECS_MIGRATE_TASK_FAMILY }}
       ECS_RELEASE_TASK_FAMILY: ${{ vars.ECS_RELEASE_TASK_FAMILY }}
       RELEASE_SCHEDULE_NAME: ${{ vars.RELEASE_SCHEDULE_NAME }}
+      ECS_CLASS_CERTIFICATES_TASK_FAMILY: ${{ vars.ECS_CLASS_CERTIFICATES_TASK_FAMILY }}
+      CLASS_CERTIFICATES_SCHEDULE_NAME: ${{ vars.CLASS_CERTIFICATES_SCHEDULE_NAME }}
       API_USES_RESTRICTED_DATABASE_USER: ${{ vars.API_USES_RESTRICTED_DATABASE_USER }}
       ECS_CONTAINER: ${{ vars.ECS_CONTAINER }}
       ECS_SUBNETS: ${{ vars.ECS_SUBNETS }}
@@ -91,14 +93,15 @@ jobs:
           echo "uri=$IMAGE" >> "$GITHUB_OUTPUT"
 
       # Terraform owns the task definitions' configuration; a deploy copies the latest revision
-      # of each and swaps in the new image. The API's task and the release task connect as the
-      # restricted database user; the migration task holds the owner's connection string (ADR 012).
+      # of each of the four and swaps in the new image. The API's task, the release task and the
+      # certificates task connect as the restricted database user; the migration task holds the
+      # owner's connection string (ADR 012).
       - name: Register the task definition
         id: taskdef
         env:
           IMAGE: ${{ steps.image.outputs.uri }}
         run: |
-          for name in ECS_MIGRATE_TASK_FAMILY ECS_RELEASE_TASK_FAMILY RELEASE_SCHEDULE_NAME; do
+          for name in ECS_MIGRATE_TASK_FAMILY ECS_RELEASE_TASK_FAMILY RELEASE_SCHEDULE_NAME ECS_CLASS_CERTIFICATES_TASK_FAMILY CLASS_CERTIFICATES_SCHEDULE_NAME; do
             if [ -z "${!name}" ]; then
               echo "::error::The GitHub Environment has no $name. Copy terraform output github_environment_variables into it again (infra/README.md, step 3)."
               exit 1
@@ -134,6 +137,16 @@ jobs:
           release_arn=$(aws ecs register-task-definition --cli-input-json file://release-next.json \
             --query taskDefinition.taskDefinitionArn --output text)
           echo "release_arn=$release_arn" >> "$GITHUB_OUTPUT"
+
+          aws ecs describe-task-definition --task-definition "$ECS_CLASS_CERTIFICATES_TASK_FAMILY" --query taskDefinition > class-certificates-current.json
+          jq --arg image "$IMAGE" --arg name "$ECS_CONTAINER" '
+            {family, taskRoleArn, executionRoleArn, networkMode, containerDefinitions, volumes,
+             placementConstraints, requiresCompatibilities, cpu, memory, runtimePlatform}
+            | (.containerDefinitions[] | select(.name == $name) | .image) = $image
+          ' class-certificates-current.json > class-certificates-next.json
+          class_certificates_arn=$(aws ecs register-task-definition --cli-input-json file://class-certificates-next.json \
+            --query taskDefinition.taskDefinitionArn --output text)
+          echo "class_certificates_arn=$class_certificates_arn" >> "$GITHUB_OUTPUT"
 
       # From the migration task: it connects as the owner, then creates or updates the API's
       # database user and its grants.
@@ -202,6 +215,24 @@ jobs:
           aws scheduler update-schedule --cli-input-json file://schedule-next.json --query ScheduleArn --output text
           state=$(jq -r .State schedule-next.json)
           echo "The release schedule ($state) now starts $TASK_DEFINITION."
+
+      # The same for the certificates task's schedule (scheduler.tf): after the migrations and the
+      # roll, with everything but the task definition written back as read, so a disabled schedule
+      # stays disabled.
+      - name: Point the certificates schedule at the new version
+        env:
+          TASK_DEFINITION: ${{ steps.taskdef.outputs.class_certificates_arn }}
+        run: |
+          aws scheduler get-schedule --name "$CLASS_CERTIFICATES_SCHEDULE_NAME" > class-certificates-schedule-current.json
+          jq --arg arn "$TASK_DEFINITION" '
+            {Name, GroupName, Description, ScheduleExpression, ScheduleExpressionTimezone,
+             StartDate, EndDate, State, KmsKeyArn, FlexibleTimeWindow, ActionAfterCompletion, Target}
+            | .Target.EcsParameters.TaskDefinitionArn = $arn
+            | walk(if type == "object" then with_entries(select(.value != null and .value != [])) else . end)
+          ' class-certificates-schedule-current.json > class-certificates-schedule-next.json
+          aws scheduler update-schedule --cli-input-json file://class-certificates-schedule-next.json --query ScheduleArn --output text
+          state=$(jq -r .State class-certificates-schedule-next.json)
+          echo "The certificates schedule ($state) now starts $TASK_DEFINITION."
 
       # Runs the new API revision once, as the API's database user, and expects the database to
       # refuse it an update of attendance_events. Exit 0: refused, as intended; 1: the update was
