@@ -69,7 +69,12 @@ export default function VerifyCertificate() {
             <Text variant="h1">{t('learnerCertificate.verify.title')}</Text>
           </View>
           <Text tone="secondary">
-            {t('learnerCertificate.verify.body', { name: certificate.learnerName })}
+            {t(
+              certificate.class
+                ? 'learnerCertificate.verify.classBody'
+                : 'learnerCertificate.verify.body',
+              { name: certificate.learnerName },
+            )}
           </Text>
         </View>
         <CertificateCard certificate={certificate} />

@@ -113,6 +113,8 @@ describe('the public verify page', () => {
     expect(await screen.findByTestId('certificate-class')).toBeTruthy()
     expect(classText()).toContain('Saturday mornings')
     expect(screen.getByText('2 sessions')).toBeTruthy()
+    expect(screen.getByText(/recorded as present at every session of this class/)).toBeTruthy()
+    expect(screen.queryByText(/passed every quiz in this course/)).toBeNull()
   })
 
   it('shows no class line for a self-paced certificate', async () => {
@@ -127,5 +129,7 @@ describe('the public verify page', () => {
     expect(await screen.findByText('Ada Learner')).toBeTruthy()
     expect(screen.queryByTestId('certificate-class')).toBeNull()
     expect(screen.queryByTestId('certificate-class-sessions')).toBeNull()
+    expect(screen.getByText(/passed every quiz in this course/)).toBeTruthy()
+    expect(screen.queryByText(/recorded as present/)).toBeNull()
   })
 })

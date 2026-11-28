@@ -44,6 +44,10 @@ export const learnerCertificateEn = {
   // {name}: the learner's name as printed on the certificate
   'learnerCertificate.verify.body':
     'Elevate confirms this certificate is genuine: it was issued when {name} completed every lesson and passed every quiz in this course. Anyone with this link can check it, no account needed.',
+  // The same, for a class certificate, which rests on attendance and the class's lessons only.
+  // {name}: the learner's name as printed on the certificate
+  'learnerCertificate.verify.classBody':
+    'Elevate confirms this certificate is genuine: it was issued when {name} was recorded as present at every session of this class and completed the lessons it covers. Anyone with this link can check it, no account needed.',
   'learnerCertificate.verify.viewCourse': 'View the course',
 
   // The certificate card, the on-screen twin of the (English) PDF
