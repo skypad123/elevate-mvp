@@ -19,7 +19,10 @@ The author split the RFC into three designs:
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | 1                 | Class and attendance records, a class as its own enrollment, class setup, check-in, the roster and code screens.                                                 | Designed in [scheduled-classes-attendance.md](./scheduled-classes-attendance.md). Phase 1 of its seven build phases is built. |
 | 2 (this document) | Selling a class: the class choice on the course page, class checkout with reserved seats, payouts held until after the class, cancellation, withdrawal, refunds. | This document.                                                                                                                |
-| 3                 | The class page, materials the instructor shares, class progress and certificate, and change notices.                                                             | Not drafted.                                                                                                                  |
+| 3                 | The class page, materials the instructor shares, class progress and certificate, and change notices.                                                             | Designed in [scheduled-classes-materials.md](./scheduled-classes-materials.md).                                               |
+
+Where this document says what Part 3 will build, Part 3's design decides: read
+[scheduled-classes-materials.md](./scheduled-classes-materials.md).
 
 Part 1 leaves classes as seeded test data: no route creates a class
 enrollment. Part 2 adds the only way into a class, which is to buy a seat, and

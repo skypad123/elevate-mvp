@@ -14,6 +14,8 @@
 
 **Product decision (2026-11-25):** classes are sold (Part 2). A learner buys a seat in a class from the course page, as a purchase separate from the self-paced course; it is the only way into a class. A profile sells classes only after its owner opts in, and its class money is held in its own Stripe account until 7 days after the class, then paid by a scheduled job. Withdrawal, cancellation and refunds follow fixed rules. The design is [`docs/designs/scheduled-classes-selling.md`](designs/scheduled-classes-selling.md); its decisions are in ADR 013.
 
+**Product decision (2026-11-27):** a class seat has content (Part 3). A teacher plans which lessons and class files each session of a class covers. A session's set opens for every learner with an active seat when the session starts, and stays open while the seat is active; a refunded seat opens nothing. A class covers its plan and nothing more: a seat's progress counts the planned lessons, and a buyer is shown how many of the course's lessons a class covers. A class is published and sold only while at least one session's set holds a lesson. A learner who is counted as attended in every session and finishes every planned lesson earns a class certificate; attendance decides only the certificate. A remote class has joining details on the class page. Learners are emailed when a class's venue, instructor or joining details change, and when a session is removed, with the teacher's reason. The design is [`docs/designs/scheduled-classes-materials.md`](designs/scheduled-classes-materials.md); its decisions are in ADR 014.
+
 ---
 
 ## Portal Depth
@@ -35,12 +37,16 @@
 - **Payout account** — the Stripe account a profile is paid through. Every payment records the account it paid.
 - **Course** — collection of lessons; belongs to a profile; price, status (`draft → pending_review → live → rejected`), scheme fields **present but null**: `scheme_status`, `scheme_type`.
 - **Enrollment** — learner↔course. `class_id` null is a self-paced enrollment; a value is a class enrollment, a separate row from a self-paced enrollment of the same course. The `mode` column and the `attendance_records[]` field are superseded and unused.
-- **Class** — one run of a course: dates split into blocks, an instructor, seats, a venue or remote. Belongs to a profile.
+- **Class** — one run of a course: dates split into blocks, an instructor, seats, a venue or remote. Belongs to a profile. A published or cancelled class has ended when its last block's end time has passed; that is read from the blocks and not stored.
 - **Attendance** — lives in `attendance_events`, one row per refused attempt, check-in, overturn, manual mark, dispute or dispute decision. The API never changes or deletes a row; a correction is a new row that points at the row it corrects. A location reading's coordinates sit beside the event in `attendance_event_locations`.
 - **Class payment** — a payment with a `class_id`: one seat in one class. A seat is an active class enrollment; an unpaid one reserves the seat for 35 minutes. Self-paced payments have no `class_id`.
 - **Held payout** — a profile that opts in to class sales is on manual payouts in Stripe. Its class payments are held until the class is released, and a scheduled job pays it at most once a day; each payout lists the payments and adjustments it pays (`payouts`, run by run in `payout_runs`).
 - **Seat refund** — one row in `seat_refunds` for each refund of a seat that the system starts (withdrawal, cancellation, a discretionary refund, a lost seat or a lost bank dispute). Only the scheduled job sends it to Stripe, and the existing `refunds` ledger records it once Stripe reports the refund succeeded (a lost bank dispute has no ledger row).
 - **Payout adjustment** — an amount owed to or by a profile that is not a payment: the balance read when it opted in, a refund or a lost bank dispute after it was paid, or a Support correction. A debt is negative and comes off the next payout.
+- **Class plan** — which live lessons of the course a class covers, and in which set: a block's, or "before the class" (`class_plan_lessons`). A lesson with no row is not part of the class. Whether a lesson is open to a learner is worked out on each request and never stored.
+- **Class file** — a profile-owned PDF attached to one class and one set (`class_files`). It is not part of the course.
+- **Joining details** — a remote class's link and note, in a table of their own (`class_joining_details`), shown only to learners with an active seat, the instructor, and the profile's owner and managers.
+- **Class certificate** — a `certificates` row on the seat's enrollment that records the class's name and the sessions it was earned on. It is separate from a self-paced certificate, and nothing in the product revokes it.
 - **Commission** — per-profile rate field (15–20% default), **not a constant**.
 - **Auth** — email magic link. Design user identity so an external provider (Singpass) can be linked later; do not build it now.
 

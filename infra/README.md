@@ -14,18 +14,19 @@ Code moves forward by pull request: feature branch → `main` → `staging` → 
 
 Per environment, in one AWS account, region `ap-southeast-1`:
 
-| Piece           | AWS                                                                                            | Hostname                               |
-| --------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------- |
-| API             | ECS Fargate, one task, behind an HTTPS Application Load Balancer; logs in CloudWatch           | `api.`                                 |
-| Database        | RDS Postgres 17 in private subnets, reachable only from the API's tasks; two database users    | –                                      |
-| Uploads         | Private S3 bucket (presigned uploads and downloads), accessed through the task's IAM role      | –                                      |
-| Learner web     | S3 + CloudFront, single-page-app fallback                                                      | `<domain>`                             |
-| Teach, Support  | S3 + CloudFront, single-page-app fallback                                                      | `teach.`, `support.`                   |
-| DNS and TLS     | Route 53 records, ACM certificates (regional for the API, `us-east-1` for CloudFront)          | under `<domain>` or `staging.<domain>` |
-| Release job     | EventBridge Scheduler starts a Fargate task every 15 minutes; dead-letter queue; email alarms  | –                                      |
-| Configuration   | SSM Parameter Store under `/elevate/<environment>/`                                            | –                                      |
-| Deploy identity | An IAM role that only GitHub Actions jobs in the matching GitHub Environment can assume (OIDC) | –                                      |
-| Private access  | Staging only: a Tailscale App Connector (EC2 `t4g.micro` + Elastic IP); see "Private staging"  | –                                      |
+| Piece             | AWS                                                                                            | Hostname                               |
+| ----------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------- |
+| API               | ECS Fargate, one task, behind an HTTPS Application Load Balancer; logs in CloudWatch           | `api.`                                 |
+| Database          | RDS Postgres 17 in private subnets, reachable only from the API's tasks; two database users    | –                                      |
+| Uploads           | Private S3 bucket (presigned uploads and downloads), accessed through the task's IAM role      | –                                      |
+| Learner web       | S3 + CloudFront, single-page-app fallback                                                      | `<domain>`                             |
+| Teach, Support    | S3 + CloudFront, single-page-app fallback                                                      | `teach.`, `support.`                   |
+| DNS and TLS       | Route 53 records, ACM certificates (regional for the API, `us-east-1` for CloudFront)          | under `<domain>` or `staging.<domain>` |
+| Release job       | EventBridge Scheduler starts a Fargate task every 15 minutes; dead-letter queue; email alarms  | –                                      |
+| Certificates task | EventBridge Scheduler starts a Fargate task every hour; one email alarm                        | –                                      |
+| Configuration     | SSM Parameter Store under `/elevate/<environment>/`                                            | –                                      |
+| Deploy identity   | An IAM role that only GitHub Actions jobs in the matching GitHub Environment can assume (OIDC) | –                                      |
+| Private access    | Staging only: a Tailscale App Connector (EC2 `t4g.micro` + Elastic IP); see "Private staging"  | –                                      |
 
 Shared by both (the `bootstrap` stack): the Terraform state bucket, GitHub's OIDC provider, and
 the `elevate-api` image repository in ECR.
@@ -166,16 +167,18 @@ A deploy:
    changing anything if it has not (see "Terraform before deploy" below);
 2. builds the API image and pushes it to ECR, tagged with the commit SHA (a commit that already
    has an image, such as one promoted from staging, reuses it);
-3. registers a new revision of each of the three task definitions, the API's, the migration
-   task's and the release task's, with that image;
+3. registers a new revision of each of the four task definitions, the API's, the migration
+   task's, the release task's and the certificates task's, with that image;
 4. runs the database migrations as a one-off task from the migration task definition, and stops if
    they fail, leaving the running API untouched;
 5. starts the new API task, waits for it to pass health checks, then stops the old one;
 6. points the release job's schedule at the release revision it registered (see "The release
    job"), so a scheduled run never starts new code before the migrations have run;
-7. checks that the database refuses the API's user an update of an attendance row (see "Database
+7. points the certificates task's schedule at the certificates revision it registered, in the
+   same way (see "The certificates task");
+8. checks that the database refuses the API's user an update of an attendance row (see "Database
    users");
-8. builds the three web apps with that environment's URLs, uploads them to S3 and invalidates
+9. builds the three web apps with that environment's URLs, uploads them to S3 and invalidates
    CloudFront.
 
 #### Terraform before deploy
@@ -341,7 +344,16 @@ learns which addresses to route from the DNS lookups. Linux devices also need
   deployed: an older version treats a class enrollment as a self-paced one
   ([ADR 012](../docs/adr/012-class-records-and-attendance.md)). Once classes are sold, the API goes
   back to Part 1's version only after `class_sales` has been off for 35 minutes, and the release
-  task stays on a version that has the job ("The release job", "Ways back").
+  task stays on a version that has the job ("The release job", "Ways back"). The release that
+  carries class materials (scheduled classes Part 3) goes back as any other does: revert its
+  application commits and push. Its migration only adds tables and nullable columns, so the
+  previous version runs against it. On the previous release a removed block's lessons and files
+  still move to "before the class", through the foreign key, but no reason is asked for. Plans,
+  class files, joining details, seat progress and issued certificates stay in the database, and
+  certificates still verify. Before that deploy, set `class_certificates_schedule_enabled = false`
+  and apply, because the previous image has no `dist/class-certificates.js`. Leave that release's
+  Terraform and workflow commit in place, so the deploy does not stop at its Terraform check ("The
+  certificates task", "Ways back from class materials").
 - **Logs**: `aws logs tail /ecs/elevate-<environment>/api --follow`.
 - **Native apps**: `apps/learner/eas.json` has a `preview` profile pointing at staging and a
   `production` profile. Replace the `example.com` URLs in it with your domain. Builds run on EAS,
@@ -363,19 +375,21 @@ except that it cannot update, delete or truncate `attendance_events`, and cannot
 `attendance_event_locations`. Default privileges give it the same on tables that later migrations
 create.
 
-### Three task definitions
+### Four task definitions
 
-All three run the same image, with the same roles, sizing, log group and container name. The
+All four run the same image, with the same roles, sizing, log group and container name. The
 deploy registers a new revision of each.
 
-| Task definition | GitHub variable           | Database user                          | What runs from it                                          |
-| --------------- | ------------------------- | -------------------------------------- | ---------------------------------------------------------- |
-| API             | `ECS_TASK_FAMILY`         | `elevate_api`, as `DATABASE_URL`       | the service, `seed.js`, `previews.js`, `check-api-role.js` |
-| Migration       | `ECS_MIGRATE_TASK_FAMILY` | `elevate`, as `MIGRATION_DATABASE_URL` | `migrate.js` and `reset-schema.js`, nothing else           |
-| Release         | `ECS_RELEASE_TASK_FAMILY` | `elevate_api`, as `DATABASE_URL`       | `release.js`, its built-in command; see "The release job"  |
+| Task definition | GitHub variable                      | Database user                          | What runs from it                                                          |
+| --------------- | ------------------------------------ | -------------------------------------- | -------------------------------------------------------------------------- |
+| API             | `ECS_TASK_FAMILY`                    | `elevate_api`, as `DATABASE_URL`       | the service, `seed.js`, `previews.js`, `check-api-role.js`                 |
+| Migration       | `ECS_MIGRATE_TASK_FAMILY`            | `elevate`, as `MIGRATION_DATABASE_URL` | `migrate.js` and `reset-schema.js`, nothing else                           |
+| Release         | `ECS_RELEASE_TASK_FAMILY`            | `elevate_api`, as `DATABASE_URL`       | `release.js`, its built-in command; see "The release job"                  |
+| Certificates    | `ECS_CLASS_CERTIFICATES_TASK_FAMILY` | `elevate_api`, as `DATABASE_URL`       | `class-certificates.js`, its built-in command; see "The certificates task" |
 
-The release task has the API's whole environment and secrets and no port. Its command is part of
-the task definition because a schedule cannot change the command of the task it starts.
+The release task and the certificates task each have the API's whole environment and secrets and
+no port. Each one's command is part of its task definition because a schedule cannot change the
+command of the task it starts.
 
 The migration task holds only `MIGRATION_DATABASE_URL`, `API_DATABASE_USER` and
 `API_DATABASE_PASSWORD`, none of the API's other configuration, so the running API never holds the
@@ -404,8 +418,9 @@ These are Terraform variables, set in the environment's `terraform.tfvars`.
 - **`classes`** (default `false`) is the API's `CLASSES` setting. Off, every class route answers
   404, a learner's class list is empty, and the demo seed creates no class data. Staging sets it
   to `true`; its `terraform.tfvars` is not tracked, so add the line by hand. Production turns it
-  on in the rollout of class sales ("The first deploy with the release job"). A change takes
-  effect on the next deploy.
+  on in the rollout of class sales ("The first deploy with the release job"). Class plans, class
+  files, joining details and class certificates (scheduled classes Part 3) have no setting of
+  their own: they are on wherever `classes` is on. A change takes effect on the next deploy.
 - **`class_sales`** (default `false`) is the API's `CLASS_SALES` setting. Off, no class is on sale
   and class checkout answers `class_not_on_sale`; seats already sold, withdrawals, refunds, the
   release job and check-in keep working. This is the switch that stops selling. A change takes
@@ -414,8 +429,13 @@ These are Terraform variables, set in the environment's `terraform.tfvars`.
   the alarm on runs that did not finish. Never set it back to `false` while any profile is opted
   in (see "The release job"): that stops the job and deletes the alarm that would say so. A
   change takes effect on `terraform apply`.
-- **`alarm_email`** (required) is the one address the release job's alarms email. A plan or apply
-  fails without it.
+- **`class_certificates_schedule_enabled`** (default `false`) turns the certificates task's hourly
+  schedule on, and with it the alarm on runs that did not finish. Off, a class certificate that no
+  request issued waits for the learner's next visit to the class page; nothing else waits on it.
+  Turn it on after the first deploy that registers the task (see "The certificates task"). A
+  change takes effect on `terraform apply`.
+- **`alarm_email`** (required) is the one address the release job's alarms and the certificates
+  task's alarm email. A plan or apply fails without it.
 - **`api_uses_restricted_database_user`** (default `true`) is the way back. If `elevate_api`
   breaks a path, set it to `false`, `terraform apply`, copy `github_environment_variables` into
   the GitHub Environment again (step 3 of Setup), and run Deploy. The API then connects as
@@ -479,7 +499,11 @@ enrollments: the demo learner and 19 made-up class learners. A later run reuses 
 class while any of its blocks has not ended, and only adds enrollments that are missing, so a
 second run within one class's dates adds no class. Once the last block has ended, the next run
 creates a fresh class. The class has no venue position: its instructor sets one on the roster
-screen ("Set the venue location here") before a code can be shown.
+screen ("Set the venue location here") before a code can be shown. The seed also plans the demo
+class when it has no plan, one lesson in each block: block n gets the nth live lesson of the
+course, in course order, as far as the lessons reach. So the class stays on sale
+([ADR 014](../docs/adr/014-class-materials-and-certificates.md)). A later run plans a demo class
+that an earlier run made, and changes no plan that exists. The class has no class files.
 
 To put testers in the demo class, pass their addresses, comma-separated, as an environment
 override on the seed task, as the reset passes `ALLOW_SCHEMA_RESET`:
@@ -537,7 +561,7 @@ is followed by one that sends nothing twice.
 
 | Piece             | Name                                      | Notes                                                                                                                                                       |
 | ----------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Task definition   | `elevate-<environment>-release`           | `ECS_RELEASE_TASK_FAMILY`; see "Three task definitions"                                                                                                     |
+| Task definition   | `elevate-<environment>-release`           | `ECS_RELEASE_TASK_FAMILY`; see "Four task definitions"                                                                                                      |
 | Schedule          | `elevate-<environment>-release`           | `RELEASE_SCHEDULE_NAME`; `rate(15 minutes)`, no flexible window. A start that fails is retried for up to 900 seconds, then goes to the queue                |
 | Dead-letter queue | `elevate-<environment>-release-dlq`       | Starts that failed after their retries, kept 14 days                                                                                                        |
 | Scheduler role    | `elevate-<environment>-release-scheduler` | May run the release family in this cluster and pass the API's two roles; trusts this account only                                                           |
@@ -705,6 +729,161 @@ Then the rollout of class sales:
    live mode, then do steps 1 to 7. Then turn on `classes`, then `class_sales` (each an apply and a
    deploy), and invite the beta profiles.
 
+## The certificates task
+
+The certificates task issues the class certificates that no request issued
+([ADR 014](../docs/adr/014-class-materials-and-certificates.md)). A learner's own visit to the
+class page issues a certificate that is due; the task covers the learner who finished and does
+not come back, and the manual mark that settles after the class. A run records completion and
+issues certificates for the seats of classes whose last block ended in the last 8 days and for the
+seats that themselves got a manual mark in the last 8 days, and finishes any class certificate
+left without a PDF or an email. It looks at 200 seats a run at most. It is
+`node dist/class-certificates.js`, the built-in command of the certificates task definition,
+started every hour by an EventBridge Scheduler schedule. It connects as `elevate_api` and logs to
+the API's log group. A run takes a database lock of its own, so two runs never overlap. Its lock,
+its schedule, its scheduler role and its log events are its own; it shares the image, the
+database user, the log group and the alarm address with the release job. A stopped certificates
+task does not stop a release run, so money is not affected. What to do when its alarm emails is in
+[`docs/runbooks/class-certificates.md`](../docs/runbooks/class-certificates.md).
+
+| Piece           | Name                                                    | Notes                                                                                                                                                                                                                       |
+| --------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Task definition | `elevate-<environment>-class-certificates`              | `ECS_CLASS_CERTIFICATES_TASK_FAMILY`; see "Four task definitions"                                                                                                                                                           |
+| Schedule        | `elevate-<environment>-class-certificates`              | `CLASS_CERTIFICATES_SCHEDULE_NAME`; `rate(1 hour)`, no flexible window. A start that fails is retried for up to 3600 seconds, then dropped. There is no dead-letter queue: the alarm reports a schedule that starts nothing |
+| Scheduler role  | `elevate-<environment>-class-certificates-scheduler`    | May run the certificates family in this cluster and pass the API's two roles; trusts this account only                                                                                                                      |
+| Alarm           | `elevate-<environment>-class-certificates-not-finished` | Sends to the release job's topic, `elevate-<environment>-release-alarms`, which emails `alarm_email`. It exists only while the schedule is on                                                                               |
+
+Terraform creates the schedule once, pointing at its own revision of the task definition (the
+placeholder image) and disabled until `class_certificates_schedule_enabled` is set. After that
+Terraform ignores which revision the schedule starts. Only the deploy changes it, after the
+migrations and the roll.
+
+### Reading a certificates run
+
+Each run that gets the lock and completes ends with one JSON line whose `event` is
+`class_certificates_run_finished`, with `completionsRecorded`, `certificatesIssued`,
+`certificatesFinished`, `failed` and `capped`. The line is written also when the run found no
+seat to look at. `failed` counts the seats whose attempt threw or whose PDF or email step failed
+in the run; the run carries on past them, and one seat can count in both `certificatesIssued` and
+`failed`. `capped` is true when the run left out at least one candidate seat, over its cap of 200.
+A run that could not proceed logs `class_certificates_run_failed` and exits with a failure. A run
+that finds the lock held logs `class_certificates_run_locked` and writes no finished line, so a
+task stuck holding the lock raises the alarm.
+
+```bash
+aws logs tail /ecs/elevate-<environment>/api --since 1h \
+  --filter-pattern '{ $.event = "class_certificates_run_finished" }'
+```
+
+### Starting a certificates run by hand
+
+Start the revision the schedule points at, as a one-off task. The command is part of the task
+definition, so there is no override. This also works while the schedule is disabled, and the
+alarm's metric counts the run.
+
+```bash
+TASK_DEFINITION=$(aws scheduler get-schedule --name "$CLASS_CERTIFICATES_SCHEDULE_NAME" \
+  --query Target.EcsParameters.TaskDefinitionArn --output text)
+
+aws ecs run-task \
+  --cluster "$ECS_CLUSTER" \
+  --task-definition "$TASK_DEFINITION" \
+  --launch-type FARGATE \
+  --network-configuration "awsvpcConfiguration={subnets=[$ECS_SUBNETS],securityGroups=[$ECS_SECURITY_GROUP],assignPublicIp=ENABLED}"
+```
+
+The deploy role may run both calls. A run started while another holds the lock does nothing.
+
+### Pointing the certificates schedule back
+
+For a fault in the task's code, point the schedule at an earlier revision, or fix forward. The API
+service can stay on the new version.
+
+```bash
+aws ecs list-task-definitions --family-prefix "$ECS_CLASS_CERTIFICATES_TASK_FAMILY" --sort DESC \
+  --query 'taskDefinitionArns[:5]'
+
+PREVIOUS=<the revision's ARN>
+aws scheduler get-schedule --name "$CLASS_CERTIFICATES_SCHEDULE_NAME" > class-certificates-schedule-current.json
+jq --arg arn "$PREVIOUS" '
+  {Name, GroupName, Description, ScheduleExpression, ScheduleExpressionTimezone,
+   StartDate, EndDate, State, KmsKeyArn, FlexibleTimeWindow, ActionAfterCompletion, Target}
+  | .Target.EcsParameters.TaskDefinitionArn = $arn
+  | walk(if type == "object" then with_entries(select(.value != null and .value != [])) else . end)
+' class-certificates-schedule-current.json > class-certificates-schedule-next.json
+aws scheduler update-schedule --cli-input-json file://class-certificates-schedule-next.json
+```
+
+The next deploy points it at the revision it registers.
+
+### The certificates alarm
+
+One alarm, `elevate-<environment>-class-certificates-not-finished`, emails `alarm_email` when no
+run has finished in 2 hours. It exists only while the schedule is on. It emails once when it goes
+into alarm and sends nothing when it clears. While it is in alarm a certificate that is due is
+still issued at the learner's next visit to the class page. The steps are in
+[`docs/runbooks/class-certificates.md`](../docs/runbooks/class-certificates.md). The apply that
+turns the schedule on creates the alarm, and the first hourly run can be an hour away, so one
+email soon after that apply is possible. A run started by hand shortly before the apply gives the
+alarm a finished run to count.
+
+### Ways back from class materials
+
+- **The whole release**: revert its application commits and deploy, with the schedule turned off
+  first ("Day to day", "Roll back").
+- **The task's code**: point the certificates schedule back (above), or fix forward.
+- **The task**: set `class_certificates_schedule_enabled = false` and apply. That also deletes the
+  alarm. Certificates are then issued only at a learner's visit to the class page.
+- **Class materials on their own cannot be switched off.** They have no setting apart from
+  `classes`, and `classes = false` takes every class route away, check-in included.
+
+### Published classes at the release
+
+A published class is on sale only while at least one of its blocks has a lesson planned. Every
+class published before the release that carries class materials has an empty plan, so it goes off
+sale when that release is deployed, until its profile's owner or a manager plans a lesson in one of
+its blocks. Seats already sold are not affected. Before the deploy, list the published classes:
+
+```sql
+select c.id, c.name, p.display_name from classes c join profiles p on p.id = c.profile_id where c.status = 'published'
+```
+
+No row: nothing to do. Otherwise tell each profile beforehand; the release still goes. On staging
+the demo class is one of them: run the demo seed after the deploy, which plans the demo class it
+reuses or makes (see "Seeding").
+
+### The first deploy with the certificates task
+
+Do staging first, and production only after staging has been checked.
+
+1. Work through "Checklist before the release that carries class materials" in
+   [`docs/runbooks/deploy.md`](../docs/runbooks/deploy.md) as far as the item on published
+   classes.
+2. From a clean checkout of the commit being deployed, `terraform plan` and `terraform apply` in
+   `envs/<environment>`, with `class_certificates_schedule_enabled` left off. Expect the
+   certificates task definition, its scheduler role and policy, a disabled schedule, one metric
+   filter and the deploy role's changed policy. Expect no alarm yet, and no new revision of the
+   API's or the release task definition.
+3. Copy `github_environment_variables` into the GitHub Environment again (step 3 of Setup), so
+   `ECS_CLASS_CERTIFICATES_TASK_FAMILY` and `CLASS_CERTIFICATES_SCHEDULE_NAME` exist. Without them
+   the deploy stops at "Register the task definition".
+4. Deploy. The migration adds three tables and five nullable columns. The deploy registers the
+   certificates task with the real image and points the schedule, still disabled, at it. Class
+   materials are live from this deploy wherever `classes` is on. Build and submit the native app
+   afterwards; an app installed before it shows a class page with no materials until it updates.
+5. On staging, run the demo seed (see "Seeding"), walk the journeys the checklist names, start one
+   certificates run by hand and read its `class_certificates_run_finished` line.
+6. Start one certificates run by hand (on production too) and, soon after it has finished, set
+   `class_certificates_schedule_enabled = true` and apply. This second apply creates the alarm.
+   Expect a `class_certificates_run_finished` line within the hour. One email from the alarm
+   before the first hourly run has finished is possible ("The certificates alarm").
+7. On staging, rehearse the alarm: disable the schedule outside Terraform (the `update-schedule`
+   call under "Pointing the certificates schedule back", with `.State = "DISABLED"` in place of the
+   new ARN), wait for the email, write down how long it took, and enable the schedule again the
+   same way.
+
+Do not enable the schedule before step 4: until then it points at the placeholder image.
+
 ## Resetting an environment
 
 One time only, for the teacher profiles change. That change replaced the earlier migrations with
@@ -770,6 +949,9 @@ or close those accounts in the Stripe test dashboard.
 - **Universal links** (AASA / assetlinks) for the native apps are not configured.
 - **Non-Latin certificate names** need fallback fonts copied into
   `apps/api/assets/fonts/fallback/` before the image is built.
+- **Stored media is never deleted**: a class file that a teacher removes leaves its PDF in the
+  uploads bucket, where the profile's members and Support can still open it. Nothing in the API
+  deletes a media file.
 
 ## Tearing down
 

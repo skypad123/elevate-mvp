@@ -96,3 +96,12 @@ an enrollment's owner does not change who an event says attended.
   in Terraform puts the API back on the owner (see `infra/README.md`).
 - Staging holds class enrollments from the demo seed, so a rollback there runs the previous
   version against them. That is accepted for staging only.
+
+## Update · 2026-11-29
+
+A class seat now has content. Three services, `class-access.service.ts`,
+`class-learning.service.ts` and `class-certificates.service.ts`, read a seat through the full
+client and its lessons through the learner client; see
+[ADR 014](014-class-materials-and-certificates.md). `deps.learnerDb` still never returns a class
+enrollment, and every self-paced learner route still answers 404 for one. Attendance is read by the
+class certificate and written by nothing new.

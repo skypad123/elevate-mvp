@@ -168,3 +168,21 @@ course, and nothing limited how many learners could pay for the last seat.
   no reservation is open, and the release task must stay on a version that has `release.js`.
 - A later grant flow must change the places that assume one card payment for the whole price of a
   seat: `seatRefund()`, the end of a reservation, the held total and the 85-day count.
+
+## Update · 2026-11-29
+
+Part 3 ([ADR 014](014-class-materials-and-certificates.md)) changed these things recorded here. No
+money rule changed: refunds, withdrawal, moves, held money and payouts work as built.
+
+- **When a class is on sale.** `classOnSale` has one more reason, `plan_below_minimum`: a published
+  class is off sale while no block's set holds a live lesson, and publishing is refused for the
+  same reason. A class shown for sale carries two counts, the lessons it covers and the lessons of
+  its course.
+- **Editing a published class's blocks.** Three more refusals: `block_set_open`,
+  `schedule_locked` and `removal_reason_required`. A removal needs a reason, and the changed-times
+  email carries it.
+- **A move.** The rule is unchanged. A moved seat has the new class's materials, not the old
+  class's, and keeps its progress; the moved-seat email says so.
+- **"Counted as attended".** `moneyAttendance` now tests one block with `countedInBlock`, and its
+  answers are the same. The class certificate uses that test, and reads the class's end from the
+  live blocks, as the release does.

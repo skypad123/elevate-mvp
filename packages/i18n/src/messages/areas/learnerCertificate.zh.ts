@@ -28,7 +28,7 @@ export const learnerCertificateZh = {
   'learnerCertificate.verify.title': '已验证的证书',
   'learnerCertificate.verify.body':
     'Elevate 确认此证书真实有效：{name} 已完成这门课程的所有课时并通过所有测验，证书随即颁发。任何人都可以通过此链接验证，无需创建账户。',
-  // Drafted by Claude on 2026-11-29; awaiting the author's sign-off.
+  // Class certificate (Part 3), verify page: drafted by Claude; needs the author's sign-off before the release.
   'learnerCertificate.verify.classBody':
     'Elevate 确认此证书真实有效：{name} 在本班级的每个课节均被记录为出席，并完成了该班级涵盖的课时，证书随即颁发。任何人都可以通过此链接验证，无需创建账户。',
   'learnerCertificate.verify.viewCourse': '查看课程',

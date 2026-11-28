@@ -1,9 +1,8 @@
 # Scheduled Classes, Part 3: The Class Page and Class Materials
 
 - **Author:** skypad123
-- **Status:** Proposed. The specification was revised on 2026-11-27 after
-  review, and the Detailed Implementation Plan was rewritten for it on
-  2026-11-28. Nothing in the plan has been run.
+- **Status:** Built on 2026-11-29. The decisions are in
+  [ADR 014](../adr/014-class-materials-and-certificates.md).
 - **Date:** 2026-11-28 (first draft 2026-11-25)
 
 ---
@@ -19,7 +18,7 @@ limited group. This design is the third of three that come from the
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
 | 1                 | Class and attendance records, class setup, check-in, the roster and code screens.                                                                 | Built. [Design](./scheduled-classes-attendance.md), ADR 012. |
 | 2                 | Selling a class: checkout with reserved seats, held payouts, withdrawal, cancellation, refunds.                                                   | Built. [Design](./scheduled-classes-selling.md), ADR 013.    |
-| 3 (this document) | What a class learner can open: a plan of lessons and files per block, the class page, class progress, the class certificate, and joining details. | Proposed.                                                    |
+| 3 (this document) | What a class learner can open: a plan of lessons and files per block, the class page, class progress, the class certificate, and joining details. | Built. ADR 014.                                              |
 
 After Parts 1 and 2 a learner can buy a seat, check in and get a refund. They
 can open none of the course through the seat. Part 3 gives the seat its
@@ -258,12 +257,12 @@ Verification Plan maps them.
 
 Each names who can answer it and what waits for the answer.
 
-| Question                                                                                                                            | Who answers                    | What waits                                           |
-| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------- |
-| Does a PDF upload reach "ready" on AWS S3? The uploader was read, not run, and appears never to finish a file that is not a video.  | A check on staging             | The plan page, which attaches PDFs                   |
-| Whether the refund terms need a sentence saying a refunded seat opens nothing, and one saying a class may cover part of its course. | A lawyer, with the other terms | Production, as for the Part 2 terms                  |
-| The Part 2 change that carries the right to a refund after a changed venue.                                                         | The author, as a design        | Nothing in Part 3                                    |
-| Whether production holds any published class when Part 3 is released. The rollout checks it.                                        | The rollout's first step       | Telling a profile that its class goes off sale (S49) |
+| Question                                                                                                                                                                                      | Who answers                    | What waits                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Does a PDF upload reach "ready" on AWS S3? With the uploader fix (Phase 0) it does on an S3-compatible store (S3Mock, checked locally on 2026-11-29). AWS S3, on staging, is not checked yet. | A check on staging             | The Part 3 migration on production (step 4 of "Rollout and rollback"), which follows this check (step 2) |
+| Whether the refund terms need a sentence saying a refunded seat opens nothing, and one saying a class may cover part of its course.                                                           | A lawyer, with the other terms | Production, as for the Part 2 terms                                                                      |
+| The Part 2 change that carries the right to a refund after a changed venue.                                                                                                                   | The author, as a design        | Nothing in Part 3                                                                                        |
+| Whether production holds any published class when Part 3 is released. The rollout checks it.                                                                                                  | The rollout's first step       | Telling a profile that its class goes off sale (S49)                                                     |
 
 ## Critical User Journeys (CUJs)
 
@@ -1459,6 +1458,30 @@ for.
 
 ### Phase 0: Before Phase 1: the uploader
 
+**Built on 2026-11-29**, by hand, as the first commit on the branch that
+holds Parts 1 and 2. Biome and `npx turbo run typecheck build` pass. Check
+1 passed in a headless Chromium on the local Teach's `/apply/company` page:
+with the local-disk driver the badge read "Ready" and
+`POST /media/assets/:id/complete` answered 200. The fallback check also
+passed (below). Check 2, on staging, is owed: it needs the author's
+go-ahead to push to `staging`.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **0.1, the fallback:** MinIO's images could no longer be pulled from
+  Docker Hub or quay.io, so the S3-compatible store was Adobe's S3Mock, in
+  Docker. Before the change the uploader stayed on "Processing…" with the
+  asset `pending`; after it, the browser PUT the PDF to the presigned URL,
+  `complete` answered 200, the badge read "Ready" and the asset was
+  `ready`. This answers the open question on the upload for an
+  S3-compatible store only; AWS S3 is still to be checked on staging.
+- **0.1, the pull request:** The results of both checks are in the pull
+  request's description, not in a comment, because they were made before it
+  was opened. At the build date that pull request into `main` is open and
+  not merged, and the later phases were committed after this change on the
+  branch that holds Parts 1 and 2, whose pull request was already open.
+  Phase 6 was built after the fallback check, as the entry allows.
+
 This phase is one entry. It makes a file uploaded by a plain PUT become
 `ready` when files are stored in AWS S3, which a class file (S8) needs. It
 needs nothing from another phase and ships as a pull request of its own,
@@ -1556,6 +1579,33 @@ into `main`, merged before the Phase 1 pull request is opened. It ends with
   check.
 
 ### Phase 1: Database
+
+**Built on 2026-11-29**, by a workflow that built the phase, checked each
+entry against the code and fixed what the check found.
+`npx turbo run typecheck test --filter=@elevate/db` passes, also with
+`--force`: 2 test files, 16 tests. Generated again into a scratch copy of
+`drizzle/`, drizzle-kit reported no schema changes, so the snapshot matches
+the schema, and the `init` migration came out unchanged. The API's
+`schema-guard.test.ts` and `seed-classes.test.ts` pass unedited.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **1.7:** The folder is `20261128161522_class_materials`, and its SQL
+  holds the statements the entry lists and no others. In
+  `CREATE TABLE "class_plan_lessons"`, drizzle-kit writes `class_id` and
+  `lesson_id` without `NOT NULL` and adds
+  `CONSTRAINT "class_plan_lessons_pkey" PRIMARY KEY("class_id","lesson_id")`,
+  as it does for `artefact_progress` in `init`. The primary key makes both
+  columns not null.
+- **1.9:** The check found that the `SeedOptions.classes` doc comment had
+  the new words but had not been rewrapped. The fix rewrapped it and left
+  the wording unchanged.
+- **1.10:** The entry does not say what the update sets. The case sets
+  `url` to `'https://example.com/k'`.
+- **1.11:** `addClass` writes its position parameter as `$3::int`, also in
+  the time arithmetic, so Postgres infers one type for the reused
+  parameter. The unique refusals of cases 1 and 3 go through a local
+  helper, `unique()`, which expects `23505`, beside `integrity()`.
 
 This phase adds the three class-materials tables, five nullable columns on
 `certificates`, one generated migration, `class_materials`, and the plan of
@@ -2057,6 +2107,31 @@ with no change to it. Comments that name the design use its path,
   grant.
 
 ### Phase 2: Shared logic
+
+**Built on 2026-11-29**, by the same workflow, after Phase 1.
+`npx turbo run typecheck test --filter=@elevate/core --filter=@elevate/i18n`
+passes, also with `--force`: core 17 test files and 293 tests, i18n 1 file
+and 11 tests, with its catalog test unedited. Biome reformatted four of the
+changed files and then found nothing. As the plan expects, `apps/api`,
+`apps/teach` and `apps/learner` were not typechecked here; each typechecks
+again in its own phase. The six Chinese sentences of 2.13 are carried over
+as signed off on 2026-11-27, and the phase adds no other.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **2.2:** When `plan.lessons` lists one lesson twice, the first row
+  decides its set and later rows are ignored. The entry does not cover
+  this, and `setPlanLessonsSchema` refuses such a list.
+- **2.10:** The https check is a `.refine` on `url`, so its issue is at
+  `['url']`. A string that is not a URL also gets zod's `.url()` issue,
+  while `http://example.com` gets only the https one. The check found that
+  the parts of `ClassPlanView` and `LearnerClassPage` named no route and
+  that the `LearnerClassPage` comment left out three facts of the entry;
+  the fix added them, in comments only.
+- **2.14:** The ties-by-id case adds a third block, `b1a`, with `b1`'s
+  start, and passes the blocks as `[b1a, b2, b1]`. The case that opens a
+  set whatever the attendance first checks each event fixture with
+  `attendanceState`, so each is in the state it stands for.
 
 This phase adds to `@elevate/core` the pure rules of Part 3 (`classAccess`,
 `classCertificateEarned`, `classEnded`, `planMeetsMinimum`, `countedInBlock`
@@ -2955,6 +3030,61 @@ to pass.
   reason, and an empty PATCH of a file.
 
 ### Phase 3: API: the class record and the Teach side
+
+**Built on 2026-11-29**, in the working tree, and committed with Phases 4
+and 5. The API has 56 test files and 651 tests, and they pass. As the plan
+expected, the API's typecheck has one error left, the missing `class` in
+`CertificatesService.view`. Part 2's existing cases passed unedited once
+`createClass` planned a lesson. Two checks of the code and the tests
+against the entries found five minor gaps, which were fixed. No Chinese
+sentence was added or changed beyond those the entries give.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **3.2:** In `email.zh.ts` the `email.classDetailsChanged.*` group, under
+  its 2026-11-27 comment, is at the end of the file, so the file's
+  "Classes: ..." comment still covers the keys after it. In `email.en.ts`
+  the group is straight after `email.classTimesChanged.*`, as 3.1 says.
+- **3.5:** The `changed` argument has an exported type,
+  `ClassDetailsChange`, which `classes.service.ts` also uses. A class id
+  that names no row answers 0, as a draft does.
+- **3.8:** Files with the same `position` are ordered by `createdAt`, then
+  `id`, and numbering a set from 0 writes only the rows whose place
+  changes. A plan row or file whose `blockId` is not a block of the class
+  reads as not started. `removeFile` finds the file inside the locked
+  transaction, as the other writes do.
+- **3.10:** The three schedule refusals are in a private
+  `assertScheduleChange`, called straight after the class row lock.
+  `clearLessons` runs before the step that returns when the body has no
+  blocks, so a draft's course change clears its plan also when no block is
+  sent.
+- **3.10, the imports:** `classes.service.ts` imports `ClassPlanService`
+  and `ClassJoiningService`, and each of them imports `ClassesService`. The
+  cycle works because each side builds the other only inside a method; a
+  use at module level would break it.
+- **3.14:** The plan rows and files the fixtures write take `createdAt` and
+  `updatedAt` from the test clock. The owner of a class's profile is found
+  by a private helper, `classOwner`.
+- **3.15:** A checker found that the new rows were tested only against the
+  role rule. Each `Route` now has an optional `answer`, which `callAll`
+  checks for an actor the table allows: row 2 leaves the fixture's plan as
+  it was, row 5 answers `{ joining: null }`, and row 6 answers 422
+  `class_not_remote`.
+- **3.17:** The cases make draft classes unless they say otherwise, through
+  a local `newClass`, so the minimum does not mix with the S3 refusals. The
+  coverage case uses a course of its own, so the lesson it adds reaches no
+  other case.
+- **3.20:** The draft-removal case uses a draft with no seats. Part 1 still
+  emails changed times to a draft's seats, so "no mail is sent" holds only
+  because a draft has no seat in real use.
+- **3.20, 3.21, 3.24:** A checker found three cases that checked less than
+  their entries. The S41 case with a file now checks that no mail was sent,
+  the approval case checks both classes before the approval, and the
+  details-changed case checks each paragraph that must be absent.
+- **3.22:** The S49 removal case uses one-hour blocks 14 and 15 days out.
+  With three-hour blocks, the clock that earlier cases had moved put the
+  kept block's end past midnight in Singapore, and the edit answered 422
+  `blocks_invalid`.
 
 This phase delivers the services that write the plan, class files and
 joining details; the change email; the three schedule refusals and the
@@ -4381,6 +4511,72 @@ typecheck again in Phase 6 and the learner app in Phase 7.
 
 ### Phase 4: API: learning through a seat
 
+**Built on 2026-11-29**, in the working tree, and committed with Phases 3
+and 5. The API typechecks with no error, and its 59 test files and 703
+tests pass. `learning.test.ts`, `schema-guard.test.ts` and
+`class-guards.test.ts` pass unedited, which is the check that the
+self-paced path did not change. Two checks against the entries found one
+major and five minor gaps in the tests and one in `downloadName`; all were
+fixed.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **4.1, 4.10:** `contentDisposition` calls `encodeURIComponent`, which
+  throws on a lone UTF-16 surrogate; the entry did not cover that.
+  `downloadName` cuts a title at 120 code points, not UTF-16 units, so its
+  cut never makes one.
+- **4.5:** Three private types, `GraphLesson`, `GraphArtefact` and
+  `GraphQuiz`, taken from `CourseGraph`, type the `find` functions and
+  their `found` parameters, and `st` is core's `CourseProgress`. The
+  `lessonStarted` properties come from one private helper,
+  `startedProperties`. The self-paced graph was assignable to
+  `LearnerGraph` with no correction.
+- **4.6:** `EnrollmentGraph` stays in use as the type of the graph in
+  `recomputeCompletion`. The 400 `quiz_completion` now comes from
+  `writeProgress`, still after the `lesson_locked` check.
+- **4.7:** `forSeat` runs its reads one after another, not together,
+  because with a `tx` they share one connection. The plan rows are read
+  with the columns `lessonId` and `blockId` only.
+- **4.8:** The `with:` of `listForLearner` is a module constant,
+  `LEARNER_CLASS_WITH`, which `learnerClass` shares. A private type,
+  `LearnerSeatRow`, types what `learnerClassOf` takes.
+- **4.10:** The seat row has a local type, `SeatRow`, with a local
+  `CertificateRow`, because `certificates.service.ts` exported none in
+  Phase 4; Phase 5 exports one, and this file keeps its own. Step 8 of
+  `page` is a private `pageCertificate`.
+- **4.10, missing facts:** Where a lesson, a file or a lesson view has no
+  entry in the seat's facts, which can happen only when the course or the
+  files change between two reads, `assertOpen` answers 404 `Lesson`,
+  `fileDownload` answers 404 `File`, and `page` leaves the row out.
+- **4.10, `downloadName`:** It removes C0 and C1 control characters and
+  DEL. A checker found that removing them before white space is collapsed
+  joined words split by a tab or a newline; white space is now turned into
+  spaces first, so `Week\t1\nnotes` gives `Week 1 notes.pdf`.
+- **4.12:** `completeLessons` upserts each progress row, so it also
+  completes a row that exists. `seatClass` throws for a block index that
+  does not exist, and the file exports the types `SeatClass` and
+  `LearnerSeat`.
+- **4.14:** The suite's clock only moves forward, so the D4 case runs last
+  and signs in again, as the 30-day session has lapsed by then.
+- **4.14 to 4.17:** A checker found 404 checks that could not fail: the
+  submit used a made-up attempt id and route 6 a made-up file id, which
+  answer 404 anyway. These cases now submit a real attempt and ask for a
+  real file. The download case also checks a class the learner has no seat
+  in, and the S45 page case sets `completed_at` first, so only the
+  unfinished row can call the hook.
+- **4.15:** The `pending_payment` enrollment belongs to a user of its own,
+  because the unique index `enrollments_one_per_class` allows one
+  enrollment per user and class.
+- **4.17:** The existing case that asks the self-paced routes with the
+  seat's id still submits a made-up attempt id, so its submit check cannot
+  fail either.
+- **4.18:** The "seat read" rule matches the call
+  `.query.enrollments.findFirst(` or `findMany(` whatever its receiver, and
+  skips it when the code before it ends in `learnerDb`; a checker found
+  that the first version missed a receiver in brackets. The rule does not
+  follow a `with:` held in a constant, such as `LEARNER_CLASS_WITH`, and
+  the file's comment says so.
+
 This phase lets a learner read lessons, record progress, take quizzes and
 download class files through a seat, and serves the class page. It needs
 Phase 1's tables, Phase 2's `classAccess`, `classCertificateEarned`, the
@@ -5353,6 +5549,53 @@ learner app typecheck again only in Phases 6 and 7.
   `deps.db`, and a test holds every other file to the learner client.
 
 ### Phase 5: API: certificates and the certificates task
+
+**Built on 2026-11-29**, in the working tree, and committed with Phases 3
+and 4. The API typechecks with no error, its 62 test files and 785 tests
+pass, and its build emits `dist/class-certificates.js`.
+`release.service.ts` and `routes/certificates.ts` are not edited. Two
+checks against the entries found two comments past 100 columns and three
+tests weaker than their entries; all were fixed. The local walkthrough
+after Phase 8 issued class certificates on a read of the class page and
+through `POST /dev/class-certificates-run`, and found no fault in the API.
+No Chinese sentence was added or changed beyond those the entries give.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **5.1, 5.13:** `certificate-pdf.ts` exports a type, `CertificateClass`,
+  for the class shape. `helpers/class-certificates.ts` exports an unrelated
+  type of the same name for its fixture, beside `CertificateLearner`.
+- **5.2:** `classOfCertificate` tests each of the four columns against
+  null, so an empty string counts as set.
+- **5.5:** With an empty session list the email leaves out the dates
+  paragraph; the entry did not cover that case.
+- **5.6:** A missing user or course row in step 4 throws 404 `Class`. An
+  `exists` answer after an insert conflict carries `completionRecorded`
+  from step 2. The enrollment lock of step 5 selects only `class_id`.
+- **5.6, a failed send:** When the claim's own update throws, `finish`
+  writes the warn line "class certificate email not sent" and answers
+  `unfinished: true`, with nothing to release. When the read or the send
+  throws, the claim is released before the warn line is written.
+- **5.6, the clock:** `recordCompletion` stamps `completed_at` with
+  `deps.now()`, not the `now` that `tryIssue` was given. The two are one
+  clock in the hourly task, and the dev route moves `deps.now` too.
+- **5.7:** The hook's parameter is named `id`, because `enrollmentId` is
+  the name of the path guard in `classRoutes`.
+- **5.14:** A checker found that the code-point case could not fail, as its
+  width left room for an even number of UTF-16 units. The width is now
+  `10 * 16`, and the case asserts the exact cut text.
+- **5.16:** The case of two calls at once runs on PGlite, which serialises
+  the two transactions, so it does not test a race on Postgres.
+- **5.16, 5.19:** A checker found two checks weaker than their entries. The
+  audit row's metadata is now compared whole. The guard case finds the
+  `query.enrollments` read whose `with:` names `certificate` with the
+  file's own `ENROLLMENT_READ` and `balanced` helpers, as the checker's
+  regular expression could match across two calls.
+- **5.17:** With the dev endpoints off a sign-in answers no code, so that
+  case writes its eligible seat with `ensureUser` and `enrolInClass`, and
+  the seat has no token.
+- **5.19:** No case of its own tests that no file breaks the certificate
+  rule: the first case of the file runs every rule in `RULES`.
 
 This phase issues the class certificate, with its PDF line, its footer and
 its email, serves it on the learner certificate route, and adds the hourly
@@ -6339,6 +6582,54 @@ certificates task with its program and its dev route. It needs Phase 4's
 
 ### Phase 6: Teach and Support
 
+**Built on 2026-11-29**, in the working tree, as a commit of its own.
+`npx turbo run typecheck build --filter=@elevate/teach --filter=@elevate/support`
+ran 7 of 7 tasks, and `npm -w @elevate/teach test` passed 28 tests in the
+one helper test file. A check of every entry against the code found one
+problem, in 6.6, which was fixed (below). The screens have no rendered
+test. The local walkthrough after Phase 8 used them in journeys 1 and 8 to
+12 and found nothing wrong in them; it did not make a background read fail,
+so the 6.6 fix has not been seen in a browser.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **6.2:** `refusalText` tests the code with `Object.hasOwn`, so a key of
+  the object prototype, such as `constructor`, answers the fallback. The
+  test checks this, and that `REFUSAL_TEXT` holds exactly the twelve codes.
+- **6.2, the helpers:** `groupLessons` puts a lesson whose change names a
+  set that is not in the plan under its saved set, so a change not yet
+  pruned loses no lesson. `fileTitleFrom` trims before it cuts to 120
+  characters, not after; the API's title schema trims again.
+- **6.5:** Built once the Phase 0 pull request's description recorded the
+  fallback check, made against Adobe's S3Mock because MinIO's images could
+  not be pulled; the entry asked for a comment. The check on staging is
+  still owed.
+- **6.5, the page:** Each set's files and uploader sit under a "Files"
+  heading at the foot of the set's card, a word the entry does not give.
+  The Edit dialog takes its starting values in the handler that opens it,
+  not in an effect. Adding a file does not set `busy`. A failed add, change
+  or removal has `classRefusal(error)` as its toast's description.
+- **6.6:** With TanStack Query 5, a failed background read keeps its data
+  and sets `isError`. `ClassPlanPage` then replaced `PlanView` with an
+  error state, and the unsaved lesson changes were lost: after a file
+  action, which reads the class again, or after the refetch that follows a
+  refused save. The two error states now show only when there is no data
+  (`query.isError && !query.data`, and the same for the plan).
+- **6.6, the order:** The checks run in the written order, so a class that
+  answers 404 shows the skeleton until the plan query has also settled. On
+  "Not in this class", the caption shows only when the card lists lessons;
+  with none, the card shows only "Every lesson of the course is in this
+  class." The sticky footer puts "Discard changes" before "Save plan".
+- **6.8:** The dialog's form has `noValidate`, so the browser's own check
+  of a URL does not come before the `https://` test. The link's error shows
+  once Save has been pressed, and is cleared each time the dialog opens.
+- **6.11:** Teach's TypeScript settings include `noUncheckedIndexedAccess`,
+  so `REFUSAL_TEXT.x` may be undefined. The form reads the sentences
+  through a local `refusal(code)` that falls back to the code. The local
+  venue check reads the form's delivery, which a published class cannot
+  change. The ended note is a muted box, since the entry gives no tint,
+  under the alert for `errors.schedule`.
+
 This phase delivers the Teach screens of Part 3: the plan page with its
 class files, the joining card, the new parts of the class page, the reason
 for a removed block on the class form, and one line in the move dialog. It
@@ -7106,6 +7397,81 @@ Rules that hold for every entry below, stated once:
   9).
 
 ### Phase 7: Learner app
+
+**Built on 2026-11-29**, in the working tree, as a commit of its own.
+`npx turbo run typecheck test --filter=@elevate/learner --filter=@elevate/i18n --force`
+passed: the learner app typechecks, with 23 suites and 209 tests, and i18n
+has 11 tests. Then, across the repository,
+`npx turbo run typecheck test build --force` ran 23 of 23 tasks (API 785
+tests, learner 209, core 293, tokens 45, Teach 28, db 16, i18n 11), and
+`npm run lint`, `npm run check:dupes` and `npx expo-doctor` (20 of 20
+checks) passed. The learner typecheck reads the generated, untracked
+`apps/learner/.expo/types/router.d.ts`, which was out of date and was
+regenerated before these runs. After Phase 8, a local walkthrough of the
+twelve journeys of the Verification Plan passed, against a disposable
+Postgres, a fake payments provider, and local Teach and learner web in
+headless Chromium. It found one bug, fixed in a commit of its own (7.6, 7.7
+and 7.22 below). Not run: opening a file link on an iOS and an Android dev
+build, which is a step of the staging rollout.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **7.2:** The entry does not say which number the plural of
+  `learnerClass.certificate.needs.lessons.*` follows. Its comment says
+  `{total}`, as the existing progress keys do. The new English keys are
+  grouped by where they are used, each group under a comment, rather than
+  in one block.
+- **7.6, 7.7, 7.22:** The walkthrough found that the public verify page,
+  `apps/learner/src/app/c/[token].tsx`, used the self-paced sentence
+  ("completed every lesson and passed every quiz in this course") for a
+  class certificate. The entry said that file needs no edit. It now shows
+  `learnerCertificate.verify.classBody` when `certificate.class` is set, in
+  the wording of the PDF footer and the certificate email, with assertions
+  in `apps/learner/src/__tests__/class-certificate.test.tsx`.
+- **7.7, the Chinese text:** The Chinese sentence of
+  `learnerCertificate.verify.classBody` was drafted by Claude on 2026-11-29
+  and needs the author's sign-off before the release. Its comment in
+  `learnerCertificate.zh.ts` says so, in the words the deploy checklist
+  searches for.
+- **7.13:** `applyClassUpdate` starts the invalidation of the page key
+  without waiting for it, since the function returns `void`.
+- **7.20:** The props type is exported as `LessonPlayerProps`. The
+  component destructures its props, so that each `useCallback` lists its
+  exact dependencies.
+- **7.21, 7.29:** Besides the functions in `useCallback`, `lessonKey` and
+  `back` are made with `useMemo`. Without that, the player's callbacks
+  would change on every render, because a key builder such as
+  `learningKeys.lesson` makes a new array each time. In 7.29, `lessonTitle`
+  reads a memoised map built from the lessons of every set.
+- **7.26:** `ClassFileRow` keeps its error as `{ error }` or null, as
+  `QuizRunner` does, so a rejection whose value is null still shows.
+- **7.27:** The entry names no variant for the "View certificate" button;
+  it is the default (primary) one.
+- **7.28:** The "before the class" `ClassSet` is rendered only when the
+  page has that set and the seat is active.
+- **7.34:** `certificateView` also has an `id` (`'cert-1'`) and fixed
+  values for `issuedAt`, `verifyUrl` and `pdfUrl`, which the entry does not
+  give.
+- **7.36:** Redefining `window.location` with `Object.defineProperty` works
+  in this Jest environment, so the entry's fallback of stubbing `assign`
+  was not needed.
+- **7.38, 7.40, 7.41:** The three lesson tests mock
+  `@/components/media/AudioArtefact` and `@/components/media/VideoArtefact`
+  as components that render nothing, because expo-audio's native module
+  does not load in Jest. The entries do not say so. The harness's query in
+  7.38 has `retry: false`, so a refusal shows at once.
+- **7.38, the first item:** The case "opens the first item that is not
+  completed" could not fail, because the default lesson's first item is not
+  completed. It now completes `a1` first and expects the quiz to be the
+  active item.
+- **7.41:** "Inside the quiz card" is checked only as the reason's sentence
+  shown with "Start quiz" still there, because the card has no testID.
+- **7.43:** Two cases built pages the API never sends. The completed lesson
+  of a closed set now carries `reason: 'not_started'`, and the joining case
+  for a seat that is not active closes every set with `seat_inactive`,
+  through a helper `inactiveMaterials` that the seat-not-active cases
+  share. The case that presses that completed lesson uses `userEvent`,
+  because `fireEvent.press` calls `Trail`'s own `onPress` prop.
 
 This phase gives a class learner the class page with its sets, files,
 joining details, progress and certificate, the lesson and certificate
@@ -8535,6 +8901,18 @@ an uncounted block's reason.
 
 ### Phase 8: Infrastructure and deploy
 
+**Built on 2026-11-29**, in the working tree, as a commit of its own, apart
+from the application code. Through Docker, with Terraform 1.17.1:
+`fmt -recursive` changed nothing and `fmt -check -recursive -diff` showed
+no diff; `init -backend=false -input=false` and `validate` reported the
+configuration valid for `envs/staging` and for `envs/production`;
+`actionlint` found nothing. Neither `.terraform.lock.hcl` changed. A check
+of every entry against the code found nothing. Nothing was planned or
+applied in AWS: each environment's apply, the two new GitHub Environment
+variables and the deploy wait for the author's go-ahead.
+
+**As built.** No entry differed.
+
 This phase gives each environment the certificates task: a task definition,
 an hourly schedule that is off by default, one alarm, the deploy role's
 permissions, two GitHub Environment variables, and the workflow steps that
@@ -8965,6 +9343,32 @@ entry.
   commands wrote in the same workspace.
 
 ### Phase 9: Documents
+
+**Built on 2026-11-29**, in the working tree. The documents of entries 9.1
+to 9.12 were written. `npm run lint` passes: Biome checked 705 files and
+reported one warning, an unused variable in `apps/api/test/checkout.test.ts`
+from before Part 3, and one notice that the Biome configuration can be
+migrated; neither comes from this phase. The open question on whether
+production holds a published class at the release stays: the release has
+not happened.
+
+**As built.** Where the build found an entry wrong or silent:
+
+- **9.1, the Chinese comment:** No entry of this phase names
+  `packages/i18n/src/messages/areas/learnerCertificate.zh.ts`, but the
+  comment above `learnerCertificate.verify.classBody` there was reworded to
+  "Class certificate (Part 3), verify page: drafted by Claude; needs the
+  author's sign-off before the release." With the earlier wording, the
+  search in the checklist item of `docs/runbooks/deploy.md` would not find
+  it. The bullet "7.7, the Chinese text" under Phase 7 relies on these
+  words.
+- **9.1, 9.7, 9.8, 9.9:** The links that these entries show inside code
+  spans, such as the one to ADR 014, are written as Markdown links, not as
+  code spans.
+- **9.5:** The joining rule in `AGENTS.md` names `classJoiningDetails`, the
+  `class_joining_details` table, as the guard in
+  `apps/api/test/class-materials-guards.test.ts` matches the Drizzle name
+  `classJoiningDetails` and not the table name that the entry gives.
 
 This phase writes down what later work must not undo, and what an operator
 runs the certificates task from: the design's own "as built" notes, ADR 014,
@@ -9848,7 +10252,7 @@ entry.
     - `class certificate PDF not stored`: "the PDF could not be made or
       stored; the email waits for it."
     - `class certificate email not sent`: "the email could not be sent,
-      and its claim was released."
+      and any claim on it was released."
     - `class certificate not issued in a run`: "the attempt for that seat
       threw an error, which the line carries."
 

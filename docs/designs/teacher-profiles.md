@@ -1647,7 +1647,9 @@ A second try works. This was the case before this step.
     The last seven rows are selling a class (scheduled classes Part 2,
     `docs/designs/scheduled-classes-selling.md`); like Part 1's class routes, which are listed in
     `docs/designs/scheduled-classes-attendance.md`, they answer 404 while `CLASSES` is off. None of
-    them calls Stripe to move money: they write rows that the release job sends (ADR 013).
+    them calls Stripe to move money: they write rows that the release job sends (ADR 013). Part
+    3's seven class routes (the plan, class files and joining details) are listed under "Routes" in
+    `docs/designs/scheduled-classes-materials.md`; they add no capability.
 
     Step 2 adds the member, invitation and change-set rows (2.10). `role-routes.test.ts` (2.16)
     uses this table as its expected values.
