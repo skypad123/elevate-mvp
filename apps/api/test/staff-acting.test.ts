@@ -168,4 +168,51 @@ describe('staff acting in Teach', () => {
     expect(res.status).toBe(409)
     expect(res.body.error.code).toBe('course_locked')
   })
+
+  it("reads a class's plan and is refused its joining details and every plan write", async () => {
+    const { classId, blockId } = await t.createClass(profileId, fixture.courseId, {
+      delivery: 'remote',
+    })
+    const mediaId = await t.createDocumentMedia(profileId)
+    const fileId = await t.classFile(classId, null, mediaId)
+    await t.joiningDetails(classId, 'https://meet.example.com/staff-room')
+    const stored = async () => ({
+      plan: await t.db.query.classPlanLessons.findMany({ where: { classId } }),
+      files: await t.db.query.classFiles.findMany({ where: { classId } }),
+      joining: await t.db.query.classJoiningDetails.findMany({ where: { classId } }),
+    })
+    const before = await stored()
+    const auditBefore = (await staffAudit()).length
+    const path = (rest: string) => teach(`/classes/${classId}${rest}`)
+
+    const read = await t.api('GET', path('/plan'), { token: staff })
+    expect(read.status).toBe(200)
+    expect(read.body.plan).toBeDefined()
+    const joining = await t.api('GET', path('/joining-details'), { token: staff })
+    expect(joining.status).toBe(403)
+    expect(JSON.stringify(joining.body)).not.toContain('staff-room')
+
+    const writes = [
+      await t.api('PUT', path('/plan/lessons'), {
+        token: staff,
+        body: { lessons: [{ lessonId: fixture.lessonB, blockId }] },
+      }),
+      await t.api('POST', path('/files'), {
+        token: staff,
+        body: { mediaAssetId: await t.createDocumentMedia(profileId), blockId, title: 'By staff' },
+      }),
+      await t.api('PATCH', path(`/files/${fileId}`), {
+        token: staff,
+        body: { title: 'Renamed by staff' },
+      }),
+      await t.api('DELETE', path(`/files/${fileId}`), { token: staff }),
+      await t.api('PUT', path('/joining-details'), {
+        token: staff,
+        body: { url: 'https://meet.example.com/other-room' },
+      }),
+    ]
+    expect(writes.map((r) => r.status)).toEqual([403, 403, 403, 403, 403])
+    expect(await staffAudit()).toHaveLength(auditBefore)
+    expect(await stored()).toEqual(before)
+  })
 })

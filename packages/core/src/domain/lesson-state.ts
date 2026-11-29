@@ -25,6 +25,8 @@ export type LessonState = {
   blockedBy: string[]
 }
 
+export type LessonStateOptions = { closedLessonIds?: Iterable<string> }
+
 export type ResumeTarget = { lessonId: string; artefactId: string; positionSeconds: number }
 
 export type CourseProgress = {
@@ -44,11 +46,16 @@ const toMillis = (value: Date | string | number) =>
  * A lesson is complete when every artefact is complete (a quiz artefact is only marked complete
  * once passed, so quizzes gate completion for free). A lesson is locked while any prerequisite is
  * incomplete. Lessons with no artefacts can never complete; submission validation prevents them.
+ *
+ * A lesson is also locked while it is closed to a class seat (`options.closedLessonIds`). For a
+ * seat the caller gives only the planned lessons, so the totals and `isComplete` are over the plan.
  */
 export function computeLessonStates(
   lessons: readonly LessonStateInput[],
   progress: readonly ArtefactProgressInput[],
+  options?: LessonStateOptions,
 ): CourseProgress {
+  const closed = new Set(options?.closedLessonIds ?? [])
   const byArtefact = new Map(progress.map((p) => [p.artefactId, p]))
   const sorted = [...lessons].sort((a, b) => a.position - b.position)
   const statusOf = (artefactId: string): ProgressStatus =>
@@ -69,7 +76,7 @@ export function computeLessonStates(
     const touched = lesson.artefactIds.some((a) => statusOf(a) !== 'not_started')
     let status: LessonStatus
     if (completed.get(lesson.id)) status = 'completed'
-    else if (blockedBy.length > 0) status = 'locked'
+    else if (blockedBy.length > 0 || closed.has(lesson.id)) status = 'locked'
     else if (touched) status = 'in_progress'
     else status = 'available'
     return {

@@ -3,13 +3,11 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native'
 import type { ComponentProps } from 'react'
 import { QuizRunner } from '@/components/QuizRunner'
 import { ApiError } from '@/lib/api-error'
-import { startQuiz, submitQuiz } from '@/lib/learning'
 import { PreferencesProvider } from '@/lib/preferences'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 
-jest.mock('@/lib/learning', () => ({ startQuiz: jest.fn(), submitQuiz: jest.fn() }))
-const start = startQuiz as jest.Mock
-const submit = submitQuiz as jest.Mock
+const start = jest.fn()
+const submit = jest.fn()
 
 const quiz = {
   passMarkPercent: 50,
@@ -53,7 +51,8 @@ describe('QuizRunner with a time limit', () => {
       <PreferencesProvider>
         <ThemeProvider>
           <QuizRunner
-            enrollmentId="enr-1"
+            start={start}
+            submit={submit}
             artefact={artefact}
             onUpdated={jest.fn()}
             onAttemptEnded={onAttemptEnded}
@@ -65,6 +64,7 @@ describe('QuizRunner with a time limit', () => {
       fireEvent.press(screen.getByText(translate('en', 'learnerLearn.quiz.start')))
     })
     expect(start).toHaveBeenCalledTimes(1)
+    expect(start).toHaveBeenCalledWith('quiz-1')
     // The countdown reaches zero; a backgrounded tab can then sit on zero for a long time.
     for (let i = 0; i < 10; i++) {
       await act(async () => {
@@ -72,6 +72,7 @@ describe('QuizRunner with a time limit', () => {
       })
     }
     expect(submit).toHaveBeenCalledTimes(1)
+    expect(submit).toHaveBeenCalledWith('quiz-1', 'att-1', {})
     expect(onAttemptEnded).toHaveBeenCalledTimes(1)
     // Back at the start, saying why.
     expect(screen.getByText(translate('en', 'apiError.attempt_expired'))).toBeTruthy()

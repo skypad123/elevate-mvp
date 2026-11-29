@@ -50,8 +50,10 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Teaching is not a platform role. A teacher is whoever owns (or belongs to) a teaching profile;
   `user_roles` holds staff roles only. Courses, payments and course media belong to a profile.
 - Every Teach API route lives under `/teach/profiles/:profileId` and uses `requireProfile` with a
-  capability from the route table in `docs/designs/teacher-profiles.md` (item 1.15); the Teach
-  portal mirrors it under `/p/:profileId`. The role table is `packages/core/src/domain/permissions.ts`;
+  capability from the route table in `docs/designs/teacher-profiles.md` (item 1.15), or, for the
+  class routes, in `docs/designs/scheduled-classes-attendance.md` and in "Routes" of
+  `docs/designs/scheduled-classes-materials.md`; the Teach portal mirrors it under
+  `/p/:profileId`. The role table is `packages/core/src/domain/permissions.ts`;
   a new route also needs a row in `apps/api/test/role-routes.test.ts`.
 - A lookup of a course, lesson or artefact for Teach filters by the actor's profile in the same
   query and answers 404 when it is not there. Money queries select payments by `payout_account_id`.
@@ -68,14 +70,112 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   profile's owner changes only through `RecoveryService` (Support, `super_admin`).
 - Text that a person typed (names, titles, notes) goes into an email only through `simpleEmail`,
   which escapes it. Invitations reach addresses that are not Elevate users yet.
-- Learner emails: the receipt, certificate, refund and second-payment refund emails use
-  `users.locale ?? 'en'`; the sign-in code email uses the request's `locale`. See ADR 010. A new
-  string in a learner email is a key in the `email` area. Teacher and Support emails stay English.
+- Learner emails: the receipt, certificate, refund and second-payment refund emails, the class
+  details-changed email and the class certificate email use `users.locale ?? 'en'`; the sign-in
+  code email uses the request's `locale`. See ADR 010. A new string in a learner email is a key in
+  the `email` area. Teacher and Support emails stay English.
 - A course's hover-preview clip is made, replaced or cleared only by `CoursePreviewService`. A clip
   always gets a new `public/previews/` key, because public files are cached as immutable. A direct
   edit to a live course's lessons or items finishes through `CoursesService.edited`, which deletes a
   clip whose video has left the course; nothing checks that again when the catalog is read
   (ADR 011).
+- Only `attendance.service.ts` inserts into `attendance_events` and `attendance_event_locations`,
+  and nothing updates or deletes `attendance_events`; a correction is a new row
+  (`apps/api/test/class-guards.test.ts`, ADR 012). The one delete is `eraseCoordinates`, which
+  removes a learner's `attendance_event_locations` rows on request and records it.
+- A learner-facing read of an enrollment goes through `deps.learnerDb`, whose `enrollments` is the
+  `self_paced_enrollments` view, so a class enrollment is never found there. The one exception is
+  learning through a class seat: `class-access.service.ts`, `class-learning.service.ts` and
+  `class-certificates.service.ts` read the seat, with its progress, attempts and certificate,
+  through `deps.db`, filtered by a `classId` that is not null and, for a learner's request, by the
+  user. They still read lessons, artefacts, quizzes and prerequisites through `deps.learnerDb`.
+  Outside those three files nothing reads an enrollment with its `progress`, `attempts` or
+  `certificate` through the full client. Only those three files, `learning.service.ts` and
+  `learning-core.ts` name `s.artefactProgress` or `s.quizAttempts`, and only
+  `certificates.service.ts` and `class-certificates.service.ts` insert into `certificates`
+  (`apps/api/test/class-materials-guards.test.ts`, ADR 014). A full-client lookup by learner and
+  course adds `classId: { isNull: true }`.
+- A lookup of a class for Teach goes through `ClassesService.load`, which filters by the actor's
+  profile (and a writer's assignment) in the same query and answers 404 when no row matches.
+- The API runs as the database user `elevate_api`, which owns no table, cannot create one and
+  cannot update or delete `attendance_events`; the API tests run as it too. Anything that needs
+  the owner, such as a migration or `reset-schema.js`, runs from the migration task
+  (`infra/README.md`).
+- A refund of a class seat is a `seat_refunds` row written by `SeatRefundsService.request`. Its
+  amounts come only from `seatRefund()`, and a profile's share of a payment after refunds only from
+  `profileShareAfterRefunds()`, both in `money.ts` (ADR 013).
+- No request handler calls Stripe to refund, reverse or pay out for a class seat: only the release
+  job does, through `SeatRefundsService.send` and `PayoutsService`. Support's "Refund in full"
+  (`TransactionsService.refund`) is the one exception and is refused while a seat refund is
+  unfinished. Only `PayoutsService` creates a payout or sets `released_run_id` or `payout_id`.
+- `seatsTaken` in `class-checkout.service.ts` is the only count of a class's seats. Only
+  `class-checkout.service.ts` and `seats.service.ts` set an enrollment's `class_id`
+  (`class-guards.test.ts`). A transaction that locks a class and an enrollment locks the class
+  first.
+- "Attended", in a money rule, means counted as attended by `moneyAttendance` in `packages/core`,
+  not any check-in or mark. `moneyAttendance` tests one block with `countedInBlock`, and the class
+  certificate (`classCertificateEarned`) uses the same test over every block of the class as it
+  stands. Attendance decides nothing else: what is open to a class seat never depends on it.
+- Whether a lesson or a class file is open to a class seat is never stored. `classAccess()` in
+  `packages/core/src/domain/class-access.ts` works it out on each request from what
+  `ClassAccessService.forSeat` loads. Nothing is open unless the seat is `active`; "before the
+  class" is open; a block's set opens when the block starts, and in a cancelled class only if the
+  block had started by `cancelled_at`. Nobody opens a set by hand and no rule ends access by a
+  date. A lesson with no `class_plan_lessons` row is not part of the class: not listed, not
+  counted, 404 through a seat. Course prerequisites lock nothing on a seat (ADR 014).
+- A class seat is served only under `/me/classes/:enrollmentId`; the self-paced routes answer 404
+  for it, and the class routes answer 404 for a self-paced enrollment
+  (`apps/api/test/class-entitlement.test.ts`). `ClassLearningService.assertOpen` runs on the
+  server before a lesson is read, progress is written, a quiz attempt is started and one is
+  submitted, and answers 403 `lesson_not_open`; the file route answers 403 `file_not_open`. A seat
+  that is not active answers 403 `enrollment_inactive` on those routes before either check, so the
+  two codes carry only `not_started` or `class_cancelled` as their reason; its class page still
+  answers, with every set closed (`seat_inactive`). `ClassLearningService` extends nothing: what
+  it shares with `LearningService` is the functions in `apps/api/src/services/learning-core.ts`,
+  and a change there must leave `apps/api/test/learning.test.ts` passing unedited.
+- A seat's progress counts the live lessons in its class's plan. On a seat,
+  `enrollments.completed_at` is set once, by the first caller that finds that the class plans at
+  least one live lesson and that every planned lesson is complete, and is never cleared.
+- In the API, only `class-plan.service.ts` inserts into, updates or deletes from
+  `class_plan_lessons` and `class_files` (`apps/api/test/class-materials-guards.test.ts`);
+  `ClassesService.update` moves a removed block's rows to "before the class" with
+  `ClassPlanService.moveBlockRows` before it deletes the block, and the foreign key sets
+  `block_id` to null for any row left. The demo seed (`packages/db/src/seed/index.ts`) plans its
+  own class, one lesson in each block, so that the class stays on sale. The service's lookups
+  start with `ClassesService.load` and its writes lock the class row first. A class file is
+  profile media found with `MediaService.getProfileAsset`, and a learner's download finds the file
+  by its id and the seat's class in one query.
+- A class can be published, and is on sale, only while at least one block's set holds a live
+  lesson. `planMeetsMinimum()` in `packages/core/src/domain/class-access.ts` is the one test, and
+  `classOnSale` takes its answer as `planMeetsMinimum`. Removing a block and deleting a lesson are
+  never refused for it: the class stays published and goes off sale (`plan_below_minimum`).
+- Nothing stores that a class has ended. `classEnded(blocks, now)` in
+  `packages/core/src/domain/class-access.ts` reads the live blocks, for the certificate as for
+  money. After a published class has ended, `ClassesService.update` refuses to add or re-date a
+  block (409 `schedule_locked`); a draft is not held to this. A block removed from a published
+  class needs a `removalReason`, and its plan rows and files move to "before the class" in the
+  same transaction.
+- Only `class-joining.service.ts` names `classJoiningDetails`, the `class_joining_details` table
+  (`apps/api/test/class-materials-guards.test.ts`). The joining link goes to a learner whose seat
+  is active in a class that is not cancelled, to the assigned instructor and to an actor with
+  `class.manage`; never to staff, Support, the catalog, an email or an audit row. Details are
+  replaced, never cleared.
+- Only `ClassCertificatesService.tryIssue` inserts a certificate with a `class_id`. It locks the
+  class, then the enrollment, and writes the class's name, time zone and sessions on the row, so a
+  later change to the schedule does not alter the certificate. Its PDF and its one email come
+  after the commit; a failure there is logged and the certificate is still answered. Nothing in
+  the product revokes a class certificate, and it is read whatever the seat's state.
+  `issueForEnrollment` is for self-paced enrollments only.
+- A path that deletes a live lesson (`CoursesService.removeLesson`, the approval of a change set)
+  first writes one `class.plan_lesson_deleted` audit entry for each class that plans the lesson,
+  in the deleting transaction. The database removes the plan rows.
+- The certificates task (`apps/api/src/class-certificates.ts`) has its own lock, schedule,
+  scheduler role and log events (`class_certificates_run_finished`,
+  `class_certificates_run_failed`, `class_certificates_run_locked`). It shares the image, the
+  database user, the log group and the alarm address with the release job, and neither stops the
+  other. Operating it is in `docs/runbooks/class-certificates.md`.
+- Scheduled classes Part 3 (plans, class files, joining details, class certificates) has no
+  setting of its own: it is on wherever `CLASSES` is on.
 - Run `npm run lint` (Biome) and `npx turbo run typecheck test` before committing.
 
 ## Expo conventions (apps/learner)

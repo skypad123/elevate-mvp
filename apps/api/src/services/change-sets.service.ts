@@ -14,8 +14,10 @@ import { simpleEmail } from '../emails/templates'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit } from './audit.service'
+import { recordPlannedLessonDeleted } from './class-plan.service'
 import { CoursePreviewService } from './course-preview.service'
 import { ownerAndManagerEmails } from './recipients'
+import type { Tx as ClientTx } from './seat-refunds.service'
 
 /**
  * A writer's edits to a live course.
@@ -892,6 +894,13 @@ export class ChangeSetsService {
       // owner's delete does.
       for (const d of draft.lessons) {
         if (d.removed && d.copiedFromLive && d.sourceId && !leaveAlone.has(d.id)) {
+          // Each class that plans the live lesson gets its entry; the database removes the rows.
+          await recordPlannedLessonDeleted(tx as unknown as ClientTx, {
+            lessonId: d.sourceId,
+            title: live.lessons.get(d.sourceId)?.title ?? d.title,
+            actorId: actor.userId,
+            via: 'change_set',
+          })
           await tx.delete(s.lessons).where(eq(s.lessons.id, d.sourceId))
         }
       }

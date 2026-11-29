@@ -6,7 +6,16 @@ import { readInitialPath } from './initial-path'
  * The routes `app/_layout.tsx` and `app/(tabs)/_layout.tsx` guard with `isSignedIn`. Keep this in
  * step with those `Protected` groups.
  */
-const SIGNED_IN_ONLY = [/^\/learning\/?$/, /^\/profile\/?$/, /^\/checkout\//, /^\/learn\//]
+const SIGNED_IN_ONLY = [
+  /^\/learning\/?$/,
+  /^\/profile\/?$/,
+  /^\/checkout\//,
+  /^\/learn\//,
+  // The three class screens: the class (`/class/<id>`), a lesson of its seat
+  // (`/class/<id>/lesson/<lessonId>`) and its certificate (`/class/<id>/certificate`). Never the
+  // check-in screen (`/class/check-in/<id>`), which opens signed out.
+  /^\/class\/(?!check-in(\/|$))[^/]+(\/(lesson\/[^/]+|certificate))?\/?$/,
+]
 
 export function needsSignIn(path: string): boolean {
   const pathname = path.split('?')[0] ?? ''

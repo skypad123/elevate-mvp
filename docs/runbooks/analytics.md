@@ -19,19 +19,24 @@ because of them. Names live in `packages/core/src/domain/analytics.ts`.
 | `first_payout`                                             | a teacher's first successful payment                                 | `courseId`, `amountCents`, `teacherNetCents`, `secondsSinceApproval` |
 | `refund_issued`                                            | Support refund                                                       | `paymentId`, `amountCents`                                           |
 
+Every event written through a class seat (`lesson_started`, `quiz_submitted`, `course_completed`,
+`certificate_issued`) also carries `classId` in its properties. The drop-off metric leaves those
+events out, and the completion rate counts self-paced enrollments only.
+
 `GET /api/support/analytics` (Support → Insights) computes the spec's four metrics live; the SQL
 below is the same logic for a warehouse or a notebook.
 
 ```sql
--- course completion rate (active enrolments that reached completion)
+-- course completion rate (active self-paced enrolments that reached completion)
 select count(*) filter (where completed_at is not null)::float / nullif(count(*), 0) as completion_rate
-from enrollments where status = 'active';
+from enrollments where status = 'active' and class_id is null;
 
--- drop-off lesson index: learners who started each lesson position; the biggest step down is the drop-off
+-- drop-off lesson index: learners who started each lesson position; the biggest step down is the drop-off; events written through a class seat are left out
 select l.position, count(distinct e.user_id) as learners_started
 from analytics_events e
 join lessons l on l.id::text = e.properties->>'lessonId'
 where e.name = 'lesson_started'
+and e.properties->>'classId' is null
 group by l.position order by l.position;
 
 -- checkout conversion

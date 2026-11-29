@@ -1,5 +1,7 @@
 import { defineRelations } from 'drizzle-orm'
 import { identities, magicLinks, sessions, userRoles, users } from './auth'
+import { classFiles, classJoiningDetails, classPlanLessons } from './class-materials'
+import { attendanceEventLocations, attendanceEvents, classBlocks, classes } from './classes'
 import { enrollments, payments, promoCodes, refunds } from './commerce'
 import {
   artefacts,
@@ -11,6 +13,7 @@ import {
 } from './courses'
 import { artefactProgress, certificates, quizAttempts } from './learning'
 import { mediaAssets } from './media'
+import { classCancellations, payoutAdjustments, payoutRuns, payouts, seatRefunds } from './payouts'
 import {
   legalEntities,
   payoutAccounts,
@@ -49,6 +52,18 @@ const tables = {
   artefactProgress,
   quizAttempts,
   certificates,
+  classes,
+  classBlocks,
+  attendanceEvents,
+  attendanceEventLocations,
+  classPlanLessons,
+  classFiles,
+  classJoiningDetails,
+  seatRefunds,
+  classCancellations,
+  payoutRuns,
+  payouts,
+  payoutAdjustments,
   webhookEvents,
   auditLog,
   analyticsEvents,
@@ -204,6 +219,12 @@ export const relations = defineRelations(tables, (r) => ({
     attempts: r.many.quizAttempts({ from: r.enrollments.id, to: r.quizAttempts.enrollmentId }),
     payments: r.many.payments({ from: r.enrollments.id, to: r.payments.enrollmentId }),
     certificate: r.one.certificates({ from: r.enrollments.id, to: r.certificates.enrollmentId }),
+    /** Null for a self-paced enrollment. */
+    class: r.one.classes({ from: r.enrollments.classId, to: r.classes.id }),
+    attendanceEvents: r.many.attendanceEvents({
+      from: r.enrollments.id,
+      to: r.attendanceEvents.enrollmentId,
+    }),
   },
   payments: {
     enrollment: r.one.enrollments({
@@ -221,9 +242,17 @@ export const relations = defineRelations(tables, (r) => ({
     }),
     promoCode: r.one.promoCodes({ from: r.payments.promoCodeId, to: r.promoCodes.id }),
     refunds: r.many.refunds({ from: r.payments.id, to: r.refunds.paymentId }),
+    /** Null for a self-paced payment. */
+    class: r.one.classes({ from: r.payments.classId, to: r.classes.id }),
+    releaseRun: r.one.payoutRuns({ from: r.payments.releasedRunId, to: r.payoutRuns.id }),
+    /** The payout that paid this payment (decision R1's mark). */
+    payout: r.one.payouts({ from: r.payments.payoutId, to: r.payouts.id }),
+    seatRefunds: r.many.seatRefunds({ from: r.payments.id, to: r.seatRefunds.paymentId }),
   },
   refunds: {
     payment: r.one.payments({ from: r.refunds.paymentId, to: r.payments.id, optional: false }),
+    /** Set when the release job made this refund for a seat refund row. */
+    seatRefund: r.one.seatRefunds({ from: r.refunds.seatRefundId, to: r.seatRefunds.id }),
   },
   artefactProgress: {
     enrollment: r.one.enrollments({
@@ -251,5 +280,137 @@ export const relations = defineRelations(tables, (r) => ({
       to: r.enrollments.id,
       optional: false,
     }),
+    /** Null on a self-paced certificate. */
+    class: r.one.classes({ from: r.certificates.classId, to: r.classes.id }),
+  },
+  classes: {
+    profile: r.one.profiles({ from: r.classes.profileId, to: r.profiles.id, optional: false }),
+    course: r.one.courses({ from: r.classes.courseId, to: r.courses.id, optional: false }),
+    instructor: r.one.users({
+      from: r.classes.instructorUserId,
+      to: r.users.id,
+      optional: false,
+    }),
+    blocks: r.many.classBlocks({ from: r.classes.id, to: r.classBlocks.classId }),
+    enrollments: r.many.enrollments({ from: r.classes.id, to: r.enrollments.classId }),
+    cancellation: r.one.classCancellations({
+      from: r.classes.id,
+      to: r.classCancellations.classId,
+    }),
+    planLessons: r.many.classPlanLessons({ from: r.classes.id, to: r.classPlanLessons.classId }),
+    files: r.many.classFiles({ from: r.classes.id, to: r.classFiles.classId }),
+    // No relation to `classJoiningDetails`, on purpose: no `with: { ... }` on a class can load the
+    // joining link. `ClassJoiningService` queries that table by `classId`.
+  },
+  classBlocks: {
+    class: r.one.classes({ from: r.classBlocks.classId, to: r.classes.id, optional: false }),
+    events: r.many.attendanceEvents({ from: r.classBlocks.id, to: r.attendanceEvents.blockId }),
+    planLessons: r.many.classPlanLessons({
+      from: r.classBlocks.id,
+      to: r.classPlanLessons.blockId,
+    }),
+    files: r.many.classFiles({ from: r.classBlocks.id, to: r.classFiles.blockId }),
+  },
+  attendanceEvents: {
+    class: r.one.classes({ from: r.attendanceEvents.classId, to: r.classes.id, optional: false }),
+    block: r.one.classBlocks({
+      from: r.attendanceEvents.blockId,
+      to: r.classBlocks.id,
+      optional: false,
+    }),
+    enrollment: r.one.enrollments({
+      from: r.attendanceEvents.enrollmentId,
+      to: r.enrollments.id,
+      optional: false,
+    }),
+    learner: r.one.users({
+      from: r.attendanceEvents.learnerUserId,
+      to: r.users.id,
+      optional: false,
+    }),
+    actor: r.one.users({ from: r.attendanceEvents.actorUserId, to: r.users.id, optional: false }),
+    /** Absent when no reading was sent, or once the coordinates are erased. */
+    location: r.one.attendanceEventLocations({
+      from: r.attendanceEvents.id,
+      to: r.attendanceEventLocations.eventId,
+    }),
+  },
+  classPlanLessons: {
+    class: r.one.classes({
+      from: r.classPlanLessons.classId,
+      to: r.classes.id,
+      optional: false,
+    }),
+    /** Null is "before the class". */
+    block: r.one.classBlocks({ from: r.classPlanLessons.blockId, to: r.classBlocks.id }),
+    // No relation to `lessons`, on purpose: readers match `lessonId` against the `live_lessons`
+    // view, so a plan row cannot return a draft or raw lesson row.
+  },
+  classFiles: {
+    class: r.one.classes({ from: r.classFiles.classId, to: r.classes.id, optional: false }),
+    /** Null is "before the class". */
+    block: r.one.classBlocks({ from: r.classFiles.blockId, to: r.classBlocks.id }),
+    media: r.one.mediaAssets({
+      from: r.classFiles.mediaAssetId,
+      to: r.mediaAssets.id,
+      optional: false,
+    }),
+  },
+  classJoiningDetails: {
+    class: r.one.classes({
+      from: r.classJoiningDetails.classId,
+      to: r.classes.id,
+      optional: false,
+    }),
+  },
+  seatRefunds: {
+    enrollment: r.one.enrollments({
+      from: r.seatRefunds.enrollmentId,
+      to: r.enrollments.id,
+      optional: false,
+    }),
+    payment: r.one.payments({ from: r.seatRefunds.paymentId, to: r.payments.id, optional: false }),
+    class: r.one.classes({ from: r.seatRefunds.classId, to: r.classes.id, optional: false }),
+    cancellation: r.one.classCancellations({
+      from: r.seatRefunds.cancellationId,
+      to: r.classCancellations.id,
+    }),
+  },
+  classCancellations: {
+    class: r.one.classes({
+      from: r.classCancellations.classId,
+      to: r.classes.id,
+      optional: false,
+    }),
+    seatRefunds: r.many.seatRefunds({
+      from: r.classCancellations.id,
+      to: r.seatRefunds.cancellationId,
+    }),
+  },
+  payoutRuns: {
+    payouts: r.many.payouts({ from: r.payoutRuns.id, to: r.payouts.runId }),
+  },
+  payouts: {
+    run: r.one.payoutRuns({ from: r.payouts.runId, to: r.payoutRuns.id, optional: false }),
+    payoutAccount: r.one.payoutAccounts({
+      from: r.payouts.payoutAccountId,
+      to: r.payoutAccounts.id,
+      optional: false,
+    }),
+    payments: r.many.payments({ from: r.payouts.id, to: r.payments.payoutId }),
+    adjustments: r.many.payoutAdjustments({
+      from: r.payouts.id,
+      to: r.payoutAdjustments.payoutId,
+    }),
+  },
+  payoutAdjustments: {
+    payoutAccount: r.one.payoutAccounts({
+      from: r.payoutAdjustments.payoutAccountId,
+      to: r.payoutAccounts.id,
+      optional: false,
+    }),
+    payment: r.one.payments({ from: r.payoutAdjustments.paymentId, to: r.payments.id }),
+    refund: r.one.refunds({ from: r.payoutAdjustments.refundId, to: r.refunds.id }),
+    payout: r.one.payouts({ from: r.payoutAdjustments.payoutId, to: r.payouts.id }),
   },
 }))

@@ -30,8 +30,10 @@ import { isPayable } from '../lib/payout'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit, trackEvent } from './audit.service'
 import { ChangeSetsService } from './change-sets.service'
+import { recordPlannedLessonDeleted } from './class-plan.service'
 import { CoursePreviewService, isUsableVideo, videosOf } from './course-preview.service'
 import { MediaService } from './media.service'
+import type { Tx } from './seat-refunds.service'
 
 const EDITABLE_STATUSES = new Set(['draft', 'rejected', 'live'])
 
@@ -755,8 +757,20 @@ export class CoursesService {
           )
       })
     } else {
-      // A live lesson, or a draft the writer added: nothing else refers to it.
-      await this.deps.db.delete(s.lessons).where(eq(s.lessons.id, lesson.id))
+      // A live lesson, or a draft the writer added: nothing else refers to it. A class that plans
+      // a live lesson gets an audit entry in the same transaction (D10); the database removes the
+      // plan rows. No class can plan a writer's draft.
+      await this.deps.db.transaction(async (tx) => {
+        if (scope === null) {
+          await recordPlannedLessonDeleted(tx as unknown as Tx, {
+            lessonId: lesson.id,
+            title: lesson.title,
+            actorId: actor.userId,
+            via: 'course_edit',
+          })
+        }
+        await tx.delete(s.lessons).where(eq(s.lessons.id, lesson.id))
+      })
     }
     return this.edited(course.id, scope)
   }

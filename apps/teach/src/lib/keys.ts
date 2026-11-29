@@ -23,3 +23,27 @@ export const courseKeys = {
   changeSet: (profileId: string, courseId: string) =>
     ['teach', profileId, 'course', courseId, 'change-set'] as const,
 }
+
+/** Scheduled classes. Everything under one class starts with `detail`, so it can go at once. */
+export const classKeys = {
+  list: (profileId: string) => ['teach', profileId, 'classes'] as const,
+  detail: (profileId: string, id: string) => ['teach', profileId, 'class', id] as const,
+  roster: (profileId: string, id: string, blockId: string) =>
+    ['teach', profileId, 'class', id, 'block', blockId, 'roster'] as const,
+  codes: (profileId: string, id: string, blockId: string) =>
+    ['teach', profileId, 'class', id, 'block', blockId, 'codes'] as const,
+  disputes: (profileId: string, id: string) =>
+    ['teach', profileId, 'class', id, 'disputes'] as const,
+  /** The seats bought in a class, with their money and refunds. */
+  seats: (profileId: string, id: string) => ['teach', profileId, 'class', id, 'seats'] as const,
+  /** The class's plan: its lessons by set, and its files. */
+  plan: (profileId: string, id: string) => ['teach', profileId, 'class', id, 'plan'] as const,
+  /** A remote class's joining link and note. */
+  joining: (profileId: string, id: string) =>
+    ['teach', profileId, 'class', id, 'joining-details'] as const,
+  /** The classes one learner of this class can be moved to. */
+  moveTargets: (profileId: string, id: string, enrollmentId: string) =>
+    ['teach', profileId, 'class', id, 'move-targets', enrollmentId] as const,
+  /** The profile's class-sales status: opted in, switching, leaving. */
+  sales: (profileId: string) => ['teach', profileId, 'class-sales'] as const,
+}

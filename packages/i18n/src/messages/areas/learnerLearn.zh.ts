@@ -107,4 +107,10 @@ export const learnerLearnZh = {
   'learnerLearn.audio.play': '播放',
   'learnerLearn.audio.pause': '暂停',
   'learnerLearn.audio.restart': '从头播放',
+
+  // Class materials (Part 3): drafted by Claude; signed off by the author on 2026-11-27.
+  'learnerLearn.backToClass': '返回班级',
+  'learnerLearn.lesson.notOpen.eyebrow': '未开放',
+  'learnerLearn.lesson.notOpen.title': '此课时尚未向您开放',
+  'learnerLearn.lesson.nextNotOpen': '“{title}”尚未向您开放。',
 } satisfies Record<keyof typeof learnerLearnEn, string>

@@ -1,5 +1,10 @@
-import { formatSgd, isUserErrorCode } from '@elevate/core'
-import type { Translator } from '@elevate/i18n'
+import {
+  type ClassClosedReason,
+  formatSgd,
+  isClassClosedReason,
+  isUserErrorCode,
+} from '@elevate/core'
+import type { MessageKey, Translator } from '@elevate/i18n'
 import { useCallback } from 'react'
 import { usePreferences } from './preferences'
 
@@ -63,6 +68,24 @@ const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v !== '') : []
 
 /**
+ * A lesson or file of a class seat that is not open, by the reason in `details.reason`. A seat
+ * that is not active answers `enrollment_inactive` instead, so `seat_inactive` has no row.
+ */
+const NOT_OPEN: Record<
+  'lesson_not_open' | 'file_not_open',
+  Partial<Record<ClassClosedReason, MessageKey>>
+> = {
+  lesson_not_open: {
+    not_started: 'apiError.lesson_not_open.not_started',
+    class_cancelled: 'apiError.lesson_not_open.class_cancelled',
+  },
+  file_not_open: {
+    not_started: 'apiError.file_not_open.not_started',
+    class_cancelled: 'apiError.file_not_open.class_cancelled',
+  },
+}
+
+/**
  * A failed request in the reader's language, from the API's error code (ADR 010). The API's own
  * English sentence is never shown: a code the app doesn't know gets the generic sentence.
  */
@@ -77,6 +100,12 @@ export function errorMessage(error: unknown, t: Translator): string {
             lessons: titles.join(t('learnerCommon.list.separator')),
           })
         : t('apiError.lesson_locked')
+    }
+    if (error.code === 'lesson_not_open' || error.code === 'file_not_open') {
+      const key = isClassClosedReason(details.reason)
+        ? NOT_OPEN[error.code][details.reason]
+        : undefined
+      return key ? t(key) : t(`apiError.${error.code}`)
     }
     if (error.code === 'below_minimum') {
       const cents = typeof details.minimumCents === 'number' ? details.minimumCents : 100

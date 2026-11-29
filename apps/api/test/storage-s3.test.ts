@@ -1,7 +1,7 @@
 import { S3Client } from '@aws-sdk/client-s3'
 import { describe, expect, it, vi } from 'vitest'
 import { loadEnv } from '../src/env'
-import { createStorage, S3Storage } from '../src/providers/storage'
+import { contentDisposition, createStorage, S3Storage } from '../src/providers/storage'
 
 const client = () =>
   new S3Client({
@@ -42,6 +42,38 @@ describe('S3Storage', () => {
     expect(url.pathname).toBe('/certificates/c1.pdf')
     expect(url.searchParams.get('X-Amz-Expires')).toBe('900')
     expect(url.searchParams.get('response-content-type')).toBe('application/pdf')
+  })
+
+  it('presigns a download under a name with a content disposition (S9)', async () => {
+    const url = new URL(
+      await storage().getUrl('document/d1.pdf', 300, { downloadName: 'Week 1 notes.pdf' }),
+    )
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('300')
+    expect(url.searchParams.get('response-content-disposition')).toBe(
+      `attachment; filename="Week 1 notes.pdf"; filename*=UTF-8''Week%201%20notes.pdf`,
+    )
+  })
+
+  it('adds no content disposition without a name, and keeps the content type', async () => {
+    const url = new URL(await storage().getUrl('document/d1.pdf', 300))
+    expect(url.searchParams.has('response-content-disposition')).toBe(false)
+    expect(url.searchParams.get('response-content-type')).toBe('application/pdf')
+  })
+
+  it('ignores a download name on a public key', async () => {
+    expect(
+      await storage().getUrl('public/images/x.png', 300, { downloadName: 'Week 1 notes.pdf' }),
+    ).toBe(await storage().getUrl('public/images/x.png', 300))
+  })
+
+  it('words a content disposition for old clients and for UTF-8', () => {
+    expect(contentDisposition('Résumé "notes"\n.pdf')).toBe(
+      `attachment; filename="R_sum_ notes.pdf"; filename*=UTF-8''R%C3%A9sum%C3%A9%20notes.pdf`,
+    )
+    expect(contentDisposition('a/b\\c')).toBe(`attachment; filename="abc"; filename*=UTF-8''abc`)
+    expect(contentDisposition('"/"')).toBe(`attachment; filename="file"; filename*=UTF-8''file`)
+    const star = contentDisposition("it's (1)*").split("filename*=UTF-8''")[1]
+    expect(star).toBe('it%27s%20%281%29%2A')
   })
 
   it('rejects unsafe keys before talking to S3', async () => {

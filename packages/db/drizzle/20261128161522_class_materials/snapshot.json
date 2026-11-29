@@ -1,0 +1,1300 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "89824eb5-e7bb-434c-8cf1-c07ad9d29278",
+  "prevIds": [
+    "c59f2fca-b4b5-4573-b0e8-2a537d639f15"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_files"
+      ],
+      "writes": [
+        "s|tbl|public.class_files",
+        "n|tbl|public.class_files",
+        "e|tbl|public.class_files",
+        "n|rel|public.class_files",
+        "n|type|public.class_files",
+        "n|rel|public.class_files_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_joining_details"
+      ],
+      "writes": [
+        "s|tbl|public.class_joining_details",
+        "n|tbl|public.class_joining_details",
+        "e|tbl|public.class_joining_details",
+        "n|rel|public.class_joining_details",
+        "n|type|public.class_joining_details",
+        "n|rel|public.class_joining_details_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_plan_lessons"
+      ],
+      "writes": [
+        "s|tbl|public.class_plan_lessons",
+        "n|tbl|public.class_plan_lessons",
+        "e|tbl|public.class_plan_lessons",
+        "n|rel|public.class_plan_lessons",
+        "n|type|public.class_plan_lessons",
+        "n|rel|public.class_plan_lessons_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "certificates",
+        "class_id"
+      ],
+      "writes": [
+        "s|col|public.certificates.class_id",
+        "n|col|public.certificates.class_id",
+        "e|col|public.certificates.class_id"
+      ],
+      "reads": [
+        "n|tbl|public.certificates",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "certificates",
+        "class_name"
+      ],
+      "writes": [
+        "s|col|public.certificates.class_name",
+        "n|col|public.certificates.class_name",
+        "e|col|public.certificates.class_name"
+      ],
+      "reads": [
+        "n|tbl|public.certificates",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "certificates",
+        "class_time_zone"
+      ],
+      "writes": [
+        "s|col|public.certificates.class_time_zone",
+        "n|col|public.certificates.class_time_zone",
+        "e|col|public.certificates.class_time_zone"
+      ],
+      "reads": [
+        "n|tbl|public.certificates",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "certificates",
+        "class_sessions"
+      ],
+      "writes": [
+        "s|col|public.certificates.class_sessions",
+        "n|col|public.certificates.class_sessions",
+        "e|col|public.certificates.class_sessions"
+      ],
+      "reads": [
+        "n|tbl|public.certificates",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "certificates",
+        "emailed_at"
+      ],
+      "writes": [
+        "s|col|public.certificates.emailed_at",
+        "n|col|public.certificates.emailed_at",
+        "e|col|public.certificates.emailed_at"
+      ],
+      "reads": [
+        "n|tbl|public.certificates",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "class_files",
+        "class_files_class_id_media_asset_id_index"
+      ],
+      "writes": [
+        "s|idx|public.class_files_class_id_media_asset_id_index",
+        "n|idx|public.class_files_class_id_media_asset_id_index",
+        "e|idx|public.class_files_class_id_media_asset_id_index",
+        "n|rel|public.class_files_class_id_media_asset_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.class_files",
+        "n|sch|public",
+        "n|col|public.class_files.class_id",
+        "n|col|public.class_files.media_asset_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "class_files",
+        "class_files_class_id_block_id_position_index"
+      ],
+      "writes": [
+        "s|idx|public.class_files_class_id_block_id_position_index",
+        "n|idx|public.class_files_class_id_block_id_position_index",
+        "e|idx|public.class_files_class_id_block_id_position_index",
+        "n|rel|public.class_files_class_id_block_id_position_index"
+      ],
+      "reads": [
+        "n|tbl|public.class_files",
+        "n|sch|public",
+        "n|col|public.class_files.class_id",
+        "n|col|public.class_files.block_id",
+        "n|col|public.class_files.position"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "class_plan_lessons",
+        "class_plan_lessons_block_id_index"
+      ],
+      "writes": [
+        "s|idx|public.class_plan_lessons_block_id_index",
+        "n|idx|public.class_plan_lessons_block_id_index",
+        "e|idx|public.class_plan_lessons_block_id_index",
+        "n|rel|public.class_plan_lessons_block_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.class_plan_lessons",
+        "n|sch|public",
+        "n|col|public.class_plan_lessons.block_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "class_plan_lessons",
+        "class_plan_lessons_lesson_id_index"
+      ],
+      "writes": [
+        "s|idx|public.class_plan_lessons_lesson_id_index",
+        "n|idx|public.class_plan_lessons_lesson_id_index",
+        "e|idx|public.class_plan_lessons_lesson_id_index",
+        "n|rel|public.class_plan_lessons_lesson_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.class_plan_lessons",
+        "n|sch|public",
+        "n|col|public.class_plan_lessons.lesson_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_files"
+      ],
+      "writes": [
+        "s|fk|public.class_files.class_files_class_id_classes_id_fkey",
+        "n|fk|public.class_files.class_files_class_id_classes_id_fkey",
+        "e|fk|public.class_files.class_files_class_id_classes_id_fkey",
+        "n|con|public.class_files.class_files_class_id_classes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_files",
+        "n|sch|public",
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.class_files.class_id",
+        "n|col|public.classes.id",
+        "e|uniqueness|public.classes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_files"
+      ],
+      "writes": [
+        "s|fk|public.class_files.class_files_block_id_class_blocks_id_fkey",
+        "n|fk|public.class_files.class_files_block_id_class_blocks_id_fkey",
+        "e|fk|public.class_files.class_files_block_id_class_blocks_id_fkey",
+        "n|con|public.class_files.class_files_block_id_class_blocks_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_files",
+        "n|sch|public",
+        "n|tbl|public.class_blocks",
+        "n|sch|public",
+        "n|col|public.class_files.block_id",
+        "n|col|public.class_blocks.id",
+        "e|uniqueness|public.class_blocks.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_files"
+      ],
+      "writes": [
+        "s|fk|public.class_files.class_files_media_asset_id_media_assets_id_fkey",
+        "n|fk|public.class_files.class_files_media_asset_id_media_assets_id_fkey",
+        "e|fk|public.class_files.class_files_media_asset_id_media_assets_id_fkey",
+        "n|con|public.class_files.class_files_media_asset_id_media_assets_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_files",
+        "n|sch|public",
+        "n|tbl|public.media_assets",
+        "n|sch|public",
+        "n|col|public.class_files.media_asset_id",
+        "n|col|public.media_assets.id",
+        "e|uniqueness|public.media_assets.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_files"
+      ],
+      "writes": [
+        "s|fk|public.class_files.class_files_created_by_users_id_fkey",
+        "n|fk|public.class_files.class_files_created_by_users_id_fkey",
+        "e|fk|public.class_files.class_files_created_by_users_id_fkey",
+        "n|con|public.class_files.class_files_created_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_files",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.class_files.created_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_joining_details"
+      ],
+      "writes": [
+        "s|fk|public.class_joining_details.class_joining_details_class_id_classes_id_fkey",
+        "n|fk|public.class_joining_details.class_joining_details_class_id_classes_id_fkey",
+        "e|fk|public.class_joining_details.class_joining_details_class_id_classes_id_fkey",
+        "n|con|public.class_joining_details.class_joining_details_class_id_classes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_joining_details",
+        "n|sch|public",
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.class_joining_details.class_id",
+        "n|col|public.classes.id",
+        "e|uniqueness|public.classes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_joining_details"
+      ],
+      "writes": [
+        "s|fk|public.class_joining_details.class_joining_details_updated_by_users_id_fkey",
+        "n|fk|public.class_joining_details.class_joining_details_updated_by_users_id_fkey",
+        "e|fk|public.class_joining_details.class_joining_details_updated_by_users_id_fkey",
+        "n|con|public.class_joining_details.class_joining_details_updated_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_joining_details",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.class_joining_details.updated_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_plan_lessons"
+      ],
+      "writes": [
+        "s|fk|public.class_plan_lessons.class_plan_lessons_class_id_classes_id_fkey",
+        "n|fk|public.class_plan_lessons.class_plan_lessons_class_id_classes_id_fkey",
+        "e|fk|public.class_plan_lessons.class_plan_lessons_class_id_classes_id_fkey",
+        "n|con|public.class_plan_lessons.class_plan_lessons_class_id_classes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_plan_lessons",
+        "n|sch|public",
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.class_plan_lessons.class_id",
+        "n|col|public.classes.id",
+        "e|uniqueness|public.classes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_plan_lessons"
+      ],
+      "writes": [
+        "s|fk|public.class_plan_lessons.class_plan_lessons_lesson_id_lessons_id_fkey",
+        "n|fk|public.class_plan_lessons.class_plan_lessons_lesson_id_lessons_id_fkey",
+        "e|fk|public.class_plan_lessons.class_plan_lessons_lesson_id_lessons_id_fkey",
+        "n|con|public.class_plan_lessons.class_plan_lessons_lesson_id_lessons_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_plan_lessons",
+        "n|sch|public",
+        "n|tbl|public.lessons",
+        "n|sch|public",
+        "n|col|public.class_plan_lessons.lesson_id",
+        "n|col|public.lessons.id",
+        "e|uniqueness|public.lessons.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_plan_lessons"
+      ],
+      "writes": [
+        "s|fk|public.class_plan_lessons.class_plan_lessons_block_id_class_blocks_id_fkey",
+        "n|fk|public.class_plan_lessons.class_plan_lessons_block_id_class_blocks_id_fkey",
+        "e|fk|public.class_plan_lessons.class_plan_lessons_block_id_class_blocks_id_fkey",
+        "n|con|public.class_plan_lessons.class_plan_lessons_block_id_class_blocks_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_plan_lessons",
+        "n|sch|public",
+        "n|tbl|public.class_blocks",
+        "n|sch|public",
+        "n|col|public.class_plan_lessons.block_id",
+        "n|col|public.class_blocks.id",
+        "e|uniqueness|public.class_blocks.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_plan_lessons"
+      ],
+      "writes": [
+        "s|fk|public.class_plan_lessons.class_plan_lessons_created_by_users_id_fkey",
+        "n|fk|public.class_plan_lessons.class_plan_lessons_created_by_users_id_fkey",
+        "e|fk|public.class_plan_lessons.class_plan_lessons_created_by_users_id_fkey",
+        "n|con|public.class_plan_lessons.class_plan_lessons_created_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_plan_lessons",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.class_plan_lessons.created_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "certificates"
+      ],
+      "writes": [
+        "s|fk|public.certificates.certificates_class_id_classes_id_fkey",
+        "n|fk|public.certificates.certificates_class_id_classes_id_fkey",
+        "e|fk|public.certificates.certificates_class_id_classes_id_fkey",
+        "n|con|public.certificates.certificates_class_id_classes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.certificates",
+        "n|sch|public",
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.certificates.class_id",
+        "n|col|public.classes.id",
+        "e|uniqueness|public.classes.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "class_files",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "class_joining_details",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "class_plan_lessons",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "block_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "media_asset_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "class_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "updated_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "lesson_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "block_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "certificates",
+        "name": "class_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "certificates",
+        "name": "class_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "certificates",
+        "name": "class_time_zone",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "certificates",
+        "name": "class_sessions",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "certificates",
+        "name": "emailed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_files_class_id_media_asset_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "class_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "media_asset_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_files_class_id_block_id_position_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "class_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "block_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "position",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_plan_lessons_block_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "block_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_plan_lessons_lesson_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "lesson_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_files_class_id_classes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "class_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "classes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_files_block_id_class_blocks_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "block_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "class_blocks",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_files_media_asset_id_media_assets_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "media_asset_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media_assets",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_files_created_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "class_joining_details_class_id_classes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "class_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "classes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "class_joining_details_updated_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updated_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_plan_lessons_class_id_classes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "class_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "classes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_plan_lessons_lesson_id_lessons_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "lesson_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "lessons",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_plan_lessons_block_id_class_blocks_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "block_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "class_blocks",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_plan_lessons_created_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "certificates",
+        "name": "certificates_class_id_classes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "class_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "classes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_plan_lessons",
+        "name": "class_plan_lessons_pkey",
+        "columns": [
+          "class_id",
+          "lesson_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_files",
+        "name": "class_files_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_joining_details",
+        "name": "class_joining_details_pkey",
+        "columns": [
+          "class_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}
