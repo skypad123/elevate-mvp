@@ -411,3 +411,14 @@ specification and put to the author.
   changes still needs the author's sign-off before the release; it carries
   the comment "drafted by Claude; needs the author's sign-off before the
   release", which the deploy checklist searches for.
+
+## The Chinese sentence the build added (2026-11-30)
+
+- **Question:** does the author sign off the one Chinese sentence the
+  build added, `learnerCertificate.verify.classBody`, which the public
+  verify page shows for a class certificate?
+- **Answer:** signed off, on 2026-11-30.
+- **What follows.** Its comment in `learnerCertificate.zh.ts` reads
+  "drafted by Claude; signed off by the author on 2026-11-30", and no
+  comment that reads "needs the author's sign-off before the release" is
+  left under `packages/i18n/src/messages`.

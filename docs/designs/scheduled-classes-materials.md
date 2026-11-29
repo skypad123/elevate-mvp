@@ -7430,9 +7430,9 @@ build, which is a step of the staging rollout.
   in `apps/learner/src/__tests__/class-certificate.test.tsx`.
 - **7.7, the Chinese text:** The Chinese sentence of
   `learnerCertificate.verify.classBody` was drafted by Claude on 2026-11-29
-  and needs the author's sign-off before the release. Its comment in
-  `learnerCertificate.zh.ts` says so, in the words the deploy checklist
-  searches for.
+  and needed the author's sign-off before the release. The author signed
+  it off on 2026-11-30, and its comment in `learnerCertificate.zh.ts` now
+  reads "drafted by Claude; signed off by the author on 2026-11-30".
 - **7.13:** `applyClassUpdate` starts the invalidation of the page key
   without waiting for it, since the function returns `void`.
 - **7.20:** The props type is exported as `LessonPlayerProps`. The
