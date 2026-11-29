@@ -72,8 +72,9 @@ function putWithProgress(
 }
 
 /**
- * Picks a file, asks the API for an upload target, uploads it (Mux UpChunk or a plain PUT), then
- * polls the asset until the provider reports it ready.
+ * Picks a file, asks the API for an upload target and uploads it. After a plain PUT it asks the
+ * API to complete the upload, and polls only if the asset is not ready yet. A Mux upload
+ * (UpChunk) is polled until the provider reports it ready.
  */
 export function MediaUploader({
   api,
@@ -153,7 +154,20 @@ export function MediaUploader({
         await putWithProgress(instructions.uploadUrl, file, (percent) =>
           setPhase({ kind: 'uploading', percent, instructions }),
         )
-        pollUntilReady(instructions.asset.id)
+        // The API marks a stored file ready only when asked to complete the upload. Until it
+        // answers, the button keeps its uploading state.
+        const { asset } = await unwrap(
+          await api.media.assets[':id'].complete.$post({ param: { id: instructions.asset.id } }),
+        )
+        if (asset.status === 'ready') {
+          stopPolling()
+          setPhase({ kind: 'idle' })
+          onChange(asset)
+        } else {
+          // Not reached today: `complete` answers a ready asset or refuses. Polling keeps an end
+          // state if the route ever answers an asset that is still processing.
+          pollUntilReady(asset.id)
+        }
       } else {
         // Mux: render the uploader, which streams the file; we poll once it reports success.
         setPhase({ kind: 'uploading', percent: 0, instructions })
