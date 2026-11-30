@@ -9,6 +9,7 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import type { Env } from '../../env'
 import {
   assertSafeKey,
+  contentDisposition,
   isPublicKey,
   mimeFromKey,
   type StorageProvider,
@@ -118,7 +119,11 @@ export class S3Storage implements StorageProvider {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }))
   }
 
-  async getUrl(key: string, ttlSeconds = DEFAULT_TTL): Promise<string> {
+  async getUrl(
+    key: string,
+    ttlSeconds = DEFAULT_TTL,
+    options: { downloadName?: string } = {},
+  ): Promise<string> {
     assertSafeKey(key)
     if (isPublicKey(key)) return `${this.publicBaseUrl ?? `${this.apiUrl}/api/files`}/${key}`
     return getSignedUrl(
@@ -127,6 +132,9 @@ export class S3Storage implements StorageProvider {
         Bucket: this.bucket,
         Key: key,
         ResponseContentType: mimeFromKey(key),
+        ...(options.downloadName
+          ? { ResponseContentDisposition: contentDisposition(options.downloadName) }
+          : {}),
       }),
       { expiresIn: ttlSeconds },
     )

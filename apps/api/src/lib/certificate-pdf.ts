@@ -14,6 +14,81 @@ export type CertificateInput = {
   issuedAt: Date
   verifyUrl: string
   token: string
+  /**
+   * A class certificate's class, in the shape of `CertificateView.class`: its name, its time zone
+   * and its sessions as ISO strings, earliest first. Absent or null on a self-paced certificate.
+   */
+  class?: CertificateClass | null
+}
+
+/** The class on a class certificate; the shape of `CertificateView.class`. */
+export type CertificateClass = {
+  name: string
+  timeZone: string
+  sessions: { startsAt: string; endsAt: string }[]
+}
+
+/**
+ * The dates and session count of a class certificate's class line, such as
+ * `3 March 2027 to 24 March 2027, 4 sessions`: the earliest start and the latest end, in the
+ * class's time zone, one date alone when the two are the same day. An empty list answers ''.
+ */
+export function classDatesLabel(cls: {
+  timeZone: string
+  sessions: { startsAt: string; endsAt: string }[]
+}): string {
+  if (cls.sessions.length === 0) return ''
+  let first = Number.POSITIVE_INFINITY
+  let last = Number.NEGATIVE_INFINITY
+  for (const session of cls.sessions) {
+    first = Math.min(first, new Date(session.startsAt).getTime())
+    last = Math.max(last, new Date(session.endsAt).getTime())
+  }
+  const format = (ms: number) =>
+    new Date(ms).toLocaleDateString('en-SG', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: cls.timeZone,
+    })
+  const from = format(first)
+  const to = format(last)
+  const dates = from === to ? from : `${from} to ${to}`
+  const count = cls.sessions.length === 1 ? '1 session' : `${cls.sessions.length} sessions`
+  return `${dates}, ${count}`
+}
+
+/**
+ * The class line, `<name> (<tail>)`, fitted to `maxWidth`: at size 12, else at size 10, else with
+ * the name cut by code points and marked with `...` until it fits at size 10. A name cut to
+ * nothing leaves the tail alone, at size 10.
+ */
+export function fitClassLine(
+  name: string,
+  tail: string,
+  widthAt: (text: string, size: number) => number,
+  maxWidth: number,
+): { text: string; size: 12 | 10 } {
+  const join = (n: string) => (!n ? tail : !tail ? n : `${n} (${tail})`)
+  const line = join(name)
+  if (widthAt(line, 12) <= maxWidth) return { text: line, size: 12 }
+  if (widthAt(line, 10) <= maxWidth) return { text: line, size: 10 }
+  const points = [...name]
+  while (points.length > 0) {
+    points.pop()
+    while (points.length > 0 && /\s/.test(points[points.length - 1] as string)) points.pop()
+    if (points.length === 0) break
+    const candidate = join(`${points.join('')}...`)
+    if (widthAt(candidate, 10) <= maxWidth) return { text: candidate, size: 10 }
+  }
+  return { text: tail, size: 10 }
+}
+
+/** The footer sentence: S32's for a class certificate, today's for a self-paced one. */
+export function certificateFooter(hasClass: boolean): string {
+  return hasClass
+    ? 'Recorded as present at every session of this class, and completed the lessons it covers. Single tier, no scheme claim attached.'
+    : 'Elevate verifies completion of self-directed online courses. Single tier, no scheme claim attached.'
 }
 
 export type CertificateRenderOptions = {
@@ -208,7 +283,20 @@ export async function renderCertificatePdf(
     month: 'long',
     year: 'numeric',
   })
-  centre(dateLabel, textBold, 12, afterTitle - 60)
+  if (input.class) {
+    // The class line, in the picked font as the "taught by" line is; the issue date moves down.
+    const picked = await chain.pick(input.class.name, text)
+    const fit = fitClassLine(
+      picked.text,
+      classDatesLabel(input.class),
+      (t, size) => picked.font.widthOfTextAtSize(t, size),
+      width - 200,
+    )
+    if (fit.text) centre(fit.text, picked.font, fit.size, afterTitle - 60, COLORS.inkSecondary)
+    centre(dateLabel, textBold, 12, afterTitle - 84)
+  } else {
+    centre(dateLabel, textBold, 12, afterTitle - 60)
+  }
 
   // verification block
   const qr = await QRCode.toBuffer(input.verifyUrl, {
@@ -233,16 +321,13 @@ export async function renderCertificatePdf(
     font: text,
     color: COLORS.inkSecondary,
   })
-  page.drawText(
-    'Elevate verifies completion of self-directed online courses. Single tier, no scheme claim attached.',
-    {
-      x: 64,
-      y: 66,
-      size: 8,
-      font: text,
-      color: COLORS.inkSecondary,
-    },
-  )
+  page.drawText(certificateFooter(!!input.class), {
+    x: 64,
+    y: 66,
+    size: 8,
+    font: text,
+    color: COLORS.inkSecondary,
+  })
 
   return doc.save()
 }

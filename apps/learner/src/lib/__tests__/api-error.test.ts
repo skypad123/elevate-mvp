@@ -28,6 +28,60 @@ describe('errorMessage', () => {
     )
   })
 
+  it('words a closed lesson of a class seat from the reason in its details', () => {
+    const notStarted = new ApiError(403, 'lesson_not_open', 'English from the API', {
+      reason: 'not_started',
+      blockId: 'b1',
+    })
+    expect(errorMessage(notStarted, en)).toBe(
+      translate('en', 'apiError.lesson_not_open.not_started'),
+    )
+    expect(errorMessage(notStarted, zh)).toBe(
+      translate('zh', 'apiError.lesson_not_open.not_started'),
+    )
+    const cancelled = new ApiError(403, 'lesson_not_open', 'English from the API', {
+      reason: 'class_cancelled',
+      blockId: 'b1',
+    })
+    expect(errorMessage(cancelled, en)).toBe(
+      translate('en', 'apiError.lesson_not_open.class_cancelled'),
+    )
+  })
+
+  it('words a closed file of a class seat from the reason in its details', () => {
+    expect(
+      errorMessage(
+        new ApiError(403, 'file_not_open', 'English from the API', {
+          reason: 'class_cancelled',
+          blockId: null,
+        }),
+        en,
+      ),
+    ).toBe(translate('en', 'apiError.file_not_open.class_cancelled'))
+    expect(
+      errorMessage(
+        new ApiError(403, 'file_not_open', 'English from the API', {
+          reason: 'not_started',
+          blockId: null,
+        }),
+        en,
+      ),
+    ).toBe(translate('en', 'apiError.file_not_open.not_started'))
+  })
+
+  it('gives a closed lesson or file with no reason it words the plain sentence of its code', () => {
+    for (const code of ['lesson_not_open', 'file_not_open'] as const)
+      for (const details of [
+        undefined,
+        { reason: 'seat_inactive', blockId: 'b1' },
+        { reason: 'not_a_reason', blockId: 'b1' },
+      ]) {
+        const message = errorMessage(new ApiError(403, code, 'English from the API', details), en)
+        expect(message).toBe(translate('en', `apiError.${code}`))
+        expect(message).not.toBe('English from the API')
+      }
+  })
+
   it('formats the minimum charge from the details', () => {
     const error = new ApiError(422, 'below_minimum', 'x', { minimumCents: 100 })
     expect(errorMessage(error, en)).toBe(

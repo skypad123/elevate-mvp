@@ -1,4 +1,7 @@
-/** The in-app certificate screen, the certificate card and the public /c/[token] page. */
+/**
+ * The in-app certificate screens (learn/[enrollmentId]/certificate and the class certificate
+ * screen, class/[enrollmentId]/certificate), the certificate card and the public /c/[token] page.
+ */
 export const learnerCertificateEn = {
   // The learner's own certificate (learn/[enrollmentId]/certificate)
   'learnerCertificate.own.back': 'Back to course',
@@ -20,6 +23,13 @@ export const learnerCertificateEn = {
   // The caption above the public verify URL
   'learnerCertificate.own.verifyLink': 'Verify link',
 
+  // The learner's own class certificate (class/[enrollmentId]/certificate)
+  'learnerCertificate.ownClass.back': 'Back to your class',
+  // The class certificate isn't earned yet
+  'learnerCertificate.ownClass.notYet.title': 'You have not earned this certificate yet',
+  'learnerCertificate.ownClass.notYet.body':
+    'A class certificate needs the class to have ended, attendance at every session and every lesson finished. Your class page shows what is still missing.',
+
   // The public verify page (/c/[token])
   'learnerCertificate.verify.loadFailed.title': 'Could not check this certificate',
   'learnerCertificate.verify.revoked.title': 'Certificate revoked',
@@ -34,6 +44,10 @@ export const learnerCertificateEn = {
   // {name}: the learner's name as printed on the certificate
   'learnerCertificate.verify.body':
     'Elevate confirms this certificate is genuine: it was issued when {name} completed every lesson and passed every quiz in this course. Anyone with this link can check it, no account needed.',
+  // The same, for a class certificate, which rests on attendance and the class's lessons only.
+  // {name}: the learner's name as printed on the certificate
+  'learnerCertificate.verify.classBody':
+    'Elevate confirms this certificate is genuine: it was issued when {name} was recorded as present at every session of this class and completed the lessons it covers. Anyone with this link can check it, no account needed.',
   'learnerCertificate.verify.viewCourse': 'View the course',
 
   // The certificate card, the on-screen twin of the (English) PDF
@@ -54,4 +68,11 @@ export const learnerCertificateEn = {
   // The shared message. {course}: the course title; {url}: the verify link
   'learnerCertificate.card.shareMessage':
     'I completed “{course}” on Elevate. Verify it here: {url}',
+  // The class line of a class certificate, on the card and the verify page. {name} is the class's
+  // name; {start}, {end} and {date} are days in the class's time zone.
+  'learnerCertificate.card.class': 'Class: {name}, {start} – {end}',
+  'learnerCertificate.card.classOneDay': 'Class: {name}, {date}',
+  // {count} is the number of sessions the certificate records
+  'learnerCertificate.card.sessions.one': '{count} session',
+  'learnerCertificate.card.sessions.other': '{count} sessions',
 } as const

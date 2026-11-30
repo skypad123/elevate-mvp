@@ -123,6 +123,12 @@ export type CertificateView = {
   learnerName: string
   courseTitle: string
   teacherName: string
+  /**
+   * A class certificate's class, as recorded on the certificate when it was issued (D13): its
+   * name, its time zone and the sessions it was earned on, earliest first, as ISO strings. Null
+   * for a self-paced certificate.
+   */
+  class: { name: string; timeZone: string; sessions: { startsAt: string; endsAt: string }[] } | null
   issuedAt: string
   revokedAt: string | null
   verifyUrl: string
