@@ -56,7 +56,7 @@ with a new address, then approve it and run the legal-name check in Support
 Each teaching profile has its own course site ([ADR 016](../adr/016-course-sites.md)), so the learner
 app needs a name in front of `localhost`: `http://<address>.localhost:8081`. Browsers send every
 `*.localhost` name to this machine, so there is nothing to set up. The seed's addresses come from the
-demo names, such as `mei-lin-tan` and `kiln-co-studio`; Support shows each profile's. Plain
+demo names, such as `mei-lin-tan` and `kiln-and-co-studio`; Support shows each profile's. Plain
 `http://localhost:8081` shows the "no course site here" page.
 
 Hover previews need Mux. With the default local video driver no clip is made.

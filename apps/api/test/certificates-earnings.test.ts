@@ -119,7 +119,9 @@ describe('certificates', () => {
     expect(verify.body.valid).toBe(true)
     expect(verify.body.certificate.teacherName).toBe('Daniel Goh')
     expect(verify.body.certificate.class).toBeNull()
-    expect(verify.body.courseSlug).toBe('sourdough-from-scratch')
+    expect(verify.body.courseUrl).toMatch(
+      /^http:\/\/[a-z0-9-]+\.learner\.test\/course\/sourdough-from-scratch$/,
+    )
 
     const pdf = await t.app.request(`/api/certificates/${token}/pdf`)
     expect(pdf.status).toBe(200)

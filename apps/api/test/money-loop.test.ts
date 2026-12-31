@@ -298,7 +298,12 @@ describe('money loop', () => {
   it('7. anyone can verify the certificate and open the PDF without signing in', async () => {
     const verify = await t.api('GET', `/api/certificates/verify/${certificateToken}`)
     expect(verify.status).toBe(200)
-    expect(verify.body).toMatchObject({ valid: true, courseSlug })
+    expect(verify.body).toMatchObject({
+      valid: true,
+      courseUrl: expect.stringMatching(
+        new RegExp(`^http://[a-z0-9-]+\\.learner\\.test/course/${courseSlug}$`),
+      ),
+    })
     expect(verify.body.certificate.learnerName).toBe('Amira Binte Rahman')
     const pdf = await t.app.request(`/api/certificates/${certificateToken}/pdf`)
     expect(pdf.status).toBe(200)
