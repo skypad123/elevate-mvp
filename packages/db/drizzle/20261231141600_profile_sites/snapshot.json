@@ -1,0 +1,294 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "bd747a07-775b-4cc2-b0fb-a0341f3a823e",
+  "prevIds": [
+    "89824eb5-e7bb-434c-8cf1-c07ad9d29278"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "magic_links",
+        "profile_id"
+      ],
+      "writes": [
+        "s|col|public.magic_links.profile_id",
+        "n|col|public.magic_links.profile_id",
+        "e|col|public.magic_links.profile_id"
+      ],
+      "reads": [
+        "n|tbl|public.magic_links",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "sessions",
+        "profile_id"
+      ],
+      "writes": [
+        "s|col|public.sessions.profile_id",
+        "n|col|public.sessions.profile_id",
+        "e|col|public.sessions.profile_id"
+      ],
+      "reads": [
+        "n|tbl|public.sessions",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "profiles",
+        "site_slug"
+      ],
+      "writes": [
+        "s|col|public.profiles.site_slug",
+        "n|col|public.profiles.site_slug",
+        "e|col|public.profiles.site_slug"
+      ],
+      "reads": [
+        "n|tbl|public.profiles",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "profiles"
+      ],
+      "writes": [
+        "s|uq|public.profiles.profiles_site_slug_key",
+        "n|uq|public.profiles.profiles_site_slug_key",
+        "e|uq|public.profiles.profiles_site_slug_key",
+        "n|con|public.profiles.profiles_site_slug_key",
+        "n|rel|public.profiles_site_slug_key"
+      ],
+      "reads": [
+        "n|tbl|public.profiles",
+        "n|sch|public",
+        "n|col|public.profiles.site_slug"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "magic_links"
+      ],
+      "writes": [
+        "s|fk|public.magic_links.magic_links_profile_id_profiles_id_fkey",
+        "n|fk|public.magic_links.magic_links_profile_id_profiles_id_fkey",
+        "e|fk|public.magic_links.magic_links_profile_id_profiles_id_fkey",
+        "n|con|public.magic_links.magic_links_profile_id_profiles_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.magic_links",
+        "n|sch|public",
+        "n|tbl|public.profiles",
+        "n|sch|public",
+        "n|col|public.magic_links.profile_id",
+        "n|col|public.profiles.id",
+        "e|uniqueness|public.profiles.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "sessions"
+      ],
+      "writes": [
+        "s|fk|public.sessions.sessions_profile_id_profiles_id_fkey",
+        "n|fk|public.sessions.sessions_profile_id_profiles_id_fkey",
+        "e|fk|public.sessions.sessions_profile_id_profiles_id_fkey",
+        "n|con|public.sessions.sessions_profile_id_profiles_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.sessions",
+        "n|sch|public",
+        "n|tbl|public.profiles",
+        "n|sch|public",
+        "n|col|public.sessions.profile_id",
+        "n|col|public.profiles.id",
+        "e|uniqueness|public.profiles.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "profiles"
+      ],
+      "writes": [
+        "s|ck|public.profiles.profiles_site_slug_format",
+        "n|ck|public.profiles.profiles_site_slug_format",
+        "e|ck|public.profiles.profiles_site_slug_format",
+        "n|con|public.profiles.profiles_site_slug_format"
+      ],
+      "reads": [
+        "n|tbl|public.profiles",
+        "n|sch|public",
+        "n|col|public.profiles.site_slug"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "profiles"
+      ],
+      "writes": [
+        "s|ck|public.profiles.profiles_approved_has_site",
+        "n|ck|public.profiles.profiles_approved_has_site",
+        "e|ck|public.profiles.profiles_approved_has_site",
+        "n|con|public.profiles.profiles_approved_has_site"
+      ],
+      "reads": [
+        "n|tbl|public.profiles",
+        "n|sch|public",
+        "n|col|public.profiles.status",
+        "n|col|public.profiles.site_slug"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "magic_links",
+        "name": "profile_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sessions",
+        "name": "profile_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profiles",
+        "name": "site_slug",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "magic_links",
+        "name": "magic_links_profile_id_profiles_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "profile_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "profiles",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "sessions",
+        "name": "sessions_profile_id_profiles_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "profile_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "profiles",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profiles",
+        "name": "profiles_site_slug_key",
+        "nameExplicit": false,
+        "columns": [
+          "site_slug"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profiles",
+        "name": "profiles_site_slug_format",
+        "value": "\"site_slug\" ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(\"site_slug\") between 3 and 40",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profiles",
+        "name": "profiles_approved_has_site",
+        "value": "\"status\" <> 'approved' or \"site_slug\" is not null",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

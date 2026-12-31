@@ -4,6 +4,7 @@ import {
   type AuthUser,
   type MagicLinkRequest,
   type ProfileSummary,
+  siteUrl,
   type VerifyRequest,
   type VerifyResponse,
 } from '@elevate/core'
@@ -15,6 +16,7 @@ import { hmacHex, randomCode, randomToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
 import { trackEvent } from './audit.service'
+import type { Site } from './sites.service'
 
 const MAGIC_LINK_TTL_MS = 15 * 60 * 1000
 const MAGIC_LINK_MAX_PER_WINDOW = 5
@@ -22,8 +24,7 @@ const MAGIC_LINK_MAX_ATTEMPTS = 5
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const SESSION_TOUCH_MS = 60 * 60 * 1000
 
-export const PORTAL_NAMES: Record<Audience, string> = {
-  learner: 'Elevate',
+export const PORTAL_NAMES: Record<Exclude<Audience, 'learner'>, string> = {
   teach: 'Elevate Teach',
   support: 'Elevate Support',
 }
@@ -35,19 +36,40 @@ export class AuthService {
     return hmacHex(this.deps.env.SESSION_SECRET, value)
   }
 
-  portalUrl(audience: Audience): string {
-    const { env } = this.deps
-    return audience === 'teach'
-      ? env.TEACH_URL
-      : audience === 'support'
-        ? env.SUPPORT_URL
-        : env.LEARNER_URL
+  /**
+   * Where a link signs in, and the name its email uses. A learner signs in on one profile's
+   * course site, which is named after the profile; there is no Elevate-wide learner sign-in.
+   */
+  private async signInTarget(
+    audience: Audience,
+    site: Site | null,
+  ): Promise<{ url: string; name: string; profileId: string | null }> {
+    const { db, env } = this.deps
+    if (audience !== 'learner')
+      return {
+        url: audience === 'teach' ? env.TEACH_URL : env.SUPPORT_URL,
+        name: PORTAL_NAMES[audience],
+        profileId: null,
+      }
+    if (!site) throw errors.siteNotFound()
+    const profile = await db.query.profiles.findFirst({
+      where: { id: site.profileId },
+      columns: { displayName: true },
+    })
+    if (!profile) throw errors.siteNotFound()
+    return {
+      url: siteUrl(env.LEARNER_URL, site.slug),
+      name: profile.displayName,
+      profileId: site.profileId,
+    }
   }
 
   async requestMagicLink(
     input: MagicLinkRequest,
+    site: Site | null,
   ): Promise<{ ok: true; dev?: { code: string; link: string } }> {
     const { db, env, mailer, now } = this.deps
+    const target = await this.signInTarget(input.audience, site)
     const since = new Date(now().getTime() - MAGIC_LINK_TTL_MS)
     const [recent] = await db
       .select({ count: sql<number>`count(*)::int` })
@@ -60,13 +82,14 @@ export class AuthService {
     await db.insert(s.magicLinks).values({
       email: input.email,
       audience: input.audience,
+      profileId: target.profileId,
       tokenHash: this.hash(token),
       codeHash: this.hash(code),
       redirectPath: input.redirectPath ?? null,
       expiresAt: new Date(now().getTime() + MAGIC_LINK_TTL_MS),
     })
 
-    const url = new URL('/verify', this.portalUrl(input.audience))
+    const url = new URL('/verify', target.url)
     url.searchParams.set('token', token)
     if (input.redirectPath) url.searchParams.set('redirect', input.redirectPath)
     // Opens /verify in the language of the page that asked; nothing is added when none was sent.
@@ -78,7 +101,7 @@ export class AuthService {
         to: input.email,
         link,
         code,
-        portalName: PORTAL_NAMES[input.audience],
+        portalName: target.name,
         expiresMinutes: MAGIC_LINK_TTL_MS / 60000,
         // In the language of the page that asked, which has no account language to go by yet.
         locale: input.locale ?? 'en',
@@ -91,18 +114,22 @@ export class AuthService {
 
   async verify(
     input: VerifyRequest,
+    site: Site | null,
     userAgent?: string,
   ): Promise<VerifyResponse & { redirectPath: string | null }> {
     const { db, now } = this.deps
     const current = now()
 
+    // A link or code works only where it was asked for: on that profile's site, or in the portals.
+    // Anywhere else it is as unknown as a made-up one, and it is not used up.
+    const here = { profileId: site ? site.profileId : { isNull: true as const } }
     const link =
       'token' in input
         ? await db.query.magicLinks.findFirst({
-            where: { tokenHash: this.hash(input.token), consumedAt: { isNull: true } },
+            where: { tokenHash: this.hash(input.token), consumedAt: { isNull: true }, ...here },
           })
         : await db.query.magicLinks.findFirst({
-            where: { email: input.email, consumedAt: { isNull: true } },
+            where: { email: input.email, consumedAt: { isNull: true }, ...here },
             orderBy: { createdAt: 'desc' },
           })
 
@@ -175,7 +202,10 @@ export class AuthService {
       properties: { audience: link.audience, locale: input.locale ?? null },
     })
 
-    const session = await this.createSession(user.id, link.audience, userAgent)
+    const session = await this.createSession(user.id, link.audience, {
+      profileId: link.profileId,
+      userAgent,
+    })
     return { ...session, user: authUser, redirectPath: link.redirectPath }
   }
 
@@ -196,7 +226,7 @@ export class AuthService {
   async createSession(
     userId: string,
     audience: Audience,
-    userAgent?: string,
+    options: { profileId?: string | null; userAgent?: string } = {},
   ): Promise<{ token: string; expiresAt: string }> {
     const token = randomToken(32)
     const expiresAt = new Date(this.deps.now().getTime() + SESSION_TTL_MS)
@@ -204,8 +234,9 @@ export class AuthService {
     await this.deps.db.insert(s.sessions).values({
       userId,
       audience,
+      profileId: options.profileId ?? null,
       tokenHash: this.hash(token),
-      userAgent: userAgent?.slice(0, 512) ?? null,
+      userAgent: options.userAgent?.slice(0, 512) ?? null,
       expiresAt,
       lastSeenAt: now,
       // The sign-in time. Written from the app clock, like every check that reads it.
@@ -233,6 +264,7 @@ export class AuthService {
       sessionId: session.id,
       audience: session.audience,
       signedInAt: session.createdAt,
+      siteProfileId: session.profileId,
     }
   }
 

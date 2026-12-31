@@ -33,6 +33,7 @@ import {
   PaymentsService,
 } from './payments.service'
 import type { Tx } from './seat-refunds.service'
+import { profileSiteUrl } from './sites.service'
 
 /**
  * Seats taken in a class: its enrollments that are `active`, or `pending_payment` with a
@@ -435,6 +436,7 @@ export class ClassCheckoutService {
       classId: row.id,
       refundTermsVersion: input.termsVersion,
     }
+    const learnerUrl = await profileSiteUrl(this.deps, row.profileId)
     let session: { id: string; url: string }
     try {
       session = await payments.createCheckoutSession({
@@ -449,8 +451,8 @@ export class ClassCheckoutService {
         applicationFeeCents: q.applicationFeeCents,
         destinationAccountId: account.stripeAccountId,
         customerEmail: user.email,
-        successUrl: `${env.LEARNER_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}${lang}`,
-        cancelUrl: `${env.LEARNER_URL}/course/${row.course.slug}?class=${row.id}&checkout=cancelled${lang}`,
+        successUrl: `${learnerUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}${lang}`,
+        cancelUrl: `${learnerUrl}/course/${row.course.slug}?class=${row.id}&checkout=cancelled${lang}`,
         locale: input.locale,
         replacesSessionId: previousSessionId ?? undefined,
         allowedPaymentMethods: CLASS_PAYMENT_METHODS,

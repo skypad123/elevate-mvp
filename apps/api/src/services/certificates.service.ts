@@ -9,6 +9,7 @@ import { certificateToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
 import type { SessionUser } from '../middleware/auth'
 import { recordAudit, trackEvent } from './audit.service'
+import { profileSiteUrl } from './sites.service'
 
 export type CertificateRow = typeof s.certificates.$inferSelect
 
@@ -35,6 +36,10 @@ export function classOfCertificate(row: CertificateRow): CertificateView['class'
 export class CertificatesService {
   constructor(private readonly deps: Deps) {}
 
+  /**
+   * On the learner domain itself, not on the profile's site: a certificate is printed and must
+   * still check out if the profile's address changes (ADR 016).
+   */
   verifyUrl(token: string): string {
     return `${this.deps.env.LEARNER_URL}/c/${token}`
   }
@@ -133,7 +138,7 @@ export class CertificatesService {
           translate(lang, 'email.certificate.verify', { url: this.verifyUrl(token) }),
         ],
         cta: {
-          href: `${env.LEARNER_URL}/learn/${enrollmentId}/certificate`,
+          href: `${await profileSiteUrl(this.deps, enrollment.course.profileId)}/learn/${enrollmentId}/certificate`,
           label: translate(lang, 'email.certificate.button'),
         },
       }),

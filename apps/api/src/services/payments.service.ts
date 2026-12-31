@@ -26,6 +26,7 @@ import { recordAudit, trackEvent } from './audit.service'
 import { seatsTaken } from './class-checkout.service'
 import { MediaService } from './media.service'
 import { SeatRefundsService, type Tx } from './seat-refunds.service'
+import { profileSiteUrl, type Site } from './sites.service'
 import { TransactionsService } from './transactions.service'
 
 type PromoRow = typeof s.promoCodes.$inferSelect
@@ -339,6 +340,8 @@ export class PaymentsService {
       await started()
       return { kind: 'redirect', url: current.url, sessionId: current.id }
     }
+    // Back to the site they are buying on (ADR 016).
+    const learnerUrl = await profileSiteUrl(this.deps, course.profileId)
     const session = await payments.createCheckoutSession({
       enrollmentId,
       payoutAccountId: account.id,
@@ -350,8 +353,8 @@ export class PaymentsService {
       applicationFeeCents: q.applicationFeeCents,
       destinationAccountId: account.stripeAccountId,
       customerEmail: user.email,
-      successUrl: `${env.LEARNER_URL}/checkout/success?session_id={CHECKOUT_SESSION_ID}${lang}`,
-      cancelUrl: `${env.LEARNER_URL}/course/${course.slug}?checkout=cancelled${lang}`,
+      successUrl: `${learnerUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}${lang}`,
+      cancelUrl: `${learnerUrl}/course/${course.slug}?checkout=cancelled${lang}`,
       locale,
       replacesSessionId: replaced ?? undefined,
       metadata,
@@ -434,7 +437,11 @@ export class PaymentsService {
   }
 
   /** Success-page poll and no-webhook fallback: re-read the session and run the same fulfilment. */
-  async syncSession(user: SessionUser, sessionId: string): Promise<CheckoutSyncResponse> {
+  async syncSession(
+    user: SessionUser,
+    site: Site,
+    sessionId: string,
+  ): Promise<CheckoutSyncResponse> {
     const { db, payments } = this.deps
     let session: CheckoutSessionResult | null = null
     let enrollment = await db.query.enrollments.findFirst({
@@ -447,7 +454,12 @@ export class PaymentsService {
       session = await payments.retrieveCheckoutSession(sessionId).catch(() => null)
       if (session) enrollment = await this.enrollmentForSession(sessionId, session.metadata)
     }
-    if (!enrollment || enrollment.userId !== user.id) throw errors.notFound('Checkout session')
+    if (
+      !enrollment ||
+      enrollment.userId !== user.id ||
+      enrollment.course.profileId !== site.profileId
+    )
+      throw errors.notFound('Checkout session')
     if (enrollment.classId) return this.syncClassSession(sessionId, enrollment, session)
     const paid = { status: 'paid', enrollmentId: enrollment.id, courseSlug: enrollment.course.slug }
     if (enrollment.status === 'active' && pointsHere) return paid as CheckoutSyncResponse
@@ -757,7 +769,7 @@ export class PaymentsService {
           translate(lang, 'email.receipt.start'),
         ],
         cta: {
-          href: `${env.LEARNER_URL}/learn/${enrollment.id}`,
+          href: `${await profileSiteUrl(this.deps, enrollment.course.profileId)}/learn/${enrollment.id}`,
           label: translate(lang, 'email.receipt.button'),
         },
       }),
@@ -789,7 +801,7 @@ export class PaymentsService {
     stripePaidAt: Date | null
     locale: Locale | null
   }): Promise<FulfilmentOutcome> {
-    const { db, env, mailer } = this.deps
+    const { db, mailer } = this.deps
     const { enrollment, classId, paymentValues } = input
     const now = this.deps.now()
     const promoCodeId = paymentValues.promoCodeId ?? null
@@ -923,7 +935,7 @@ export class PaymentsService {
         classReceiptEmail({
           to: input.to,
           locale: enrollment.user.locale ?? 'en',
-          learnerUrl: env.LEARNER_URL,
+          learnerUrl: await profileSiteUrl(this.deps, cls.profileId),
           enrollmentId: enrollment.id,
           class: cls,
           courseTitle: enrollment.course.title,
@@ -993,7 +1005,7 @@ export class PaymentsService {
     classId: string | null
   }): Promise<FulfilmentOutcome> {
     if (input.classId) return 'ignored'
-    const { env, payments, mailer, log } = this.deps
+    const { payments, mailer, log } = this.deps
     const reason = 'Duplicate payment: already enrolled through another checkout'
     const audit = (metadata: Record<string, unknown>) =>
       recordAudit(this.deps, {
@@ -1065,7 +1077,7 @@ export class PaymentsService {
         ...(kept
           ? {
               cta: {
-                href: `${env.LEARNER_URL}/learn/${input.enrollmentId}`,
+                href: `${await profileSiteUrl(this.deps, input.profileId)}/learn/${input.enrollmentId}`,
                 label: translate(lang, 'email.duplicate.button'),
               },
             }

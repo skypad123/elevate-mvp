@@ -27,6 +27,7 @@ import { errors, HttpError } from '../lib/errors'
 import type { SessionUser } from '../middleware/auth'
 import type { MailMessage } from '../providers/mailer'
 import { AttendanceService, NO_ATTENDANCE } from './attendance.service'
+import { profileSiteUrl } from './sites.service'
 import { TransactionsService } from './transactions.service'
 
 /** A database client or an open transaction: every method here runs inside its caller's. */
@@ -858,7 +859,8 @@ export class SeatRefundsService {
     }
     const lang = p.user.locale ?? 'en'
     const amountCents = row.learnerRefundCents ?? 0
-    const base = { to: p.user.email, locale: lang, learnerUrl: env.LEARNER_URL }
+    const learnerUrl = await profileSiteUrl(this.deps, p.profileId)
+    const base = { to: p.user.email, locale: lang, learnerUrl }
     const className = ctx.class.name
     let learner: MailMessage | null = null
     switch (row.kind) {
@@ -924,7 +926,7 @@ export class SeatRefundsService {
       classCancelledAttendedEmail({
         to: ctx.payment.user.email,
         locale: ctx.payment.user.locale ?? 'en',
-        learnerUrl: this.deps.env.LEARNER_URL,
+        learnerUrl: await profileSiteUrl(this.deps, ctx.payment.profileId),
         enrollmentId: row.enrollmentId,
         className: ctx.class.name,
       }),

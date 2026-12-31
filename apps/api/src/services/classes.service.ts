@@ -37,6 +37,7 @@ import { ClassJoiningService } from './class-joining.service'
 import { type ClassDetailsChange, ClassNoticesService } from './class-notices.service'
 import { ClassPlanService } from './class-plan.service'
 import type { Tx } from './seat-refunds.service'
+import { profileSiteUrl } from './sites.service'
 
 export type ClassRow = typeof s.classes.$inferSelect
 export type ClassBlockRow = typeof s.classBlocks.$inferSelect
@@ -534,12 +535,13 @@ export class ClassesService {
       const className = input.name ?? row.name
       const removedReason =
         published && plan && plan.removed.length > 0 ? (input.removalReason ?? null) : null
+      const learnerUrl = await profileSiteUrl(this.deps, actor.profileId)
       for (const seat of told) {
         await this.deps.mailer.send(
           classTimesChangedEmail({
             to: seat.email,
             locale: seat.locale ?? 'en',
-            learnerUrl: this.deps.env.LEARNER_URL,
+            learnerUrl,
             enrollmentId: seat.enrollmentId,
             className,
             timeZone: row.timeZone,

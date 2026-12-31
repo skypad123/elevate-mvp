@@ -16,7 +16,7 @@ export const authRoutes = (deps: Deps) => {
       rateLimit({ name: 'magic-link', limit: 300, windowMs: 15 * 60_000 }),
       validate('json', magicLinkRequestSchema),
       async (c) => {
-        const result = await auth.requestMagicLink(c.req.valid('json'))
+        const result = await auth.requestMagicLink(c.req.valid('json'), c.get('site'))
         return c.json(result, 200)
       },
     )
@@ -25,7 +25,11 @@ export const authRoutes = (deps: Deps) => {
       rateLimit({ name: 'verify', limit: 60, windowMs: 15 * 60_000 }),
       validate('json', verifyRequestSchema),
       async (c) => {
-        const result = await auth.verify(c.req.valid('json'), c.req.header('user-agent'))
+        const result = await auth.verify(
+          c.req.valid('json'),
+          c.get('site'),
+          c.req.header('user-agent'),
+        )
         return c.json(result, 200)
       },
     )

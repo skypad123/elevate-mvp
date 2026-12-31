@@ -14,6 +14,7 @@ export const USER_ERROR_CODES = [
   'reauth_required', // an action that needs a recent sign-in
   'forbidden', // no access, the generic case
   'not_found', // "<thing> not found"
+  'site_not_found', // no course site at this address (site.ts)
   'validation', // a field the app sent failed the API's schema
   'rate_limited', // too many requests from this client or account
   'payments_not_configured', // Stripe is not set up on this server

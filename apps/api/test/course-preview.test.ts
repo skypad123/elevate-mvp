@@ -1,4 +1,4 @@
-import { COURSE_PREVIEW, previewChangesLeft } from '@elevate/core'
+import { COURSE_PREVIEW, previewChangesLeft, SITE_HEADER } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -835,7 +835,13 @@ describe('with COURSE_PREVIEWS off', () => {
     expect(await ph.previewUrl(c)).toBeNull()
 
     const switchedOn = createApp({ ...p.deps, env: { ...p.deps.env, COURSE_PREVIEWS: true } })
-    const list = await switchedOn.request(`/api/catalog/courses?q=${encodeURIComponent(c.title)}`)
+    const course = await p.db.query.courses.findFirst({
+      where: { id: c.courseId },
+      with: { profile: true },
+    })
+    const list = await switchedOn.request(`/api/catalog/courses?q=${encodeURIComponent(c.title)}`, {
+      headers: { [SITE_HEADER]: course?.profile.siteSlug as string },
+    })
     const body = (await list.json()) as { items: Array<{ id: string; previewUrl: string | null }> }
     expect(body.items.find((i) => i.id === c.courseId)?.previewUrl).toBe(
       await p.storage.getUrl(c.key),

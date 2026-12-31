@@ -2,6 +2,7 @@ import type { EnrollmentSummary } from '@elevate/core'
 import { inArray } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { CatalogService } from './catalog.service'
+import type { Site } from './sites.service'
 
 export class EnrollmentsService {
   private readonly catalog: CatalogService
@@ -9,10 +10,10 @@ export class EnrollmentsService {
     this.catalog = new CatalogService(deps)
   }
 
-  /** My Learning. Progress counts live artefacts only, so a writer's drafts never move it. */
-  async listForUser(userId: string): Promise<EnrollmentSummary[]> {
+  /** My Learning on one profile's site: its courses only. Progress counts live artefacts only, so a writer's drafts never move it. */
+  async listForUser(userId: string, site: Site): Promise<EnrollmentSummary[]> {
     const rows = await this.deps.learnerDb.query.enrollments.findMany({
-      where: { userId },
+      where: { userId, course: { profileId: site.profileId } },
       orderBy: { updatedAt: 'desc' },
       with: {
         course: {

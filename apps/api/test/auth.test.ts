@@ -21,7 +21,8 @@ describe('magic link auth', () => {
     expect(r.status).toBe(200)
     const mail = t.mailer.last()
     expect(mail?.to).toBe('ada@example.com')
-    expect(mail?.subject).toContain('Elevate')
+    // the email is named after the teacher whose site was asked for
+    expect(mail?.subject).toContain('Fixture Site')
     const token = new URL(mail?.text.match(/https?:\/\/\S+/)?.[0] ?? '').searchParams.get('token')
     expect(token).toBeTruthy()
     expect(mail?.text).toMatch(/\b\d{6}\b/)
@@ -308,7 +309,7 @@ describe('the account language', () => {
     expect(zh?.html).toContain('<html lang="zh">')
     expect(zh?.subject).toBe(
       translate('zh', 'email.signIn.subject', {
-        portal: 'Elevate',
+        portal: 'Fixture Site',
         code: zh?.subject.match(/\d{3} \d{3}/)?.[0] ?? '',
       }),
     )
@@ -317,7 +318,7 @@ describe('the account language', () => {
     })
     const none = a.mailer.last()
     expect(none?.html).toContain('<html lang="en">')
-    expect(none?.subject).toMatch(/^Your Elevate sign-in code: \d{3} \d{3}$/)
+    expect(none?.subject).toMatch(/^Your Fixture Site sign-in code: \d{3} \d{3}$/)
   })
 
   it('records a sign_in event with the language, and none for a refused Support sign-in', async () => {

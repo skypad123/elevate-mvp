@@ -5,6 +5,7 @@ import { validate } from '../lib/validate'
 import { type AppEnv, ensureUser, requireUser, uuidParam } from '../middleware/auth'
 import { requireClasses } from '../middleware/classes-enabled'
 import { rateLimit } from '../middleware/rate-limit'
+import { ensureSite, onSite, requireSite } from '../middleware/site'
 import { AttendanceService } from '../services/attendance.service'
 import { ClassCertificatesService } from '../services/class-certificates.service'
 import { ClassLearningService } from '../services/class-learning.service'
@@ -18,15 +19,17 @@ import { SeatsService } from '../services/seats.service'
  * The class page, its lessons, progress, quizzes and files through a seat, and the class
  * certificate, issued if now earned, follow docs/designs/scheduled-classes-materials.md.
  *
+ * A class, block, mark or seat of another profile than the site's answers 404 (ADR 016).
+ *
  * With the `CLASSES` setting off, the list answers an empty list and the other routes 404.
  */
 export const classRoutes = (deps: Deps) => {
   const attendance = new AttendanceService(deps)
   const seats = new SeatsService(deps)
   const enabled = requireClasses(deps)
-  const blockId = uuidParam('blockId', 'Class')
-  const eventId = uuidParam('eventId', 'Mark')
-  const enrollmentId = uuidParam('enrollmentId', 'Class')
+  const blockId = onSite(deps, 'blockId', 'block')
+  const eventId = onSite(deps, 'eventId', 'event')
+  const enrollmentId = onSite(deps, 'enrollmentId', 'seat')
   const learning = new ClassLearningService(deps)
   const certificates = new ClassCertificatesService(deps)
   // The class learning service awaits this inside a try and logs a throw, so a write or a page
@@ -40,9 +43,12 @@ export const classRoutes = (deps: Deps) => {
 
   return (
     new Hono<AppEnv>()
-      .get('/', requireUser(), async (c) => {
+      .get('/', requireUser(), requireSite(), async (c) => {
         if (!deps.env.CLASSES) return c.json({ items: [] }, 200)
-        const items = await attendance.listForLearner(ensureUser(c.get('user')))
+        const items = await attendance.listForLearner(
+          ensureUser(c.get('user')),
+          ensureSite(c.get('site')),
+        )
         return c.json({ items }, 200)
       })
       .get('/blocks/:blockId', requireUser(), enabled, blockId, async (c) => {

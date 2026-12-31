@@ -172,7 +172,7 @@ describe('telling the seats', () => {
         translate(locale, 'email.classDetailsChanged.title', { className: 'Evening class online' }),
       )
       expect(mail?.text).toContain(translate(locale, 'email.classDetailsChanged.joining'))
-      expect(mail?.html).toContain(`http://learner.test/class/${learner.enrollment.id}`)
+      expect(mail?.html).toContain(`${await t.siteOf(profileId)}/class/${learner.enrollment.id}`)
     }
     expect((await audits('class.details_changed', c.classId)).map((e) => e.metadata)).toEqual([
       { fields: ['joining'], seats: 2 },

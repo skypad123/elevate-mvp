@@ -4,7 +4,9 @@ import {
   type AuthUser,
   type Capability,
   can,
+  normaliseSiteSlug,
   type Role,
+  SITE_HEADER,
 } from '@elevate/core'
 import { createMiddleware } from 'hono/factory'
 import { routePath } from 'hono/route'
@@ -12,9 +14,16 @@ import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
 import { recordStaffAction } from '../services/audit.service'
 import { AuthService, loadActor } from '../services/auth.service'
+import { findSite, type Site, siteOfProfile } from '../services/sites.service'
 
 /** `signedInAt` is when the session was created: sessions start only at sign-in and are never re-created. */
-export type SessionUser = AuthUser & { sessionId: string; audience: Audience; signedInAt: Date }
+export type SessionUser = AuthUser & {
+  sessionId: string
+  audience: Audience
+  signedInAt: Date
+  /** Learner sessions: the profile whose course site the session is for. */
+  siteProfileId: string | null
+}
 
 /** Who is acting on which profile. Resolved once per request by `requireProfile`. */
 export type ProfileActor = Actor & { profileId: string; userId: string }
@@ -23,6 +32,8 @@ export type AppEnv = {
   Variables: {
     requestId: string
     user: SessionUser | null
+    /** The course site a learner request is for (ADR 016); null for Teach and Support. */
+    site: Site | null
     /** Set on routes under `/teach/profiles/:profileId`. */
     actor: ProfileActor | undefined
   }
@@ -31,21 +42,34 @@ export type AppEnv = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RECENT_SIGN_IN_MS = 24 * 60 * 60 * 1000
 
-/** Resolves the bearer token on every request. A present-but-invalid token is a 401. */
+/**
+ * Resolves the bearer token and the course site on every request. A present-but-invalid token is
+ * a 401.
+ *
+ * The site is the one named in the site header. A learner session is for one profile, so on
+ * another profile's site it is not a session at all; without the header it stands for its own
+ * site. A learner session from before course sites has no profile and has to sign in again.
+ */
 export const authenticate = (deps: Deps) => {
   const auth = new AuthService(deps)
   // Signing in must not depend on an old session: the portals send the token they still hold on
   // every request, so on these two a dead token means "no user" instead of a 401.
   const signInRoutes = new Set(['POST /api/auth/magic-link', 'POST /api/auth/verify'])
   return createMiddleware<AppEnv>(async (c, next) => {
+    const asked = c.req.header(SITE_HEADER)
+    const site = asked ? await findSite(deps, normaliseSiteSlug(asked)) : null
+    c.set('site', site)
     const header = c.req.header('authorization')
     if (!header) {
       c.set('user', null)
       return next()
     }
     const [scheme, token] = header.split(' ')
-    const user =
-      scheme?.toLowerCase() === 'bearer' && token ? await auth.getSessionUser(token) : null
+    let user = scheme?.toLowerCase() === 'bearer' && token ? await auth.getSessionUser(token) : null
+    if (user?.audience === 'learner') {
+      if (!user.siteProfileId || (asked && site?.profileId !== user.siteProfileId)) user = null
+      else if (!site) c.set('site', await siteOfProfile(deps, user.siteProfileId))
+    }
     if (!user && !signInRoutes.has(`${c.req.method} ${c.req.path}`)) throw errors.invalidSession()
     c.set('user', user)
     await next()

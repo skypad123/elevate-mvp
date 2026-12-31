@@ -11,7 +11,7 @@ import {
   type ViewerClassSeat,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
-import { and, EmptyFilter, eq, exists, ilike, or, sql } from 'drizzle-orm'
+import { and, EmptyFilter, eq, ilike, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
 import { hasRole, type SessionUser } from '../middleware/auth'
@@ -25,6 +25,7 @@ import {
 } from './class-checkout.service'
 import { MediaService } from './media.service'
 import { profileAvatarUrl } from './profiles.service'
+import type { Site } from './sites.service'
 
 type CourseWithCard = typeof s.courses.$inferSelect & {
   thumbnail: typeof s.mediaAssets.$inferSelect | null
@@ -43,7 +44,7 @@ const decodeOffset = (cursor?: string) => {
 }
 
 /**
- * The public catalogue. Course content is read through `learnerDb`, which sees only live rows:
+ * The courses of one profile's site (ADR 016). Course content is read through `learnerDb`, which sees only live rows:
  * a writer's pending edits to a live course are not part of what a learner is shown or sold.
  */
 export class CatalogService {
@@ -70,48 +71,35 @@ export class CatalogService {
     }
   }
 
-  async categories(): Promise<CategoryCount[]> {
+  /** The categories the profile has live courses in, and none that would come up empty. */
+  async categories(site: Site): Promise<CategoryCount[]> {
     const rows = await this.deps.db
       .select({ category: s.courses.category, count: sql<number>`count(*)::int` })
       .from(s.courses)
-      .where(eq(s.courses.status, 'live'))
+      .where(and(eq(s.courses.status, 'live'), eq(s.courses.profileId, site.profileId)))
       .groupBy(s.courses.category)
     const counts = new Map(rows.map((r) => [r.category, r.count]))
-    return COURSE_CATEGORIES.map((c) => ({
-      slug: c.slug,
-      label: c.label,
-      count: counts.get(c.slug) ?? 0,
-    }))
+    return COURSE_CATEGORIES.flatMap((c) => {
+      const count = counts.get(c.slug) ?? 0
+      return count > 0 ? [{ slug: c.slug, label: c.label, count }] : []
+    })
   }
 
-  async list(query: CatalogQuery): Promise<Page<CourseCard>> {
+  async list(site: Site, query: CatalogQuery): Promise<Page<CourseCard>> {
     const { learnerDb: db } = this.deps
     const like = query.q ? `%${query.q.replace(/[%_]/g, '\\$&')}%` : null
     const offset = decodeOffset(query.cursor)
     const rows = await db.query.courses.findMany({
       where: {
         status: 'live',
+        profileId: site.profileId,
         ...(query.category ? { category: query.category } : {}),
-        // Search matches the title, the summary or the profile's display name. The callback's
-        // `course` is the query's own alias for the table, which the subquery must refer to.
+        // Search matches the title or the summary. The teacher's name is not searched: every
+        // course here is theirs.
         ...(like
           ? {
               RAW: (course) =>
-                or(
-                  ilike(course.title, like),
-                  ilike(course.summary, like),
-                  exists(
-                    db
-                      .select({ one: sql`1` })
-                      .from(s.profiles)
-                      .where(
-                        and(
-                          eq(s.profiles.id, course.profileId),
-                          ilike(s.profiles.displayName, like),
-                        ),
-                      ),
-                  ),
-                ) ?? EmptyFilter,
+                or(ilike(course.title, like), ilike(course.summary, like)) ?? EmptyFilter,
             }
           : {}),
       },
@@ -148,10 +136,10 @@ export class CatalogService {
     }
   }
 
-  async detail(slug: string, viewer: Viewer | null): Promise<CoursePublicView> {
+  async detail(site: Site, slug: string, viewer: Viewer | null): Promise<CoursePublicView> {
     const { learnerDb } = this.deps
     const course = await learnerDb.query.courses.findFirst({
-      where: { slug },
+      where: { slug, profileId: site.profileId },
       with: {
         thumbnail: true,
         profile: { with: { owner: true, avatar: true } },

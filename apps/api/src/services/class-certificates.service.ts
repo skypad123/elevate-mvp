@@ -25,6 +25,7 @@ import { ClassAccessService } from './class-access.service'
 import { ClassLearningService } from './class-learning.service'
 import type { RunLock, TakeRunLock } from './release.service'
 import type { Tx } from './seat-refunds.service'
+import { profileSiteUrl } from './sites.service'
 
 /**
  * The advisory lock key one certificates run holds, one above the release job's, so that two
@@ -358,14 +359,17 @@ export class ClassCertificatesService {
         const enrollment = await db.query.enrollments.findFirst({
           where: { id: row.enrollmentId },
           columns: { id: true },
-          with: { user: { columns: { email: true, locale: true } } },
+          with: {
+            user: { columns: { email: true, locale: true } },
+            course: { columns: { profileId: true } },
+          },
         })
         if (!enrollment) throw new Error('enrollment not found')
         await mailer.send(
           classCertificateEmail({
             to: enrollment.user.email,
             locale: enrollment.user.locale ?? 'en',
-            learnerUrl: env.LEARNER_URL,
+            learnerUrl: await profileSiteUrl(this.deps, enrollment.course.profileId),
             enrollmentId: row.enrollmentId,
             learnerName: row.learnerName,
             course: row.courseTitle,

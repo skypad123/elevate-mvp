@@ -6,6 +6,7 @@ import { richTextDocSchema } from '../domain/richtext'
 import { ENTITY_TYPES, type EntityType, isValidUen, normaliseUen, UEN_EXAMPLE } from '../domain/uen'
 import type { HeldClassView, ProfilePayoutView } from './class-sales'
 import { emailSchema, uuidSchema } from './common'
+import { siteSlugSchema } from './site'
 
 /** What every application says about the teaching: the same for a person and for a company. */
 const teachingFields = {
@@ -15,6 +16,8 @@ const teachingFields = {
   credentials: z.string().trim().min(10).max(3000),
   teachingSampleUrl: z.string().url().max(2048).optional(),
   teachingSampleMediaId: uuidSchema.optional(),
+  /** The address asked for. Left out, the one already asked for stays; Support settles it. */
+  siteSlug: siteSlugSchema.optional(),
 }
 const NEEDS_SAMPLE = 'Share a teaching sample: upload a video or paste a link'
 
@@ -238,6 +241,10 @@ export type ProfileView = {
   type: ProfileType
   status: ProfileStatus
   displayName: string
+  /** The address asked for until approval; after that, the address of the course site. */
+  siteSlug: string | null
+  /** Where learners find the profile's courses. Null until the profile is approved. */
+  siteUrl: string | null
   headline: string | null
   bio: string | null
   credentials: string | null

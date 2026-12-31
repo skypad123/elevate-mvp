@@ -31,6 +31,9 @@ export const errors = {
   forbidden: (message = 'You do not have access to this') =>
     new HttpError(403, 'forbidden', message),
   notFound: (what = 'Resource') => new HttpError(404, 'not_found', `${what} not found`),
+  /** No course site at the address the request came from, or the request named none. */
+  siteNotFound: () =>
+    new HttpError(404, 'site_not_found', 'There is no course site at this address'),
   conflict: (code: string, message: string) => new HttpError(409, code, message),
   tooMany: (message = 'Too many attempts. Try again in a few minutes.') =>
     new HttpError(429, 'rate_limited', message),

@@ -3,6 +3,8 @@ import {
   CLASS_TIME_ZONE,
   instantToZoned,
   quizDefinitionSchema,
+  suggestSiteSlug,
+  withSuffix,
   zonedToInstant,
 } from '@elevate/core'
 import { eq } from 'drizzle-orm'
@@ -89,6 +91,16 @@ async function grantRole(db: AnyDb, userId: string, role: 'support_agent' | 'sup
   await db.insert(s.userRoles).values({ userId, role }).onConflictDoNothing()
 }
 
+/** The address of a demo profile's course site: its name, numbered when that is taken. */
+async function freeSiteSlug(db: AnyDb, displayName: string): Promise<string> {
+  const base = suggestSiteSlug(displayName) ?? 'demo-teacher'
+  for (let n = 1; ; n++) {
+    const siteSlug = withSuffix(base, n)
+    if (!(await db.query.profiles.findFirst({ where: { siteSlug }, columns: { id: true } })))
+      return siteSlug
+  }
+}
+
 /** The teacher's user and their approved personal profile. Re-seeding refreshes the profile text. */
 async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
   const user = await upsertUser(db, t.email, t.name)
@@ -110,6 +122,7 @@ async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
     .values({
       type: 'personal',
       ownerUserId: user.id,
+      siteSlug: await freeSiteSlug(db, t.displayName),
       ...details,
       teachingSampleUrl: 'https://example.com/teaching-sample',
       status: 'approved',
@@ -175,6 +188,7 @@ async function upsertDemoCompany(db: AnyDb, adminId: string): Promise<string> {
         type: 'corporate',
         ownerUserId: owner.id,
         legalEntityId: entity.id,
+        siteSlug: await freeSiteSlug(db, DEMO_COMPANY.displayName),
         ...details,
         teachingSampleUrl: 'https://example.com/teaching-sample',
         status: 'approved',

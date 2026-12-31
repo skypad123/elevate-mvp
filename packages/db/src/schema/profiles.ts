@@ -53,6 +53,11 @@ export const profiles = snakeCase.table(
     legalEntityId: uuid()
       .unique()
       .references((): AnyPgColumn => legalEntities.id, { onDelete: 'restrict' }),
+    /**
+     * The name of the profile's course site, one label under the learner domain (ADR 016). Until
+     * approval it is the name asked for, which holds it; after that only Support changes it.
+     */
+    siteSlug: text().unique(),
     status: profileStatusEnum().notNull().default('applied'),
     reviewNote: text(),
     /** Per-profile platform commission in basis points (1500 = 15%). Not a constant. */
@@ -73,6 +78,16 @@ export const profiles = snakeCase.table(
       .where(sql`${t.type} = 'personal'`),
     index().on(t.ownerUserId),
     check('profiles_commission_bps_range', sql`${t.commissionBps} between 0 and 10000`),
+    // Mirrors `siteSlugProblem` in @elevate/core, but for the reserved names.
+    check(
+      'profiles_site_slug_format',
+      sql`${t.siteSlug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and length(${t.siteSlug}) between 3 and 40`,
+    ),
+    // An approved profile has a course site: its links, emails and checkout go there.
+    check(
+      'profiles_approved_has_site',
+      sql`${t.status} <> 'approved' or ${t.siteSlug} is not null`,
+    ),
     // A corporate profile is a registered company, and only a corporate profile has one.
     check(
       'profiles_corporate_has_legal_entity',
