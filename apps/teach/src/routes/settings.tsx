@@ -24,6 +24,7 @@ import {
   useT,
 } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
+import { Copy, ExternalLink } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
@@ -412,6 +413,45 @@ function ClassSalesCard() {
   )
 }
 
+/** The address of the profile's course site. Only Support changes it, so this only shows it. */
+function CourseSiteCard() {
+  const { profile } = useCurrentProfile()
+  const { toast } = useToast()
+  const t = useT()
+  if (!profile?.siteUrl) return null
+  const { siteUrl } = profile
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(siteUrl)
+      toast({ tone: 'success', title: t('siteAddress.copied') })
+    } catch {
+      toast({ tone: 'danger', title: t('siteAddress.copyFailed') })
+    }
+  }
+
+  return (
+    <Card as="section" className="space-y-4">
+      <CardHeader
+        title={t('siteAddress.card.title')}
+        description={t('siteAddress.card.description')}
+      />
+      <p className="break-all font-semibold text-ink">{siteUrl.replace(/^https?:\/\//, '')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" icon={Copy} onClick={() => void copy()}>
+          {t('siteAddress.copy')}
+        </Button>
+        <Button asChild variant="ghost" size="sm" icon={ExternalLink}>
+          <a href={siteUrl} target="_blank" rel="noreferrer">
+            {t('siteAddress.open')}
+          </a>
+        </Button>
+      </div>
+      <p className="text-note text-ink-tertiary">{t('siteAddress.changeNote')}</p>
+    </Card>
+  )
+}
+
 export function SettingsPage() {
   const { user, refreshUser } = usePortalAuth()
   const { profile, profileId, can } = useCurrentProfile()
@@ -574,6 +614,7 @@ export function SettingsPage() {
           <ClassSalesCard />
         </div>
         <div className="space-y-6">
+          <CourseSiteCard />
           <PreferencesCard />
           <StripeCard />
           <MembershipCard />

@@ -10,3 +10,11 @@ export function teachUrl(path = ''): string {
       : `${window.location.protocol}//${window.location.hostname}:5173`
   return `${base}${path}`
 }
+
+/** The learner domain; each profile's course site is one name under it (ADR 016). */
+export function learnerUrl(): string {
+  const fromEnv = (import.meta.env.VITE_LEARNER_URL as string | undefined)?.replace(/\/$/, '')
+  return fromEnv && !/localhost|127\.0\.0\.1/.test(fromEnv)
+    ? fromEnv
+    : `${window.location.protocol}//${window.location.hostname}:8081`
+}

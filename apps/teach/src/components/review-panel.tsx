@@ -11,7 +11,6 @@ import { Link } from 'react-router'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
-import { learnerUrl } from '../lib/urls'
 
 type Tab = 'curriculum' | 'map' | 'details' | 'review'
 
@@ -39,7 +38,7 @@ export function ReviewPanel({
   onGoTo: (tab: Tab) => void
 }) {
   const actions = useCourseActions(course.id)
-  const { path, can } = useCurrentProfile()
+  const { path, can, profile } = useCurrentProfile()
   const { track } = useSaveTracker()
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
@@ -158,7 +157,7 @@ export function ReviewPanel({
             </p>
           ) : course.status === 'live' ? (
             <a
-              href={learnerUrl(`/course/${course.slug}`)}
+              href={`${profile?.siteUrl ?? ''}/course/${course.slug}`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-2 text-small font-semibold text-brand-fg hover:underline"

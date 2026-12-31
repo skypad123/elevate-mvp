@@ -6,6 +6,7 @@ import {
   type MediaAssetView,
   normaliseUen,
   type ProfileView,
+  suggestSiteSlug,
   UEN_EXAMPLE,
 } from '@elevate/core'
 import {
@@ -21,7 +22,14 @@ import {
   Textarea,
   useToast,
 } from '@elevate/web-ui'
-import { fieldErrors, unwrap, usePortalAuth } from '@elevate/web-ui/portal'
+import {
+  ApiError,
+  fieldErrors,
+  SiteAddressField,
+  siteAddressProblem,
+  unwrap,
+  usePortalAuth,
+} from '@elevate/web-ui/portal'
 import { fillSlots, useErrorMessage, useT } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
@@ -30,7 +38,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { teachKeys } from '../lib/keys'
 import { lastProfileId, useCurrentProfile } from '../lib/profile'
-import { profilePath } from '../lib/urls'
+import { learnerUrl, profilePath } from '../lib/urls'
 
 /** `/apply/company`: a registered company applies for a corporate profile. */
 export function CorporateApplyPage() {
@@ -113,6 +121,9 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
   const [document, setDocument] = useState<MediaAssetView | null>(null)
   const [sample, setSample] = useState<MediaAssetView | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // The address follows the name until the person types one of their own.
+  const [typedAddress, setTypedAddress] = useState<string | null>(existing?.siteSlug ?? null)
+  const siteSlug = typedAddress ?? suggestSiteSlug(form.displayName) ?? ''
   const [busy, setBusy] = useState(false)
   // The UEN is checked once the field is left or the form is sent, not from the first keystroke.
   const [uenChecked, setUenChecked] = useState(false)
@@ -136,6 +147,10 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
       focusFirstInvalid(formRef.current)
       return
     }
+    if (siteSlug.trim() && siteAddressProblem(siteSlug)) {
+      focusFirstInvalid(formRef.current)
+      return
+    }
     setBusy(true)
     setErrors({})
     try {
@@ -145,6 +160,7 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
         entityType: form.entityType,
         registryDocumentMediaId: documentId,
         displayName: form.displayName,
+        siteSlug: siteSlug.trim() || undefined,
         headline: form.headline,
         bio: form.bio,
         credentials: form.credentials,
@@ -169,6 +185,8 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
       navigate(profilePath(profile.id), { replace: true })
     } catch (error) {
       const fields = fieldErrors(error)
+      if (error instanceof ApiError && error.code === 'site_address_taken')
+        fields.siteSlug = t('siteAddress.taken')
       setErrors(fields)
       focusFirstInvalid(formRef.current)
       if (Object.keys(fields).length === 0)
@@ -303,6 +321,12 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
             error={errors.bio}
             required
             rows={6}
+          />
+          <SiteAddressField
+            value={siteSlug}
+            onChange={setTypedAddress}
+            learnerUrl={learnerUrl()}
+            error={errors.siteSlug}
           />
         </Card>
 

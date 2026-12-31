@@ -1,4 +1,7 @@
-/** Public learner site, for “view course page” links. */
+/**
+ * The learner domain. A profile's courses are on its own site, one name under it: use the profile's
+ * `siteUrl`, and this only to show what an address would be (ADR 016).
+ */
 export function learnerUrl(path = ''): string {
   const fromEnv = (import.meta.env.VITE_LEARNER_URL as string | undefined)?.replace(/\/$/, '')
   const base =

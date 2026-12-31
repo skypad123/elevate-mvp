@@ -54,6 +54,7 @@ import { membersZh } from './areas/members.zh'
 import { paymentsZh } from './areas/payments.zh'
 import { personalApplyZh } from './areas/personalApply.zh'
 import { portalAuthZh } from './areas/portalAuth.zh'
+import { siteAddressZh } from './areas/siteAddress.zh'
 import { supportCompanyZh } from './areas/supportCompany.zh'
 import { supportProfileZh } from './areas/supportProfile.zh'
 import { supportProfilesZh } from './areas/supportProfiles.zh'
@@ -80,6 +81,7 @@ export const zhAreas: readonly Readonly<Record<string, string>>[] = [
   changesZh,
   supportProfilesZh,
   supportProfileZh,
+  siteAddressZh,
   supportCompanyZh,
   supportRecoveryZh,
   apiErrorZh,
@@ -111,6 +113,7 @@ export const zh: Partial<Messages> = {
   ...changesZh,
   ...supportProfilesZh,
   ...supportProfileZh,
+  ...siteAddressZh,
   ...supportCompanyZh,
   ...supportRecoveryZh,
   ...apiErrorZh,
