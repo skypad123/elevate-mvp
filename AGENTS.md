@@ -30,7 +30,12 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Money is integer cents; the only fee computation lives in `packages/core/src/domain/money.ts`.
 - Course status can reach `live` only through the Support approve route.
 - Brand colour as text/icon is `text-brand-fg`; as a fill it is `bg-brand` + `text-brand-ink`.
-  Never `text-brand` (Support's yellow fails contrast as text). See `docs/adr/008-*`.
+  Never `text-brand`. The green is the same on all three surfaces; a portal overrides only its accent.
+- The accent fills one control per screen, with `accent-ink` text. As text it is `text-accent-fg`; as
+  a thin line (active tab, progress) `accent-line`. Never `text-accent`.
+- One typeface: no `font-display`, no capitals for labels, `font-mono` for code and machine ids only.
+  Figures line up with `tabular-nums`. Component sizes come from `sizes` in `packages/tokens`
+  (`h-control-md`, `size-avatar-lg`). See `docs/adr/015-*`.
 - New user preference = a field with a `.default()` in `packages/core/src/contracts/preferences.ts`
   plus a row in `PreferenceRows` (web) and the learner Profile card.
 - Translated pages (the whole learner app, navigation, Settings/Preferences/Profile, the Teach

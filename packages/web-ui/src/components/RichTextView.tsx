@@ -69,7 +69,7 @@ function renderBlock(block: RichTextBlock, index: number): ReactNode {
             : 'text-h3 mt-4'
       const Tag = `h${block.attrs.level}` as 'h1' | 'h2' | 'h3'
       return (
-        <Tag key={key} className={cn('font-display font-semibold text-ink', cls)}>
+        <Tag key={key} className={cn('text-ink', cls)}>
           {renderInline(block.content)}
         </Tag>
       )

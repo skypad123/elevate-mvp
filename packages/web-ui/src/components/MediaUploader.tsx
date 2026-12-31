@@ -1,5 +1,6 @@
 import type { MediaAssetView, MediaKind, UploadInstructions } from '@elevate/core'
 import { ACCEPTED_MIME } from '@elevate/core'
+import { fontStacks } from '@elevate/tokens'
 import MuxUploader from '@mux/mux-uploader-react'
 import {
   CheckCircle2,
@@ -189,7 +190,7 @@ export function MediaUploader({
 
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      {label ? <p className="text-small-strong font-semibold text-ink-secondary">{label}</p> : null}
+      {label ? <p className="text-small-strong text-ink-secondary">{label}</p> : null}
       <input
         ref={inputRef}
         type="file"
@@ -209,7 +210,7 @@ export function MediaUploader({
             </span>
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-small-strong font-semibold text-ink">{value.filename}</p>
+            <p className="truncate text-small-strong text-ink">{value.filename}</p>
             <div className="mt-1 flex items-center gap-2">
               <Badge tone={statusTone[value.status] ?? 'neutral'}>
                 {t(`ui.mediaStatus.${value.status}`)}
@@ -262,8 +263,8 @@ export function MediaUploader({
             }
             style={
               {
-                '--uploader-font-family': 'Inter, system-ui, sans-serif',
-                '--progress-bar-fill-color': 'var(--brand)',
+                '--uploader-font-family': fontStacks.sans,
+                '--progress-bar-fill-color': 'var(--accent-line)',
               } as React.CSSProperties
             }
           />
@@ -293,7 +294,7 @@ export function MediaUploader({
           ) : (
             <Icon className="size-6 text-brand-fg" />
           )}
-          <span className="text-small-strong font-semibold text-ink">
+          <span className="text-small-strong text-ink">
             {phase.kind === 'requesting'
               ? t('ui.upload.preparing')
               : phase.kind === 'uploading'
@@ -305,9 +306,9 @@ export function MediaUploader({
                     : t(`ui.upload.${kind}`)}
           </span>
           {phase.kind === 'uploading' ? (
-            <span className="h-1.5 w-full max-w-xs overflow-hidden rounded-pill bg-surface-sunken">
+            <span className="h-1.5 w-full max-w-xs overflow-hidden bg-border">
               <span
-                className="block h-full bg-brand transition-[width]"
+                className="block h-full bg-accent-line transition-[width]"
                 style={{ width: `${phase.percent}%` }}
               />
             </span>

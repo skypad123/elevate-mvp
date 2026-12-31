@@ -77,7 +77,7 @@ Branches: `main` is development (local only); `staging` and `production` deploy 
 ## Native
 
 - `eas build --platform all` from `apps/learner` (CNG: `ios/` and `android/` are generated from
-  `app.json`; the `expo-video`, `expo-audio`, `expo-secure-store` plugins and the Atelier icons are
+  `app.json`; the `expo-video`, `expo-audio`, `expo-secure-store` plugins and the app icons are
   configured there). `eas.json` has `preview` (internal, staging API) and `production` (store)
   profiles; replace its `example.com` URLs with the real domain.
 - JS-only changes ship with `eas update`; native module changes need a new build.

@@ -3,7 +3,7 @@ import { useId } from 'react'
 import { cn } from '../lib/cn'
 
 const fieldBase =
-  'w-full rounded-control border border-border-strong bg-surface px-3.5 text-body text-ink placeholder:text-ink-tertiary transition-colors focus:border-focus focus:outline-none focus:ring-2 focus:ring-focus/25 disabled:bg-surface-muted disabled:text-ink-tertiary aria-invalid:border-danger aria-invalid:focus:ring-danger/25'
+  'w-full rounded-control border border-border-strong bg-surface px-3.5 text-body text-ink placeholder:text-ink-tertiary transition-colors focus:border-focus focus:outline-none focus:ring-1 focus:ring-focus disabled:bg-surface-muted disabled:text-ink-tertiary aria-invalid:border-danger aria-invalid:focus:ring-danger'
 
 export type FieldProps = {
   label?: ReactNode
@@ -21,7 +21,7 @@ export function Field({ label, hint, error, required, className, children }: Fie
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       {label ? (
-        <label htmlFor={id} className="text-small-strong font-semibold text-ink-secondary">
+        <label htmlFor={id} className="text-small-strong text-ink-secondary">
           {label}
           {required ? <span className="ml-0.5 text-danger">*</span> : null}
         </label>
@@ -64,7 +64,7 @@ export function Input({
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           required={required}
-          className={cn(fieldBase, 'h-11', className)}
+          className={cn(fieldBase, 'h-control-md', className)}
           {...rest}
         />
       )}
@@ -134,7 +134,7 @@ export function NativeSelect({
           required={required}
           className={cn(
             fieldBase,
-            'h-11 appearance-none bg-[url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23575B57%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>")] bg-[length:16px] bg-[right_12px_center] bg-no-repeat pr-10',
+            'h-control-md appearance-none bg-[url("data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%236F867B%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>")] bg-[length:16px] bg-[right_12px_center] bg-no-repeat pr-10',
             className,
           )}
           {...rest}

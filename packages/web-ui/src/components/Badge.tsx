@@ -3,13 +3,13 @@ import type { HTMLAttributes } from 'react'
 import { cn } from '../lib/cn'
 
 const badge = cva(
-  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2.5 py-0.5 text-caption font-medium',
+  'inline-flex h-badge shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-2 text-caption',
   {
     variants: {
       tone: {
         neutral: 'bg-surface-muted text-ink-secondary',
         brand: 'bg-brand-tint text-brand-fg',
-        accent: 'bg-accent-tint text-accent',
+        accent: 'bg-accent-tint text-accent-fg',
         success: 'bg-success-tint text-success',
         warning: 'bg-warning-tint text-warning',
         danger: 'bg-danger-tint text-danger',

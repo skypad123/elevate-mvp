@@ -84,7 +84,7 @@ without a native build as long as only Expo's bundled modules are used, which is
 3. Explore → course → Enrol on a free course, or "Continue on web" for a paid one → My Learning →
    trail → lesson (video through `expo-video`, audio through `expo-audio`, text, quiz) → certificate
    (Download PDF opens the system browser; Share uses the native share sheet).
-4. Dark mode follows the system setting; the pill tab bar respects the home-indicator inset.
+4. Dark mode follows the system setting; the tab bar respects the home-indicator inset.
 
 `npx expo-doctor` in `apps/learner` checks the dependency set against SDK 58, and
 `npm run build -w apps/learner` exports the iOS and Android bundles as well as web, so a

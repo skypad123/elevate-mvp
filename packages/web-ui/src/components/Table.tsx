@@ -20,10 +20,7 @@ export function TR({ className, ...rest }: HTMLAttributes<HTMLTableRowElement>) 
 export function TH({ className, ...rest }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn(
-        'px-4 py-2.5 font-mono text-eyebrow font-medium uppercase tracking-[0.08em] text-ink-tertiary',
-        className,
-      )}
+      className={cn('whitespace-nowrap px-4 py-2.5 text-eyebrow text-ink-secondary', className)}
       {...rest}
     />
   )

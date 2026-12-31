@@ -1,6 +1,7 @@
 import { type Audience, emailSchema } from '@elevate/core'
 import type { MessageKey } from '@elevate/i18n'
 import { fillSlots } from '@elevate/i18n/react'
+import type { LogoSuffix } from '@elevate/tokens'
 import { ArrowRight, MailCheck } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -31,7 +32,7 @@ export function SignInPage({
 }: {
   api: PortalApi
   audience: Audience
-  portalName: string
+  portalName: `Elevate ${LogoSuffix}`
   blurbKey: MessageKey
 }) {
   const navigate = useNavigate()
@@ -95,19 +96,17 @@ export function SignInPage({
     <div className="flex min-h-full items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-[460px] space-y-6 animate-rise">
         <div className="flex items-center justify-between gap-3">
-          <Logo size="lg" suffix={portalName.replace(/^Elevate\s*/, '')} />
+          <Logo size="lg" suffix={portalName.slice('Elevate '.length) as LogoSuffix} />
           {/* Signed out, so Settings can't be reached: pick a language before asking for a code. */}
           <PreferencesButton />
         </div>
         {sentTo ? (
           <Card as="section" className="space-y-5">
             <div className="space-y-2">
-              <p className="flex items-center gap-2 font-mono text-eyebrow uppercase tracking-[0.08em] text-brand-fg">
+              <p className="flex items-center gap-2 text-eyebrow text-brand-fg">
                 <MailCheck className="size-4" /> {t('portalAuth.code.eyebrow')}
               </p>
-              <h1 className="font-display text-h2 font-semibold text-ink">
-                {t('portalAuth.code.title')}
-              </h1>
+              <h1 className="text-h2 text-ink">{t('portalAuth.code.title')}</h1>
               <p className="text-body text-ink-secondary">
                 {fillSlots(t('portalAuth.code.sentTo'), {
                   email: <strong className="font-semibold text-ink">{sentTo}</strong>,
@@ -122,7 +121,7 @@ export function SignInPage({
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 placeholder={t('portalAuth.code.placeholder')}
-                className="font-mono text-h3 tracking-[0.3em]"
+                className="text-price tracking-[0.3em]"
                 error={error}
                 autoFocus
               />
@@ -149,7 +148,7 @@ export function SignInPage({
           <Card as="section" className="space-y-5">
             <div className="space-y-2">
               <Eyebrow>{t('portalAuth.signIn.eyebrow')}</Eyebrow>
-              <h1 className="font-display text-h2 font-semibold text-ink">{portalName}</h1>
+              <h1 className="text-h2 text-ink">{portalName}</h1>
               <p className="text-body text-ink-secondary">{t(blurbKey)}</p>
             </div>
             <form onSubmit={request} className="space-y-4">

@@ -17,15 +17,8 @@ export function PageHeader({
   return (
     <header className={cn('mb-8 flex flex-wrap items-end justify-between gap-4', className)}>
       <div className="min-w-0">
-        {eyebrow ? (
-          <p className="mb-1 font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-            {eyebrow}
-          </p>
-        ) : null}
-        <h1
-          tabIndex={-1}
-          className="font-display text-h1 font-semibold text-ink focus:outline-none"
-        >
+        {eyebrow ? <p className="mb-1 text-eyebrow text-ink-secondary">{eyebrow}</p> : null}
+        <h1 tabIndex={-1} className="text-h1 text-ink focus:outline-none">
           {title}
         </h1>
         {description ? (
@@ -38,16 +31,7 @@ export function PageHeader({
 }
 
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <p
-      className={cn(
-        'font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary',
-        className,
-      )}
-    >
-      {children}
-    </p>
-  )
+  return <p className={cn('text-eyebrow text-ink-secondary', className)}>{children}</p>
 }
 
 /**

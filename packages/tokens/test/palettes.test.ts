@@ -19,10 +19,10 @@ function contrast(a: string, b: string): number {
 
 const tokenNames = Object.keys(colorScales.light) as ColorToken[]
 
-/** Every scheme a surface can end up with: Atelier plus each portal layered on top. */
+/** Every scheme a surface can end up with: the learner palette plus each portal layered on top. */
 const resolved: Record<string, ColorScale> = {
-  'atelier/light': colorScales.light,
-  'atelier/dark': colorScales.dark,
+  'learner/light': colorScales.light,
+  'learner/dark': colorScales.dark,
 }
 for (const [id, palette] of Object.entries(portalPalettes)) {
   resolved[`${id}/light`] = { ...colorScales.light, ...palette.light }
@@ -44,8 +44,15 @@ describe('portalPalettes', () => {
     }
   })
 
-  it('light and dark Atelier scales expose the same tokens', () => {
+  it('light and dark scales expose the same tokens', () => {
     expect(Object.keys(colorScales.dark).sort()).toEqual([...tokenNames].sort())
+  })
+})
+
+describe('what a portal may change', () => {
+  it('is its accent and nothing else: the green, the inks and the grounds are shared', () => {
+    for (const palette of Object.values(portalPalettes))
+      for (const key of Object.keys(palette.light)) expect(key).toMatch(/^accent/)
   })
 })
 
@@ -66,14 +73,42 @@ describe('contrast', () => {
         expect(contrast(c.accentInk, c.accent)).toBeGreaterThanOrEqual(4.5)
         expect(contrast(c.accentInk, c.accentHover)).toBeGreaterThanOrEqual(4.5)
       })
-      it('accent as text on surface, canvas and its tint is AA', () => {
-        expect(contrast(c.accent, c.surface)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(c.accent, c.canvas)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(c.accent, c.accentTint)).toBeGreaterThanOrEqual(4.5)
+      it('accent foreground on surface, canvas and its tint is AA', () => {
+        expect(contrast(c.accentFg, c.surface)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.accentFg, c.canvas)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.accentFg, c.accentTint)).toBeGreaterThanOrEqual(4.5)
       })
-      it('body ink on canvas and surface is AA', () => {
-        expect(contrast(c.ink, c.canvas)).toBeGreaterThanOrEqual(4.5)
-        expect(contrast(c.inkSecondary, c.surface)).toBeGreaterThanOrEqual(4.5)
+      it('every ink on canvas, surface and surfaceMuted is AA', () => {
+        for (const ink of [c.ink, c.inkSecondary, c.inkTertiary])
+          for (const ground of [c.canvas, c.surface, c.surfaceMuted])
+            expect(contrast(ink, ground)).toBeGreaterThanOrEqual(4.5)
+      })
+      it('the sidebar (ink and inkSecondary on accentTint) is AA', () => {
+        expect(contrast(c.ink, c.accentTint)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.inkSecondary, c.accentTint)).toBeGreaterThanOrEqual(4.5)
+      })
+      it('status text on its tint and on surface is AA', () => {
+        for (const [fg, tint] of [
+          [c.success, c.successTint],
+          [c.warning, c.warningTint],
+          [c.danger, c.dangerTint],
+          [c.info, c.infoTint],
+        ] as const) {
+          expect(contrast(fg, tint)).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(fg, c.surface)).toBeGreaterThanOrEqual(4.5)
+        }
+      })
+      it('text on a danger fill (dangerInk on danger and dangerHover) is AA', () => {
+        expect(contrast(c.dangerInk, c.danger)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.dangerInk, c.dangerHover)).toBeGreaterThanOrEqual(4.5)
+      })
+      it('text on a field (fieldInk on field and fieldMuted) is AA', () => {
+        expect(contrast(c.fieldInk, c.field)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.fieldInk, c.fieldMuted)).toBeGreaterThanOrEqual(4.5)
+      })
+      it('control outlines and accent lines are visible on surface (3:1)', () => {
+        expect(contrast(c.borderStrong, c.surface)).toBeGreaterThanOrEqual(3)
+        expect(contrast(c.accentLine, c.surface)).toBeGreaterThanOrEqual(3)
       })
       it('focus ring is visible against the canvas (3:1)', () => {
         expect(contrast(c.focus, c.canvas)).toBeGreaterThanOrEqual(3)

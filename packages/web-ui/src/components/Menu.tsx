@@ -38,7 +38,7 @@ export function Menu({
       <Link
         to={entry.to}
         aria-current={entry.current ? 'page' : undefined}
-        className="flex cursor-pointer items-start gap-2 rounded-control px-3 py-2 text-small text-ink outline-none data-[highlighted]:bg-surface-muted"
+        className="flex cursor-pointer items-start gap-2 rounded-sm px-3 py-2 text-small text-ink outline-none data-[highlighted]:bg-surface-muted"
       >
         <span className="mt-0.5 size-4 shrink-0 text-brand-fg">
           {entry.current ? <Check className="size-4" /> : null}
