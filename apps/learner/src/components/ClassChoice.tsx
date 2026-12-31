@@ -64,7 +64,7 @@ export function ClassChoice({
         />
       ))}
       {Platform.OS !== 'web' && course.classes.length > 0 ? (
-        <Text variant="caption" tone="tertiary">
+        <Text variant="note" tone="tertiary">
           {t('learnerCourse.class.nativeNote')}
         </Text>
       ) : null}
@@ -132,7 +132,7 @@ function ClassRow({
       testID={`class-row-${item.id}`}
       style={[
         { gap: theme.space[3] },
-        chosen ? { borderColor: theme.colors.brand, borderWidth: 2 } : null,
+        chosen ? { borderColor: theme.colors.brandFg, borderWidth: 2 } : null,
       ]}
     >
       <View style={{ gap: 2 }}>

@@ -21,10 +21,10 @@ export function Avatar({
 }) {
   const dim =
     size === 'lg'
-      ? 'size-14 text-h3'
+      ? 'size-avatar-lg text-price'
       : size === 'sm'
-        ? 'size-7 text-caption'
-        : 'size-9 text-small-strong'
+        ? 'size-avatar-sm text-caption'
+        : 'size-avatar-md text-small-strong'
   if (url)
     return (
       <img src={url} alt={name ?? ''} className={cn('rounded-pill object-cover', dim, className)} />

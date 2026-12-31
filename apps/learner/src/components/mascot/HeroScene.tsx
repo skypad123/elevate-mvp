@@ -26,7 +26,7 @@ import { useTheme } from '@/theme/ThemeProvider'
 import { PIP_FEET_Y, PIP_HEIGHT, PIP_WIDTH, Pip } from './Pip'
 
 /*
- * Pip climbs a course trail: the same ascending path of lesson nodes the app draws on
+ * Pip climbs a course trail: an ascending path of the square lesson steps the app draws on
  * course pages. Each hop lands on the "in progress" node and completes it; every third
  * node is a milestone (award) where Pip celebrates. The camera follows Pip, so the
  * trail slides down-left and recycles a fixed set of SLOTS node views.
@@ -51,6 +51,8 @@ const BY = 182
 const DX = 84
 const DY = 46
 const R = 16
+/** Corner of a node: square-cut, like the steps of the course Trail. */
+const CORNER = 4
 const SEG_LEN = Math.hypot(DX, DY)
 const SEG_ANGLE = (Math.atan2(-DY, DX) * 180) / Math.PI
 const ARC = 40
@@ -240,7 +242,7 @@ function Stage() {
             top: 76 - 60,
             width: 120,
             height: 120,
-            borderRadius: 60,
+            borderRadius: 16,
             backgroundColor: colors.accentTint,
             opacity: scheme === 'dark' ? 0.7 : 1,
           },
@@ -265,9 +267,9 @@ function Stage() {
             top: BY - R,
             width: R * 2,
             height: R * 2,
-            borderRadius: R,
+            borderRadius: CORNER,
             borderWidth: 2,
-            borderColor: colors.brand,
+            borderColor: colors.brandFg,
           },
           rippleStyle,
         ]}
@@ -380,7 +382,7 @@ function TrailNode({
     top: 0,
     width: R * 2,
     height: R * 2,
-    borderRadius: R,
+    borderRadius: CORNER,
     borderWidth: 2,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
@@ -401,15 +403,15 @@ function TrailNode({
             top: -5,
             width: R * 2 + 10,
             height: R * 2 + 10,
-            borderRadius: R + 5,
+            borderRadius: CORNER + 5,
             borderWidth: 1.5,
-            borderColor: colors.brand,
+            borderColor: colors.brandFg,
             opacity: 0.35,
           }}
         />
       ) : null}
-      <View style={[layer, { backgroundColor: colors.surface, borderColor: colors.brand }]}>
-        {milestone ? <Award size={16} color={colors.brand} strokeWidth={2.25} /> : null}
+      <View style={[layer, { backgroundColor: colors.surface, borderColor: colors.brandFg }]}>
+        {milestone ? <Award size={16} color={colors.brandFg} strokeWidth={2.25} /> : null}
       </View>
       <Animated.View
         style={[layer, { backgroundColor: colors.accent, borderColor: colors.accent }, activeStyle]}
@@ -500,7 +502,7 @@ function TrailSegment({
         <Animated.View
           style={[
             line,
-            { backgroundColor: colors.brand, borderRadius: 1, transformOrigin: '0px 1px' },
+            { backgroundColor: colors.brandFg, borderRadius: 1, transformOrigin: '0px 1px' },
             fillStyle,
           ]}
         />
@@ -520,8 +522,8 @@ function TrailSegment({
         <Svg width={SEG_LEN} height={2}>
           <Defs>
             <LinearGradient id={`${gradientId}b`} x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0" stopColor={colors.brand} stopOpacity={0} />
-              <Stop offset="1" stopColor={colors.brand} stopOpacity={1} />
+              <Stop offset="0" stopColor={colors.brandFg} stopOpacity={0} />
+              <Stop offset="1" stopColor={colors.brandFg} stopOpacity={1} />
             </LinearGradient>
           </Defs>
           <Rect x={0} y={0} width={SEG_LEN} height={2} fill={`url(#${gradientId}b)`} />
@@ -559,7 +561,7 @@ function CraftChip({
           top: y - 17,
           width: 34,
           height: 34,
-          borderRadius: 17,
+          borderRadius: 8,
           borderWidth: 1,
           borderColor: colors.border,
           backgroundColor: colors.surface,

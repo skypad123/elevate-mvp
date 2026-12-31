@@ -38,12 +38,12 @@ export function EmptyState({
       {Icon ? (
         <Icon
           size={28}
-          color={tone === 'danger' ? theme.colors.danger : theme.colors.brand}
+          color={tone === 'danger' ? theme.colors.danger : theme.colors.brandFg}
           strokeWidth={1.8}
         />
       ) : null}
       {eyebrow ? (
-        <Text variant="eyebrow" tone="tertiary">
+        <Text variant="eyebrow" tone="secondary">
           {eyebrow}
         </Text>
       ) : null}
@@ -60,6 +60,7 @@ export function EmptyState({
           variant={action.variant ?? 'secondary'}
           label={action.label}
           onPress={action.onPress}
+          centered
         />
       ) : null}
     </View>

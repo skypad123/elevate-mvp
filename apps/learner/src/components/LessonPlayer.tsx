@@ -224,7 +224,7 @@ export function LessonPlayer({
               padding: theme.space[3],
               borderRadius: theme.radii.control,
               borderWidth: 1,
-              borderColor: isActive ? theme.colors.brand : theme.colors.border,
+              borderColor: isActive ? theme.colors.brandFg : theme.colors.border,
               backgroundColor: isActive ? theme.colors.brandTint : theme.colors.surface,
               opacity: pressed ? 0.85 : 1,
             })}
@@ -233,7 +233,7 @@ export function LessonPlayer({
               style={{
                 width: 28,
                 height: 28,
-                borderRadius: 14,
+                borderRadius: theme.radii.sm,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: done ? theme.colors.brand : theme.colors.surfaceMuted,
@@ -249,7 +249,7 @@ export function LessonPlayer({
               <Text variant="smallStrong" numberOfLines={1} tone={isActive ? 'brand' : 'ink'}>
                 {t('learnerLearn.numbered', { number: i + 1, title: a.title })}
               </Text>
-              <Text variant="caption" tone="tertiary">
+              <Text variant="note" tone="tertiary">
                 {[
                   t(`learnerLearn.artefactType.${a.type}`),
                   formatMinutes(a.durationSeconds, t),
@@ -416,7 +416,7 @@ export function LessonPlayer({
           </Pressable>
         </Link>
         <View style={{ gap: theme.space[2] }}>
-          <Text variant="eyebrow" tone="tertiary">
+          <Text variant="eyebrow" tone="secondary">
             {l.previous
               ? t('learnerLearn.lesson.numberAfter', {
                   number: l.lesson.position + 1,
@@ -433,7 +433,7 @@ export function LessonPlayer({
             <View style={{ flex: 1, minWidth: 0 }}>{content}</View>
             <View style={{ width: 320 }}>
               <Card style={{ gap: theme.space[3] }}>
-                <Text variant="eyebrow" tone="tertiary">
+                <Text variant="eyebrow" tone="secondary">
                   {t('learnerLearn.lesson.contents')}
                 </Text>
                 {strip}
@@ -455,19 +455,30 @@ export function LessonPlayer({
                     key={a.id}
                     onPress={() => setActiveId(a.id)}
                     style={{
-                      paddingHorizontal: theme.space[3],
-                      height: 36,
-                      borderRadius: theme.radii.pill,
+                      paddingHorizontal: 14,
+                      height: theme.sizes.controlSm,
+                      borderRadius: theme.radii.control,
                       borderWidth: 1,
-                      borderColor: isActive ? theme.colors.brand : theme.colors.border,
-                      backgroundColor: isActive ? theme.colors.brandTint : theme.colors.surface,
+                      borderColor: isActive ? theme.colors.brand : theme.colors.borderStrong,
+                      backgroundColor: isActive ? theme.colors.brand : theme.colors.surface,
                       flexDirection: 'row',
                       alignItems: 'center',
                       gap: 6,
                     }}
                   >
-                    {done ? <Check size={14} color={theme.colors.brand} strokeWidth={3} /> : null}
-                    <Text variant="smallStrong" tone={isActive ? 'brand' : 'secondary'}>
+                    {done ? (
+                      <Check
+                        size={14}
+                        color={isActive ? theme.colors.brandInk : theme.colors.brandFg}
+                        strokeWidth={3}
+                      />
+                    ) : null}
+                    <Text
+                      variant="smallStrong"
+                      style={{
+                        color: isActive ? theme.colors.brandInk : theme.colors.inkSecondary,
+                      }}
+                    >
                       {t('learnerLearn.numbered', { number: i + 1, title: a.title })}
                     </Text>
                   </Pressable>

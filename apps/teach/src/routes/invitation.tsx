@@ -110,7 +110,7 @@ export function InvitationPage() {
           <Card as="section" className="space-y-5">
             <div className="space-y-2">
               <Badge tone="brand">{t('invitation.badge')}</Badge>
-              <h1 className="font-display text-h1 font-semibold text-ink">
+              <h1 className="text-h1 text-ink">
                 {t(`invitation.join.${invitation.role}`, { profile: invitation.profileName })}
               </h1>
               <p className="text-body text-ink-secondary">
@@ -167,7 +167,7 @@ export function InvitationPage() {
                 <p className="text-small text-ink-tertiary">{t('invitation.newHere')}</p>
               </div>
             )}
-            <p className="text-caption text-ink-tertiary">
+            <p className="text-note text-ink-tertiary">
               {t('invitation.expires', { date: formatDate(invitation.expiresAt) })}
             </p>
           </Card>

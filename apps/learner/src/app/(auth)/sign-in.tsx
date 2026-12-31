@@ -95,7 +95,7 @@ export default function SignIn() {
         {step.kind === 'email' ? (
           <Card style={{ gap: theme.space[5] }}>
             <View style={{ gap: theme.space[2] }}>
-              <Text variant="eyebrow" tone="tertiary">
+              <Text variant="eyebrow" tone="secondary">
                 {t('learnerAuth.email.eyebrow')}
               </Text>
               <Text variant="h1">{t('learnerAuth.email.title')}</Text>
@@ -135,8 +135,8 @@ export default function SignIn() {
           <Card style={{ gap: theme.space[5] }}>
             <View style={{ gap: theme.space[2] }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <MailCheck size={20} color={theme.colors.brand} />
-                <Text variant="eyebrow" tone="brand">
+                <MailCheck size={20} color={theme.colors.brandFg} />
+                <Text variant="eyebrow" tone="secondary">
                   {t('learnerAuth.code.eyebrow')}
                 </Text>
               </View>

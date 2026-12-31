@@ -13,7 +13,7 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - `apps/api` — Hono API (Drizzle, Stripe, Mux, pdf-lib). Exports `@elevate/api/client` for typed RPC.
 - `packages/core` — zod contracts + pure domain logic (DAG, money, grading, lesson states, permissions).
 - `packages/db` — Drizzle schema, migrations, seed. `packages/tokens` — design tokens → CSS, plus
-  per-portal palette overrides (`portal-teach.css`, `portal-support.css`).
+  a whole palette per portal (`portal-teach.css`, `portal-support.css`).
 - `packages/web-ui` — Radix + Tailwind components for the two web portals; `./preferences` holds the
   shared PreferencesProvider/PreferencesCard. `packages/i18n` — typed message catalogs (`en`, `zh`).
 - `infra/terraform` — AWS staging and production (see `infra/README.md`). Branches `staging` and
@@ -30,7 +30,14 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Money is integer cents; the only fee computation lives in `packages/core/src/domain/money.ts`.
 - Course status can reach `live` only through the Support approve route.
 - Brand colour as text/icon is `text-brand-fg`; as a fill it is `bg-brand` + `text-brand-ink`.
-  Never `text-brand` (Support's yellow fails contrast as text). See `docs/adr/008-*`.
+  Never `text-brand`. The green is the learner app's. Teach is all blue and Support all
+  yellow-orange (`portalPalettes`): nothing in a portal is green, and red is only for errors and
+  deletions. There a warning differs from a success by depth and an icon, not by hue.
+- The accent fills one control per screen, with `accent-ink` text. As text it is `text-accent-fg`; as
+  a thin line (active tab, progress) `accent-line`. Never `text-accent`.
+- One typeface: no `font-display`, no capitals for labels, `font-mono` for code and machine ids only.
+  Figures line up with `tabular-nums`. Component sizes come from `sizes` in `packages/tokens`
+  (`h-control-md`, `size-avatar-lg`). See `docs/adr/015-*`.
 - New user preference = a field with a `.default()` in `packages/core/src/contracts/preferences.ts`
   plus a row in `PreferenceRows` (web) and the learner Profile card.
 - Translated pages (the whole learner app, navigation, Settings/Preferences/Profile, the Teach

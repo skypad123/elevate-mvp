@@ -13,17 +13,17 @@ function inlineNodes(nodes: readonly RichTextInline[] | undefined, theme: Theme)
     const style: MutableTextStyle = {}
     let href: string | null = null
     for (const mark of node.marks ?? []) {
-      if (mark.type === 'bold') style.fontFamily = theme.text.bodyStrong.fontFamily
+      if (mark.type === 'bold') style.fontFamily = theme.fonts[700]
       if (mark.type === 'italic') style.fontStyle = 'italic'
       if (mark.type === 'underline') style.textDecorationLine = 'underline'
       if (mark.type === 'strike') style.textDecorationLine = 'line-through'
       if (mark.type === 'code') {
-        style.fontFamily = theme.text.eyebrow.fontFamily
+        style.fontFamily = theme.codeFont
         style.backgroundColor = theme.colors.surfaceMuted
       }
       if (mark.type === 'link') {
         href = mark.attrs.href
-        style.color = theme.colors.brand
+        style.color = theme.colors.brandFg
         style.textDecorationLine = 'underline'
       }
     }
@@ -80,12 +80,9 @@ function Block({ block, theme }: { block: RichTextBlock; theme: Theme }) {
       return (
         <View
           style={{
-            borderLeftWidth: 3,
-            borderLeftColor: theme.colors.brand,
-            backgroundColor: theme.colors.brandTint,
-            paddingVertical: theme.space[2],
-            paddingHorizontal: theme.space[3],
-            borderRadius: theme.radii.sm,
+            borderLeftWidth: theme.sizes.lift,
+            borderLeftColor: theme.colors.brandFg,
+            paddingLeft: theme.space[4],
             gap: theme.space[2],
           }}
         >
@@ -104,12 +101,7 @@ function Block({ block, theme }: { block: RichTextBlock; theme: Theme }) {
             borderRadius: theme.radii.control,
           }}
         >
-          <Text
-            style={[
-              theme.text.small,
-              { fontFamily: theme.text.eyebrow.fontFamily, color: theme.colors.ink },
-            ]}
-          >
+          <Text style={[theme.text.small, { fontFamily: theme.codeFont, color: theme.colors.ink }]}>
             {(block.content ?? []).map((n) => n.text).join('')}
           </Text>
         </View>

@@ -22,13 +22,13 @@ export function TopNav() {
       <Pressable
         style={{
           paddingHorizontal: 14,
-          height: 40,
+          height: theme.sizes.controlMd,
           justifyContent: 'center',
           borderRadius: theme.radii.control,
-          backgroundColor: active ? theme.colors.brandTint : 'transparent',
+          backgroundColor: active ? theme.colors.surfaceMuted : 'transparent',
         }}
       >
-        <Text variant="smallStrong" tone={active ? 'brand' : 'secondary'}>
+        <Text variant="smallStrong" tone={active ? 'ink' : 'secondary'}>
           {label}
         </Text>
       </Pressable>
@@ -73,7 +73,7 @@ export function TopNav() {
                 style={{ marginLeft: 12 }}
                 accessibilityLabel={t('nav.profile')}
               >
-                <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size={36} />
+                <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} />
               </Pressable>
             </Link>
           ) : (

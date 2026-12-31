@@ -47,7 +47,7 @@ export default function OwnCertificate() {
     body = (
       <View style={{ gap: theme.space[5] }}>
         <View style={{ gap: theme.space[2] }}>
-          <Text variant="eyebrow" tone="brand">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerCertificate.own.eyebrow')}
           </Text>
           <Text variant="h1">{t('learnerCertificate.own.title')}</Text>
@@ -70,7 +70,7 @@ export default function OwnCertificate() {
         ) : null}
         <CertificateActions certificate={c} />
         <Card muted style={{ gap: 4 }}>
-          <Text variant="caption" tone="tertiary">
+          <Text variant="note" tone="tertiary">
             {t('learnerCertificate.own.verifyLink')}
           </Text>
           <Text variant="small" selectable>

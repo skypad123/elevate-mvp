@@ -90,7 +90,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
       {/* lessons */}
       <Card padded={false} className="flex flex-col">
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-small-strong font-semibold text-ink">Lessons</h2>
+          <h2 className="text-small-strong text-ink">Lessons</h2>
           <Button size="sm" variant="ghost" icon={Plus} disabled={locked} onClick={addLesson}>
             Add
           </Button>
@@ -124,7 +124,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                     }}
                   >
                     <p className="truncate text-small font-semibold text-ink">{l.title}</p>
-                    <p className="text-caption text-ink-tertiary">
+                    <p className="text-note text-ink-tertiary">
                       {l.artefacts.length} item{l.artefacts.length === 1 ? '' : 's'}
                       {l.prerequisiteIds.length
                         ? ` · ${l.prerequisiteIds.length} prerequisite${l.prerequisiteIds.length === 1 ? '' : 's'}`
@@ -163,9 +163,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
               />
             </div>
             <div className="flex-1 p-3">
-              <p className="mb-2 px-1 font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-                Timeline
-              </p>
+              <p className="mb-2 px-1 text-eyebrow text-ink-secondary">Timeline</p>
               {lesson.artefacts.length === 0 ? (
                 <p className="px-1 pb-3 text-small text-ink-tertiary">
                   Nothing here yet. Add a video, a reading or a quiz below.
@@ -237,7 +235,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                     type="button"
                     disabled={locked}
                     onClick={() => void addArtefact(type)}
-                    className="flex flex-col items-center gap-1 rounded-control px-2 py-2 text-caption font-semibold text-ink-secondary transition-colors hover:bg-brand-tint hover:text-brand-fg disabled:opacity-50"
+                    className="flex flex-col items-center gap-1 rounded-control px-2 py-2 text-caption text-ink-secondary transition-colors hover:bg-brand-tint hover:text-brand-fg disabled:opacity-50"
                   >
                     <meta.icon className="size-4" /> {meta.label}
                   </button>
@@ -370,9 +368,7 @@ function ArtefactEditor({
     <div className="space-y-5">
       <div className="flex items-center gap-2">
         <meta.icon className="size-5 text-brand-fg" />
-        <p className="font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-          {meta.label}
-        </p>
+        <p className="text-eyebrow text-ink-secondary">{meta.label}</p>
       </div>
       <Input
         label="Title"

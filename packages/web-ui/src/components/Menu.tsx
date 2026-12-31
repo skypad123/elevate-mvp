@@ -38,7 +38,7 @@ export function Menu({
       <Link
         to={entry.to}
         aria-current={entry.current ? 'page' : undefined}
-        className="flex cursor-pointer items-start gap-2 rounded-control px-3 py-2 text-small text-ink outline-none data-[highlighted]:bg-surface-muted"
+        className="flex cursor-pointer items-start gap-2 rounded-sm px-3 py-2 text-small text-ink outline-none data-[highlighted]:bg-surface-muted"
       >
         <span className="mt-0.5 size-4 shrink-0 text-brand-fg">
           {entry.current ? <Check className="size-4" /> : null}
@@ -46,7 +46,7 @@ export function Menu({
         <span className="min-w-0">
           <span className="block truncate font-semibold">{entry.label}</span>
           {entry.detail ? (
-            <span className="block truncate text-caption text-ink-tertiary">{entry.detail}</span>
+            <span className="block truncate text-note text-ink-tertiary">{entry.detail}</span>
           ) : null}
         </span>
       </Link>

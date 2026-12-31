@@ -1,3 +1,4 @@
+import type { Locale } from '@elevate/core'
 import {
   breakpoints,
   type ColorScheme,
@@ -7,12 +8,13 @@ import {
   layout,
   motion,
   radii,
-  shadows,
+  sizes,
   space,
   type TypeScaleKey,
+  type TypeStyle,
   typeScale,
 } from '@elevate/tokens'
-import type { TextStyle } from 'react-native'
+import { Platform, type TextStyle } from 'react-native'
 
 export type ThemeColors = Record<ColorToken, string>
 
@@ -21,51 +23,52 @@ export type Theme = {
   colors: ThemeColors
   space: typeof space
   radii: typeof radii
+  sizes: typeof sizes
   text: Record<TypeScaleKey, TextStyle>
-  shadow: typeof shadows.float.native
+  /** Family names by weight. A custom font on native has no bold of its own to fall back on. */
+  fonts: typeof fontFaces
+  /** The device's own mono, for code only. */
+  codeFont: string
   breakpoints: typeof breakpoints
   layout: typeof layout
   motion: typeof motion
 }
 
-function fontFamilyFor(family: 'display' | 'text' | 'mono', weight: number): string {
-  if (family === 'display')
-    return weight >= 600 ? fontFaces.display.semibold : fontFaces.display.regular
-  if (family === 'mono') return fontFaces.mono.medium
-  if (weight >= 700) return fontFaces.text.bold
-  if (weight >= 600) return fontFaces.text.semibold
-  if (weight >= 500) return fontFaces.text.medium
-  return fontFaces.text.regular
-}
-
 /** RN 0.87+ types style props as readonly; use this when building a style up field by field. */
 export type MutableTextStyle = { -readonly [K in keyof TextStyle]: TextStyle[K] }
 
-function buildTextStyles(colors: ThemeColors): Record<TypeScaleKey, TextStyle> {
-  const entries = Object.entries(typeScale).map(([key, style]) => {
+/** Chinese characters fill their box, so a heading needs more air than the Latin setting gives it. */
+const CHINESE_HEADING_LINE = 1.3
+
+function buildTextStyles(colors: ThemeColors, locale: Locale): Record<TypeScaleKey, TextStyle> {
+  const entries = Object.entries<TypeStyle>(typeScale).map(([key, style]) => {
     const text: MutableTextStyle = {
-      fontFamily: fontFamilyFor(style.family, style.weight),
+      fontFamily: fontFaces[style.weight],
       fontSize: style.size,
-      lineHeight: style.lineHeight,
+      lineHeight:
+        locale === 'zh'
+          ? Math.max(style.lineHeight, Math.round(style.size * CHINESE_HEADING_LINE))
+          : style.lineHeight,
       color: colors.ink,
     }
-    if ('letterSpacing' in style && style.letterSpacing)
+    if (style.letterSpacing && locale !== 'zh')
       text.letterSpacing = style.size * style.letterSpacing
-    if ('uppercase' in style && style.uppercase) text.textTransform = 'uppercase'
     return [key, text]
   })
   return Object.fromEntries(entries) as Record<TypeScaleKey, TextStyle>
 }
 
-export function buildTheme(scheme: ColorScheme): Theme {
+export function buildTheme(scheme: ColorScheme, locale: Locale = 'en'): Theme {
   const colors: ThemeColors = colorScales[scheme]
   return {
     scheme,
     colors,
     space,
     radii,
-    text: buildTextStyles(colors),
-    shadow: shadows.float.native,
+    sizes,
+    text: buildTextStyles(colors, locale),
+    fonts: fontFaces,
+    codeFont: Platform.select({ ios: 'Menlo', default: 'monospace' }),
     breakpoints,
     layout,
     motion,

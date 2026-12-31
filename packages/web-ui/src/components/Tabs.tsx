@@ -4,13 +4,11 @@ import { cn } from '../lib/cn'
 
 export const Tabs = RadixTabs.Root
 
+/** The active tab carries its bar on top, never underneath: the lifted bar of the logo. */
 export function TabsList({ className, ...rest }: ComponentProps<typeof RadixTabs.List>) {
   return (
     <RadixTabs.List
-      className={cn(
-        'inline-flex gap-1 rounded-control border border-border bg-surface-muted p-1',
-        className,
-      )}
+      className={cn('flex gap-6 overflow-x-auto border-b border-border', className)}
       {...rest}
     />
   )
@@ -20,7 +18,7 @@ export function TabsTrigger({ className, ...rest }: ComponentProps<typeof RadixT
   return (
     <RadixTabs.Trigger
       className={cn(
-        'rounded-sm px-3.5 py-1.5 text-small font-semibold text-ink-secondary transition-colors hover:text-ink data-[state=active]:bg-surface data-[state=active]:text-ink data-[state=active]:shadow-float',
+        'shrink-0 border-t-4 border-transparent pb-3 pt-2.5 text-small-strong text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus data-[state=active]:border-accent-line data-[state=active]:text-ink',
         className,
       )}
       {...rest}

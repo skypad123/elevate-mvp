@@ -100,13 +100,13 @@ export function Classes() {
                   >
                     {c.name}
                   </Link>
-                  <p className="text-caption text-ink-tertiary">{c.courseTitle}</p>
+                  <p className="text-note text-ink-tertiary">{c.courseTitle}</p>
                 </TD>
                 <TD className="text-ink-secondary">{c.profile.displayName}</TD>
                 <TD className="text-ink-secondary">{deliveryLabel[c.delivery]}</TD>
                 <TD className="whitespace-nowrap text-ink-secondary">{dateRange(c)}</TD>
                 <TD className="text-ink-secondary">{c.instructor.displayName}</TD>
-                <TD className="text-right font-mono">
+                <TD className="text-right tabular-nums">
                   {c.enrolledCount} / {c.seats}
                 </TD>
                 <TD>

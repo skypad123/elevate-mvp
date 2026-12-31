@@ -20,7 +20,7 @@ export function Card({
     <Tag
       className={cn(
         'rounded-card border border-border bg-surface',
-        padded && 'p-6',
+        padded && 'p-card-pad',
         muted && 'bg-surface-muted',
         elevated && 'shadow-float',
         className,
@@ -44,7 +44,7 @@ export function CardHeader({
   return (
     <div className={cn('mb-4 flex items-start justify-between gap-4', className)}>
       <div>
-        <h3 className="text-h3 font-semibold text-ink">{title}</h3>
+        <h3 className="text-h3 text-ink">{title}</h3>
         {description ? <p className="mt-1 text-small text-ink-secondary">{description}</p> : null}
       </div>
       {action}

@@ -37,9 +37,7 @@ export function Dialog({
         >
           <div className="flex items-start justify-between gap-4">
             <div>
-              <RadixDialog.Title className="font-display text-h2 font-semibold text-ink">
-                {title}
-              </RadixDialog.Title>
+              <RadixDialog.Title className="text-h2 text-ink">{title}</RadixDialog.Title>
               {description ? (
                 <RadixDialog.Description className="mt-1 text-body text-ink-secondary">
                   {description}

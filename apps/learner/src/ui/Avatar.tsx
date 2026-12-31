@@ -11,21 +11,24 @@ export function initialsOf(name: string | null | undefined, fallback = '?'): str
   return (first + last).toUpperCase() || fallback
 }
 
+const INITIALS = { sm: 'caption', md: 'smallStrong', lg: 'price' } as const
+
 export function Avatar({
   name,
   url,
-  size = 40,
+  size = 'md',
 }: {
   name: string | null | undefined
   url?: string | null
-  size?: number
+  size?: 'sm' | 'md' | 'lg'
 }) {
-  const { colors, radii } = useTheme()
+  const { colors, radii, sizes } = useTheme()
+  const dim = { sm: sizes.avatarSm, md: sizes.avatarMd, lg: sizes.avatarLg }[size]
   if (url) {
     return (
       <Image
         source={{ uri: url }}
-        style={{ width: size, height: size, borderRadius: radii.pill }}
+        style={{ width: dim, height: dim, borderRadius: radii.pill }}
         contentFit="cover"
       />
     )
@@ -33,15 +36,15 @@ export function Avatar({
   return (
     <View
       style={{
-        width: size,
-        height: size,
+        width: dim,
+        height: dim,
         borderRadius: radii.pill,
         backgroundColor: colors.brandTint,
         alignItems: 'center',
         justifyContent: 'center',
       }}
     >
-      <Text variant={size >= 56 ? 'h3' : 'smallStrong'} tone="brand">
+      <Text variant={INITIALS[size]} tone="brand">
         {initialsOf(name)}
       </Text>
     </View>

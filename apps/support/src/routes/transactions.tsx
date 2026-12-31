@@ -58,7 +58,7 @@ const dateTime: Intl.DateTimeFormatOptions = {
 }
 
 function Money({ cents, className }: { cents: number; className?: string }) {
-  return <span className={cn('font-mono tabular-nums', className)}>{formatSgd(cents)}</span>
+  return <span className={cn('tabular-nums', className)}>{formatSgd(cents)}</span>
 }
 
 function TableSkeleton() {
@@ -172,7 +172,7 @@ function PaymentsTable() {
                   <TD className="whitespace-nowrap text-ink-secondary">
                     {formatDate(t.paidAt, dateTime)}
                   </TD>
-                  <TD className="font-mono text-caption">{t.learnerEmail}</TD>
+                  <TD className="text-ink-secondary">{t.learnerEmail}</TD>
                   <TD className="font-semibold">{t.courseTitle}</TD>
                   <TD className="text-ink-secondary">{t.profileName}</TD>
                   <TD className="text-right">
@@ -249,9 +249,9 @@ function PayoutLedger() {
               >
                 {row.profileName}
               </Link>
-              <p className="text-caption text-ink-tertiary">{row.ownerEmail}</p>
+              <p className="text-note text-ink-tertiary">{row.ownerEmail}</p>
             </TD>
-            <TD className="font-mono text-caption">
+            <TD className="font-mono text-note">
               {row.stripeAccountId ?? <span className="text-ink-tertiary">Not connected</span>}
             </TD>
             <TD>
@@ -259,7 +259,7 @@ function PayoutLedger() {
                 {row.payoutsEnabled ? 'Enabled' : 'Pending'}
               </Badge>
             </TD>
-            <TD className="text-right font-mono">{row.transferCount}</TD>
+            <TD className="text-right tabular-nums">{row.transferCount}</TD>
             <TD className="text-right">
               <Money cents={row.transferredCents} className="font-semibold" />
             </TD>
@@ -326,7 +326,7 @@ function ClassSeat({
               t.paidOut && t.paidOutCents !== null && t.paidOutCents < 0 ? (
                 <span>
                   Taken as a debt: <Money cents={t.paidOutCents} />
-                  <span className="block text-caption text-ink-tertiary">
+                  <span className="block text-note text-ink-tertiary">
                     A refund left the teacher Stripe’s fee to bear. A debt is not held, so a payout
                     took it before the class was released.
                   </span>
@@ -345,7 +345,7 @@ function ClassSeat({
           },
         ]}
       />
-      <h4 className="mb-2 mt-6 text-small-strong font-semibold text-ink">Seat refunds</h4>
+      <h4 className="mb-2 mt-6 text-small-strong text-ink">Seat refunds</h4>
       {t.seatRefunds.length === 0 ? (
         <p className="text-small text-ink-secondary">No seat refund for this payment.</p>
       ) : (
@@ -374,9 +374,7 @@ function ClassSeat({
                       <Badge tone={seatRefundStatusTone[r.status]}>
                         {seatRefundStatusLabel[r.status]}
                       </Badge>
-                      {detail ? (
-                        <p className="mt-1 text-caption text-ink-tertiary">{detail}</p>
-                      ) : null}
+                      {detail ? <p className="mt-1 text-note text-ink-tertiary">{detail}</p> : null}
                     </TD>
                     <TD className="text-right">
                       {r.learnerRefundCents !== null ? (
@@ -527,10 +525,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
               Refund in full
             </Button>
             {unfinished ? (
-              <p
-                id="refund-blocked"
-                className="max-w-xs text-right text-caption text-ink-secondary"
-              >
+              <p id="refund-blocked" className="max-w-xs text-right text-note text-ink-secondary">
                 A seat refund for this payment is under way (
                 {seatRefundStatusLabel[unfinished.status].toLowerCase()}).
                 {unfinished.status === 'failed' ? (
@@ -656,7 +651,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
             items={ids.map(([label, value]) => ({
               label,
               value: value ? (
-                <code className="font-mono text-caption">{value}</code>
+                <code className="font-mono text-note">{value}</code>
               ) : (
                 <span className="text-ink-tertiary">—</span>
               ),
@@ -696,7 +691,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
                   </TD>
                   <TD>{r.reason ?? '—'}</TD>
                   <TD className="text-ink-secondary">{r.requestedBy ?? 'Stripe dashboard'}</TD>
-                  <TD className="font-mono text-caption">{r.stripeRefundId}</TD>
+                  <TD className="font-mono text-note">{r.stripeRefundId}</TD>
                 </TR>
               ))}
             </TBody>

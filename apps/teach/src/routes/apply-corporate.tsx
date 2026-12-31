@@ -188,9 +188,7 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
         <Eyebrow>
           {t(isResubmission ? 'companyApply.eyebrow.reapply' : 'companyApply.eyebrow.apply')}
         </Eyebrow>
-        <h1 className="font-display text-display font-semibold leading-tight text-ink">
-          {t('companyApply.title')}
-        </h1>
+        <h1 className="text-display text-ink">{t('companyApply.title')}</h1>
         <p className="max-w-2xl text-body-lg text-ink-secondary">{t('companyApply.intro')}</p>
         {!isResubmission ? (
           <p className="text-small text-ink-secondary">
@@ -215,9 +213,7 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
 
       <form ref={formRef} onSubmit={submit} className="space-y-6">
         <Card as="section" className="space-y-5">
-          <h2 className="font-display text-h2 font-semibold text-ink">
-            {t('companyApply.company.title')}
-          </h2>
+          <h2 className="text-h2 text-ink">{t('companyApply.company.title')}</h2>
           <NativeSelect
             label={t('company.legalForm')}
             value={form.entityType}
@@ -280,9 +276,7 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
         </Card>
 
         <Card as="section" className="space-y-5">
-          <h2 className="font-display text-h2 font-semibold text-ink">
-            {t('companyApply.public.title')}
-          </h2>
+          <h2 className="text-h2 text-ink">{t('companyApply.public.title')}</h2>
           <Input
             label={t('companyApply.publicName')}
             hint={t('companyApply.publicName.hint')}
@@ -313,9 +307,7 @@ function CompanyApplicationForm({ existing }: { existing: ProfileView | null }) 
         </Card>
 
         <Card as="section" className="space-y-5">
-          <h2 className="font-display text-h2 font-semibold text-ink">
-            {t('companyApply.teaching.title')}
-          </h2>
+          <h2 className="text-h2 text-ink">{t('companyApply.teaching.title')}</h2>
           <Textarea
             label={t('companyApply.credentials')}
             hint={t('companyApply.credentials.hint')}

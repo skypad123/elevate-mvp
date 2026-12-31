@@ -13,11 +13,9 @@ export function StatCard({
   className?: string
 }) {
   return (
-    <div className={cn('rounded-card border border-border bg-surface p-5', className)}>
-      <p className="font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-        {label}
-      </p>
-      <p className="mt-2 font-display text-h2 font-semibold text-ink">{value}</p>
+    <div className={cn('rounded-card border border-border bg-surface p-card-pad', className)}>
+      <p className="text-eyebrow text-ink-secondary">{label}</p>
+      <p className="mt-2 text-h2 text-ink">{value}</p>
       {hint ? <p className="mt-1 text-small text-ink-secondary">{hint}</p> : null}
     </div>
   )

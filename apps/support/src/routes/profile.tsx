@@ -332,11 +332,11 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
                       <TD>
                         <Badge tone={statusTone[c.status]}>{t(`status.course.${c.status}`)}</Badge>
                       </TD>
-                      <TD className="text-right font-mono">
+                      <TD className="text-right tabular-nums">
                         {/* formatSgd's own "Free" is English, so a zero price is worded here. */}
                         {c.priceCents === 0 ? t('common.free') : formatSgd(c.priceCents)}
                       </TD>
-                      <TD className="text-right font-mono">{c.enrolCount}</TD>
+                      <TD className="text-right tabular-nums">{c.enrolCount}</TD>
                     </TR>
                   ))}
                 </TBody>
@@ -366,7 +366,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
             {isSuperAdmin ? (
               <OwnerRecovery detail={detail} />
             ) : (
-              <p className="mt-3 text-caption text-ink-tertiary">
+              <p className="mt-3 text-note text-ink-tertiary">
                 {t('profileDetail.owner.recoveryNote')}
               </p>
             )}
@@ -402,7 +402,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
                     {
                       label: t('stripe.account'),
                       value: account.stripeAccountId ? (
-                        <span className="font-mono text-caption">{account.stripeAccountId}</span>
+                        <span className="font-mono text-note">{account.stripeAccountId}</span>
                       ) : (
                         '—'
                       ),
@@ -483,7 +483,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
                 </Button>
               </div>
             ) : (
-              <p className="mt-3 text-caption text-ink-tertiary">
+              <p className="mt-3 text-note text-ink-tertiary">
                 {t('profileDetail.commission.superAdminOnly')}
               </p>
             )}

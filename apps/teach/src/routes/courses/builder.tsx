@@ -141,7 +141,7 @@ export function CourseBuilder() {
             value="review"
             className={
               !c.checklist.ok && c.status !== 'pending_review'
-                ? 'after:ml-1.5 after:inline-block after:size-1.5 after:rounded-full after:bg-accent'
+                ? 'after:ml-1.5 after:inline-block after:size-1.5 after:rounded-full after:bg-accent-line'
                 : ''
             }
           >

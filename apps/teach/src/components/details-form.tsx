@@ -121,7 +121,7 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
             ))}
           </NativeSelect>
           <div>
-            <p className="mb-1.5 text-small-strong font-semibold text-ink-secondary">Description</p>
+            <p className="mb-1.5 text-small-strong text-ink-secondary">Description</p>
             <RichTextEditor
               value={description}
               disabled={locked}

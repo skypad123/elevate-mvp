@@ -91,13 +91,13 @@ export default function CheckoutSuccess() {
     <Screen maxWidth={560} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
       {state.kind === 'checking' ? (
         <View style={{ alignItems: 'center', gap: theme.space[4] }}>
-          <ActivityIndicator color={theme.colors.brand} />
+          <ActivityIndicator color={theme.colors.accentLine} />
           <Text tone="secondary">{t('learnerCheckout.success.checking')}</Text>
         </View>
       ) : state.kind === 'paid' ? (
-        <Card style={{ gap: theme.space[4], alignItems: 'center' }} elevated>
+        <Card style={{ gap: theme.space[4], alignItems: 'center' }}>
           <CheckCircle2 size={40} color={theme.colors.success} />
-          <Text variant="eyebrow" tone="brand">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerCheckout.success.eyebrow')}
           </Text>
           <Text variant="h1" align="center">
@@ -116,6 +116,7 @@ export default function CheckoutSuccess() {
           <Button
             label={t('learnerCheckout.success.backToCourse')}
             variant="ghost"
+            centered
             onPress={() => router.replace(`/course/${state.courseSlug}`)}
           />
         </Card>
@@ -173,10 +174,10 @@ function ClassBooked({ enrollmentId, courseSlug }: { enrollmentId: string; cours
   const item = classes.data?.find((c) => c.enrollmentId === enrollmentId)
   const zoned = item ? { timeZone: item.class.timeZone, locale } : null
   return (
-    <Card style={{ gap: theme.space[4] }} elevated testID="class-booked">
+    <Card style={{ gap: theme.space[4] }} testID="class-booked">
       <View style={{ alignItems: 'center', gap: theme.space[3] }}>
         <CheckCircle2 size={40} color={theme.colors.success} />
-        <Text variant="eyebrow" tone="brand">
+        <Text variant="eyebrow" tone="secondary">
           {t('learnerCheckout.classSuccess.eyebrow')}
         </Text>
         <Text variant="h1" align="center">
@@ -221,7 +222,7 @@ function ClassBooked({ enrollmentId, courseSlug }: { enrollmentId: string; cours
           </View>
         </View>
       ) : classes.isPending ? (
-        <ActivityIndicator color={theme.colors.brand} />
+        <ActivityIndicator color={theme.colors.accentLine} />
       ) : null}
       <Button
         testID="class-booked-view"
@@ -234,6 +235,7 @@ function ClassBooked({ enrollmentId, courseSlug }: { enrollmentId: string; cours
       <Button
         label={t('learnerCheckout.success.backToCourse')}
         variant="ghost"
+        centered
         onPress={() => router.replace(`/course/${courseSlug}`)}
       />
     </Card>

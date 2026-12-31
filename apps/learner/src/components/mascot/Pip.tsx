@@ -12,7 +12,7 @@ const PUPIL = '#13201A'
 const SHOULDER_Y = 31
 
 type PipProps = {
-  /** 0 = eyes open, 1 = the happy "^ ^" squint (the logo chevron, twice). */
+  /** 0 = eyes open, 1 = the happy "^ ^" squint. */
   joy?: SharedValue<number>
   /** 0 = arms tucked, 1 = arms thrown up. */
   raise?: SharedValue<number>
@@ -21,9 +21,8 @@ type PipProps = {
 }
 
 /**
- * Pip — the Elevate logo tile come to life. A brand-green tile with a coral scarf;
- * when happy, its eyes become the logo's chevron. Every colour comes from the theme,
- * so Pip flips with light and dark mode the same way the logo does.
+ * Pip, the mascot: a square-cut green tile with a scarf in the accent. Every colour comes from the
+ * theme, so Pip follows light and dark mode the way the logo does.
  */
 export function Pip({ joy, raise, sway }: PipProps) {
   const { colors } = useTheme()
@@ -138,8 +137,8 @@ export function Pip({ joy, raise, sway }: PipProps) {
         <Ellipse cx={28.6} cy={64.6} rx={4.6} ry={2.8} fill={colors.ink} />
         <Ellipse cx={38.6} cy={64.6} rx={4.6} ry={2.8} fill={colors.ink} />
 
-        {/* The tile: same proportions and colour as the Elevate mark. */}
-        <Rect x={8} y={4} width={48} height={48} rx={12} fill={colors.brand} />
+        {/* The tile, cut as square as the logo's bars. */}
+        <Rect x={8} y={4} width={48} height={48} rx={4} fill={colors.brand} />
         <Rect x={8} y={37} width={48} height={6} fill={colors.accent} />
         <Circle cx={10.5} cy={40} r={3.6} fill={colors.accentHover} />
 
@@ -167,13 +166,13 @@ export function Pip({ joy, raise, sway }: PipProps) {
           <Circle cx={23.2} cy={4.9} r={0.95} fill="#FFFFFF" />
         </Svg>
       </Animated.View>
-      {/* Happy eyes: two copies of the logo's chevron. */}
+      {/* Happy eyes: a smile's curve, twice. */}
       <Animated.View
         style={[{ position: 'absolute', left: 18, top: 15, width: 28, height: 14 }, happyEyes]}
       >
         <Svg width={28} height={14}>
           <Path
-            d="M3 9 L7 5 L11 9 M17 9 L21 5 L25 9"
+            d="M3 9 Q7 3.5 11 9 M17 9 Q21 3.5 25 9"
             stroke={colors.brandInk}
             strokeWidth={2.6}
             strokeLinecap="round"

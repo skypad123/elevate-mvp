@@ -157,9 +157,7 @@ export function MembersPage() {
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-6">
           <section className="space-y-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">
-              {t('members.list.title')}
-            </h2>
+            <h2 className="text-h3 text-ink">{t('members.list.title')}</h2>
             {members.isPending ? (
               <Skeleton className="h-40 w-full" />
             ) : members.isError ? (
@@ -219,7 +217,7 @@ export function MembersPage() {
                       <span className="text-ink-secondary">
                         {formatDate(m.addedAt)}
                         {m.addedBy ? (
-                          <span className="block text-caption text-ink-tertiary">
+                          <span className="block text-note text-ink-tertiary">
                             {t('members.list.addedBy', { name: m.addedBy })}
                           </span>
                         ) : null}
@@ -246,9 +244,7 @@ export function MembersPage() {
 
           {members.data && members.data.invitations.length > 0 ? (
             <section className="space-y-3">
-              <h2 className="font-display text-h3 font-semibold text-ink">
-                {t('members.invitations.title')}
-              </h2>
+              <h2 className="text-h3 text-ink">{t('members.invitations.title')}</h2>
               <ResponsiveRows
                 headers={{
                   main: t('members.invitations.sentTo'),
@@ -337,7 +333,7 @@ function Person({ name, email }: { name: string | null; email: string }) {
   return (
     <>
       <span className="block font-semibold text-ink">{name ?? email}</span>
-      {name ? <span className="block text-caption text-ink-tertiary">{email}</span> : null}
+      {name ? <span className="block text-note text-ink-tertiary">{email}</span> : null}
     </>
   )
 }
@@ -411,9 +407,7 @@ function ResponsiveRows({
             <dl className="space-y-2">
               {(['role', 'detail'] as const).map((column) => (
                 <div key={column} className="flex flex-wrap items-start gap-x-3 gap-y-1">
-                  <dt className="w-20 shrink-0 text-caption text-ink-tertiary">
-                    {headers[column]}
-                  </dt>
+                  <dt className="w-20 shrink-0 text-note text-ink-tertiary">{headers[column]}</dt>
                   <dd className="min-w-0 flex-1">{row[column]}</dd>
                 </div>
               ))}
@@ -453,7 +447,7 @@ function invitationCells({
       <span>
         <span className="block font-semibold text-ink">{invitation.email}</span>
         {invitation.invitedBy ? (
-          <span className="block text-caption text-ink-tertiary">
+          <span className="block text-note text-ink-tertiary">
             {t('members.invitations.invitedBy', { name: invitation.invitedBy })}
           </span>
         ) : null}
@@ -463,7 +457,7 @@ function invitationCells({
     detail: awaiting ? (
       <span className="text-ink-secondary">
         <Badge tone="warning">{t('members.invitations.needsConfirmation')}</Badge>
-        <span className="mt-1 block text-caption text-ink-secondary">
+        <span className="mt-1 block text-note text-ink-secondary">
           {invitation.acceptedByEmail
             ? t('members.invitations.acceptedElsewhere', { email: invitation.acceptedByEmail })
             : t('members.invitations.acceptedElsewhere.unknown')}
@@ -472,7 +466,7 @@ function invitationCells({
     ) : (
       <span className="text-ink-secondary">
         <Badge tone="neutral">{t('members.invitations.waiting')}</Badge>
-        <span className="mt-1 block text-caption text-ink-tertiary">
+        <span className="mt-1 block text-note text-ink-tertiary">
           {t('members.invitations.expires', { date: formatDate(invitation.expiresAt) })}
         </span>
       </span>

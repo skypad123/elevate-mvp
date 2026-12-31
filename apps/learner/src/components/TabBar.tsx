@@ -17,7 +17,7 @@ type Item = {
 
 export const TAB_BAR_HEIGHT = 64
 
-export function PillTabBar() {
+export function TabBar() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const pathname = usePathname()
@@ -62,66 +62,61 @@ export function PillTabBar() {
         },
       ]
 
+  // One line of tabs on the screen's bottom edge. The open one carries the lift line on top.
   return (
     <View
-      pointerEvents="box-none"
+      accessibilityRole="tablist"
       style={{
         position: 'absolute',
         left: 0,
         right: 0,
         bottom: 0,
-        alignItems: 'center',
-        paddingBottom: Math.max(insets.bottom, 12),
+        flexDirection: 'row',
+        justifyContent: 'center',
+        paddingHorizontal: theme.space[2],
+        paddingBottom: insets.bottom,
+        backgroundColor: theme.colors.surface,
+        borderTopWidth: 1,
+        borderTopColor: theme.colors.border,
       }}
     >
-      <View
-        style={[
-          {
-            flexDirection: 'row',
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.border,
-            borderWidth: 1,
-            borderRadius: theme.radii.pill,
-            padding: 6,
-            gap: 4,
-            marginHorizontal: 16,
-          },
-          theme.shadow,
-        ]}
-      >
-        {items.map((item) => {
-          const active = item.match(pathname)
-          return (
-            <Link key={item.href} href={item.href} asChild>
-              <Pressable
-                testID={item.testID}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
+      {items.map((item) => {
+        const active = item.match(pathname)
+        const color = active ? theme.colors.ink : theme.colors.inkSecondary
+        return (
+          <Link key={item.href} href={item.href} asChild>
+            <Pressable
+              testID={item.testID}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              style={{
+                flex: 1,
+                maxWidth: 160,
+                height: TAB_BAR_HEIGHT,
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 2,
+                paddingTop: theme.sizes.lift,
+              }}
+            >
+              <View
                 style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                  paddingHorizontal: 16,
-                  height: 44,
-                  borderRadius: theme.radii.pill,
-                  backgroundColor: active ? theme.colors.brandTint : 'transparent',
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: theme.sizes.lift,
+                  backgroundColor: active ? theme.colors.accentLine : 'transparent',
                 }}
-              >
-                <item.icon
-                  size={20}
-                  color={active ? theme.colors.brand : theme.colors.inkSecondary}
-                  strokeWidth={2}
-                />
-                {active ? (
-                  <Text variant="smallStrong" tone="brand">
-                    {item.label}
-                  </Text>
-                ) : null}
-              </Pressable>
-            </Link>
-          )
-        })}
-      </View>
+              />
+              <item.icon size={20} color={color} strokeWidth={2} />
+              <Text variant="caption" numberOfLines={1} style={{ color }}>
+                {item.label}
+              </Text>
+            </Pressable>
+          </Link>
+        )
+      })}
     </View>
   )
 }

@@ -20,7 +20,7 @@ export type TrailItem = {
   disabled?: boolean
 }
 
-/** The course "trail": lessons as an ascending path of nodes, used on course pages and in the player. */
+/** The course "trail": lessons as a path of square steps, used on course pages and in the player. */
 export function Trail({
   items,
   onPress,
@@ -43,14 +43,14 @@ export function Trail({
             : status === 'locked'
               ? theme.colors.surfaceSunken
               : status === 'in_progress'
-                ? theme.colors.accent
+                ? theme.colors.accentTint
                 : theme.colors.surface
         const nodeBorder =
           status === 'locked'
             ? theme.colors.border
             : status === 'in_progress'
-              ? theme.colors.accent
-              : theme.colors.brand
+              ? theme.colors.accentLine
+              : theme.colors.brandFg
         const content = (
           <View style={{ flexDirection: 'row', gap: theme.space[4] }}>
             <View style={{ alignItems: 'center', width: 32 }}>
@@ -58,7 +58,10 @@ export function Trail({
                 style={{
                   width: 32,
                   height: 32,
-                  borderRadius: 16,
+                  borderRadius: theme.radii.sm,
+                  // The lesson under way stands higher than its neighbours.
+                  marginTop: status === 'in_progress' ? -theme.sizes.lift : 0,
+                  marginBottom: status === 'in_progress' ? theme.sizes.lift : 0,
                   backgroundColor: nodeColor,
                   borderWidth: 2,
                   borderColor: nodeBorder,
@@ -71,7 +74,7 @@ export function Trail({
                 ) : status === 'locked' ? (
                   <Lock size={14} color={theme.colors.inkTertiary} />
                 ) : status === 'in_progress' ? (
-                  <Play size={14} color={theme.colors.accentInk} fill={theme.colors.accentInk} />
+                  <Play size={14} color={theme.colors.accentFg} fill={theme.colors.accentFg} />
                 ) : (
                   <Text variant="smallStrong" tone="brand">
                     {item.number ?? index + 1}
@@ -93,8 +96,7 @@ export function Trail({
             <View style={{ flex: 1, paddingBottom: last ? 0 : theme.space[6], gap: 4 }}>
               <Text
                 variant="h3"
-                tone={status === 'locked' ? 'tertiary' : 'ink'}
-                style={activeId === item.id ? { color: theme.colors.brand } : undefined}
+                tone={activeId === item.id ? 'brand' : status === 'locked' ? 'tertiary' : 'ink'}
               >
                 {item.title}
               </Text>
@@ -112,12 +114,12 @@ export function Trail({
                 }}
               >
                 {item.meta ? (
-                  <Text variant="caption" tone="tertiary">
+                  <Text variant="note" tone="tertiary">
                     {item.meta}
                   </Text>
                 ) : null}
                 {item.requires?.length ? (
-                  <Text variant="caption" tone="tertiary">
+                  <Text variant="note" tone="tertiary">
                     {t('learnerLearn.trail.after', { list: formatList(item.requires, t) })}
                   </Text>
                 ) : null}

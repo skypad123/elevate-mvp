@@ -55,9 +55,7 @@ export function ProfileSwitcher({
 
   return (
     <div className={className}>
-      <p className="mb-1.5 px-1 text-small-strong font-semibold text-ink-secondary">
-        {t('switcher.label')}
-      </p>
+      <p className="mb-1.5 px-1 text-small-strong text-ink-secondary">{t('switcher.label')}</p>
       <Menu
         label={t('switcher.ariaLabel')}
         entries={entries}
@@ -73,9 +71,7 @@ export function ProfileSwitcher({
                 {shown?.label ?? t('switcher.placeholder')}
               </span>
               {shown?.detail ? (
-                <span className="block truncate text-caption text-ink-tertiary">
-                  {shown.detail}
-                </span>
+                <span className="block truncate text-note text-ink-tertiary">{shown.detail}</span>
               ) : null}
             </span>
             <ChevronsUpDown className="size-4 shrink-0 text-ink-tertiary" />
@@ -133,8 +129,8 @@ export function TeachLayout() {
           <div className="flex items-center gap-3 px-2 py-1">
             <Avatar name={displayName} url={profile?.avatarUrl ?? user?.avatarUrl} size="sm" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-small-strong font-semibold text-ink">{displayName}</p>
-              <p className="truncate text-caption text-ink-tertiary">{user?.email}</p>
+              <p className="truncate text-small-strong text-ink">{displayName}</p>
+              <p className="truncate text-note text-ink-tertiary">{user?.email}</p>
             </div>
             <Button variant="ghost" size="icon" aria-label={t('nav.signOut')} onClick={signOut}>
               <LogOut className="size-4" />

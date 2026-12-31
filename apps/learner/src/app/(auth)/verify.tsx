@@ -69,7 +69,7 @@ export default function Verify() {
         </View>
       ) : (
         <View style={{ alignItems: 'center', gap: theme.space[4] }}>
-          <ActivityIndicator color={theme.colors.brand} />
+          <ActivityIndicator color={theme.colors.accentLine} />
           <Text tone="secondary">{t('learnerAuth.verify.signingIn')}</Text>
         </View>
       )}

@@ -370,7 +370,7 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
       />
       <form ref={formRef} onSubmit={submit} className="space-y-6" noValidate>
         <Card as="section" className="space-y-4">
-          <h2 className="font-display text-h3 font-semibold text-ink">Details</h2>
+          <h2 className="text-h3 text-ink">Details</h2>
           <NativeSelect
             label="Course"
             value={values.courseId}
@@ -470,7 +470,7 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
 
         <Card as="section" className="space-y-4">
           <div>
-            <h2 className="font-display text-h3 font-semibold text-ink">Schedule</h2>
+            <h2 className="text-h3 text-ink">Schedule</h2>
             <p className="mt-1 text-small text-ink-secondary">
               Each block is one sitting. Check-in opens 30 minutes before a block starts and closes
               30 minutes after it ends.

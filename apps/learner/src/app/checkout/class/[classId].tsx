@@ -194,7 +194,7 @@ export default function ClassCheckout() {
     return (
       <Screen maxWidth={640}>
         <Card style={{ gap: theme.space[4] }}>
-          <Text variant="eyebrow" tone="tertiary">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerCheckout.class.title')}
           </Text>
           <Text variant="h2">{t('learnerCheckout.web.title')}</Text>
@@ -342,7 +342,7 @@ export default function ClassCheckout() {
                     loading={paying}
                     onPress={pay}
                   />
-                  <Text variant="caption" tone="tertiary">
+                  <Text variant="note" tone="tertiary">
                     {t('learnerCheckout.class.seatHeld')}
                   </Text>
                 </>
@@ -359,7 +359,7 @@ export default function ClassCheckout() {
                   onPress={() => router.replace(`/class/${alreadyIn}`)}
                 />
               ) : null}
-              <Text variant="caption" tone="tertiary" align="center">
+              <Text variant="note" tone="tertiary" align="center">
                 {t('learnerCheckout.stripeNote')}
               </Text>
             </Card>
@@ -381,7 +381,7 @@ function ClassSummary({ view }: { view: ClassCheckoutView }) {
   return (
     <Card style={{ gap: theme.space[3] }} testID="class-checkout-summary">
       <View style={{ gap: 2 }}>
-        <Text variant="eyebrow" tone="tertiary">
+        <Text variant="eyebrow" tone="secondary">
           {t('learnerCheckout.class.course', { course: view.courseTitle })}
         </Text>
         <Text variant="h3">{c.name}</Text>
@@ -465,7 +465,7 @@ function RefundTerms({ view }: { view: ClassCheckoutView }) {
     <Card style={{ gap: theme.space[3] }} muted testID="class-checkout-terms">
       <View style={{ gap: 2 }}>
         <Text variant="h3">{t('learnerCheckout.terms.title')}</Text>
-        <Text variant="caption" tone="tertiary">
+        <Text variant="note" tone="tertiary">
           {t('learnerCheckout.terms.version', { version: view.refundTermsVersion })}
         </Text>
       </View>

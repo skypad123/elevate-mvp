@@ -283,7 +283,7 @@ function PersonLine({ person, profileId }: { person: PersonSummary; profileId: s
     <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
       <span className="min-w-0">
         <span className="block truncate font-semibold text-ink">{person.name ?? person.email}</span>
-        <span className="block truncate text-caption text-ink-tertiary">{person.email}</span>
+        <span className="block truncate text-note text-ink-tertiary">{person.email}</span>
       </span>
       {membership ? (
         <Badge tone="info">

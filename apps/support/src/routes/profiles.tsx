@@ -112,7 +112,7 @@ export function Profiles() {
                     {p.displayName}
                   </Link>
                   {p.legalName ? (
-                    <p className="text-caption text-ink-tertiary">
+                    <p className="text-note text-ink-tertiary">
                       {p.legalName} · {t('company.uenValue', { uen: p.uen ?? '' })}
                     </p>
                   ) : null}
@@ -120,7 +120,7 @@ export function Profiles() {
                 <TD className="text-ink-secondary">{t(`profileType.${p.type}`)}</TD>
                 <TD>
                   {p.ownerName ? <p className="text-ink">{p.ownerName}</p> : null}
-                  <p className={p.ownerName ? 'text-caption text-ink-tertiary' : 'text-ink'}>
+                  <p className={p.ownerName ? 'text-note text-ink-tertiary' : 'text-ink'}>
                     {p.ownerEmail}
                   </p>
                 </TD>
@@ -132,7 +132,7 @@ export function Profiles() {
                     {p.payable ? t('profiles.payable.yes') : t('profiles.payable.no')}
                   </Badge>
                 </TD>
-                <TD className="font-mono">{formatBps(p.commissionBps)}</TD>
+                <TD className="tabular-nums">{formatBps(p.commissionBps)}</TD>
                 <TD className="text-ink-secondary">{formatDate(p.appliedAt)}</TD>
               </TR>
             ))}

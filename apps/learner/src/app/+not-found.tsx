@@ -16,7 +16,7 @@ export default function NotFound() {
       />
       <View style={{ marginTop: 16, alignItems: 'center' }}>
         <Link href="/" asChild>
-          <Button label={t('learnerCommon.notFound.back')} variant="ghost" />
+          <Button label={t('learnerCommon.notFound.back')} variant="ghost" centered />
         </Link>
       </View>
     </Screen>

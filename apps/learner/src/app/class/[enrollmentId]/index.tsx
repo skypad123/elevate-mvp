@@ -121,7 +121,7 @@ export default function ClassScreen() {
         </Link>
 
         <View style={{ gap: theme.space[2] }}>
-          <Text variant="eyebrow" tone="tertiary">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerClass.class.course', { course: c.courseTitle })}
           </Text>
           <Text variant="h1">{c.name}</Text>

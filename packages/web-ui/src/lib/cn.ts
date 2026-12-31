@@ -1,4 +1,4 @@
-import { typeScale } from '@elevate/tokens'
+import { sizes, typeScale } from '@elevate/tokens'
 import { type ClassValue, clsx } from 'clsx'
 import { extendTailwindMerge } from 'tailwind-merge'
 
@@ -8,12 +8,15 @@ import { extendTailwindMerge } from 'tailwind-merge'
  * `text-caption text-ink-secondary` lost the size. These are the scale's names as
  * `@elevate/tokens/theme.css` declares them (`--text-body-lg` → `text-body-lg`).
  */
-const fontSizes = Object.keys(typeScale).map((key) =>
-  key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`),
-)
+const kebab = (key: string) => key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)
+const fontSizes = Object.keys(typeScale).map(kebab)
 
 const twMerge = extendTailwindMerge({
-  extend: { classGroups: { 'font-size': [{ text: fontSizes }] } },
+  extend: {
+    // The component sizes (`h-control-md`, `size-avatar-lg`), so that a caller's `h-8` replaces one.
+    theme: { spacing: Object.keys(sizes).map(kebab) },
+    classGroups: { 'font-size': [{ text: fontSizes }] },
+  },
 })
 
 /** Merge Tailwind class lists, letting later utilities win over earlier ones. */

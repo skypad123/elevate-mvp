@@ -39,7 +39,7 @@ export function PreferenceRow({
       )}
     >
       <div className="min-w-0 flex-1">
-        <p id={labelId} className="text-small-strong font-semibold text-ink">
+        <p id={labelId} className="text-small-strong text-ink">
           {label}
         </p>
         {description ? <p className="mt-0.5 text-small text-ink-secondary">{description}</p> : null}

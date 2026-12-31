@@ -124,7 +124,7 @@ export function QuizEditor({
                 </Button>
               </div>
               <div className="space-y-2 pl-1">
-                <p className="text-caption text-ink-tertiary">Options · select the correct one</p>
+                <p className="text-note text-ink-tertiary">Options · select the correct one</p>
                 {question.options.map((option, oi) => (
                   <div key={option.id} className="flex items-center gap-2">
                     <input

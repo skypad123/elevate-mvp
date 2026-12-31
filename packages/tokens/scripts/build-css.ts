@@ -1,7 +1,7 @@
 // Generates:
-//   dist/tokens.css          raw custom properties, light + dark (Atelier)
+//   dist/tokens.css          raw custom properties, light + dark (learner)
 //   dist/theme.css           Tailwind v4 @theme block that maps utilities onto those vars
-//   dist/portal-<id>.css     per-portal overrides of the same vars, same selectors
+//   dist/portal-<id>.css     per-portal palettes over the same vars, same selectors
 // Runs on Node's built-in TypeScript type stripping: `node scripts/build-css.ts`.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -11,9 +11,12 @@ import {
   colorScales,
   fontStacks,
   motion,
+  type PortalId,
   portalPalettes,
+  portalShadows,
   radii,
   shadows,
+  sizes,
   typeScale,
 } from '../src/index.ts'
 
@@ -58,10 +61,14 @@ ${colorVars(dark)}
 
 const tokensCss =
   header +
-  schemeBlocks(colorScales.light, colorScales.dark, {
-    rootExtra: '\n  color-scheme: light dark;',
-    forceColorScheme: true,
-  })
+  schemeBlocks(
+    { ...colorScales.light, shadow: shadows.float.light.css },
+    { ...colorScales.dark, shadow: shadows.float.dark.css },
+    {
+      rootExtra: '\n  color-scheme: light dark;',
+      forceColorScheme: true,
+    },
+  )
 
 const colorTheme = Object.keys(colorScales.light)
   .map((k) => `  --color-${kebab(k)}: var(--${kebab(k)});`)
@@ -86,6 +93,10 @@ const radiusTheme = Object.entries(radii)
   .map(([k, v]) => `  --radius-${k}: ${v}px;`)
   .join('\n')
 
+const sizeTheme = Object.entries(sizes)
+  .map(([k, v]) => `  --spacing-${kebab(k)}: ${v}px;`)
+  .join('\n')
+
 const breakpointTheme = Object.entries(breakpoints)
   .map(([k, v]) => `  --breakpoint-${k}: ${v}px;`)
   .join('\n')
@@ -100,8 +111,7 @@ ${colorTheme}
   --color-transparent: transparent;
   --color-current: currentColor;
 
-  --font-display: ${fontStacks.display};
-  --font-sans: ${fontStacks.text};
+  --font-sans: ${fontStacks.sans};
   --font-mono: ${fontStacks.mono};
 
 ${textTheme}
@@ -109,7 +119,9 @@ ${textTheme}
   --radius-*: initial;
 ${radiusTheme}
 
-  --shadow-float: ${shadows.float.css};
+${sizeTheme}
+
+  --shadow-float: var(--shadow);
 
   --breakpoint-*: initial;
 ${breakpointTheme}
@@ -122,6 +134,12 @@ ${breakpointTheme}
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+/* Chinese headings: no negative tracking, and more room between lines. */
+:lang(zh) :is(h1, h2, h3) {
+  letter-spacing: 0;
+  line-height: 1.3;
+}
 `
 
 writeFileSync(resolve(outDir, 'tokens.css'), tokensCss)
@@ -132,7 +150,10 @@ for (const [id, palette] of Object.entries(portalPalettes)) {
   const file = `portal-${id}.css`
   writeFileSync(
     resolve(outDir, file),
-    `${header}/* Import after theme.css to re-colour the ${id} portal. */\n${schemeBlocks(palette.light, palette.dark)}`,
+    `${header}/* Import after theme.css to re-colour the ${id} portal. */\n${schemeBlocks(
+      { ...palette.light, shadow: portalShadows[id as PortalId] },
+      { ...palette.dark, shadow: shadows.float.dark.css },
+    )}`,
   )
   written.push(file)
 }

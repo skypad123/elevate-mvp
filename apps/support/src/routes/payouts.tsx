@@ -66,7 +66,7 @@ const dateTime: Intl.DateTimeFormatOptions = {
 const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
 
 function Money({ cents, className }: { cents: number; className?: string }) {
-  return <span className={cn('font-mono tabular-nums', className)}>{formatSgd(cents)}</span>
+  return <span className={cn('tabular-nums', className)}>{formatSgd(cents)}</span>
 }
 
 /** A reason or note is 3 to 500 characters, as the API's schemas require. */
@@ -143,7 +143,7 @@ function OverviewBody({ o }: { o: Overview }) {
                   {formatDate(c.createdAt, dateTime)}
                 </TD>
                 <TD>{c.afterStart ? 'After the first block started' : 'Before it started'}</TD>
-                <TD className="text-right font-mono">{c.rowsLeft}</TD>
+                <TD className="text-right tabular-nums">{c.rowsLeft}</TD>
               </TR>
             ))}
           </TBody>
@@ -170,7 +170,7 @@ function OverviewBody({ o }: { o: Overview }) {
                 <TD>
                   <Link
                     to={`/transactions/${p.paymentId}`}
-                    className="font-mono text-caption text-ink hover:text-brand-fg hover:underline"
+                    className="font-mono text-note text-ink hover:text-brand-fg hover:underline"
                   >
                     {p.paymentId.slice(0, 8)}
                   </Link>
@@ -417,11 +417,11 @@ function RefundsNeedingAttention({ rows, admin }: { rows: RefundRow[]; admin: bo
                   <Badge tone={seatRefundStatusTone[r.status]}>
                     {seatRefundStatusLabel[r.status]}
                   </Badge>
-                  {detail ? <p className="mt-1 text-caption text-ink-tertiary">{detail}</p> : null}
+                  {detail ? <p className="mt-1 text-note text-ink-tertiary">{detail}</p> : null}
                 </TD>
                 <TD>
                   <p className="font-semibold text-ink">{r.className}</p>
-                  <p className="text-caption text-ink-tertiary">{r.profileName}</p>
+                  <p className="text-note text-ink-tertiary">{r.profileName}</p>
                 </TD>
                 <TD className="whitespace-nowrap text-ink-secondary">
                   {formatDate(r.createdAt, dateTime)}
@@ -462,7 +462,7 @@ function RefundsNeedingAttention({ rows, admin }: { rows: RefundRow[]; admin: bo
                         </Button>
                       </div>
                     ) : (
-                      <span className="text-caption text-ink-tertiary">The job handles it</span>
+                      <span className="text-note text-ink-tertiary">The job handles it</span>
                     )}
                   </TD>
                 ) : null}
@@ -723,9 +723,9 @@ function RecentRuns({ runs }: { runs: Overview['recentRuns'] }) {
                   <Badge tone="warning">Not finished</Badge>
                 )}
               </TD>
-              <TD className="text-right font-mono">{r.refundsSent}</TD>
-              <TD className="text-right font-mono">{r.classesReleased}</TD>
-              <TD className="text-right font-mono">{r.payoutsCreated}</TD>
+              <TD className="text-right tabular-nums">{r.refundsSent}</TD>
+              <TD className="text-right tabular-nums">{r.classesReleased}</TD>
+              <TD className="text-right tabular-nums">{r.payoutsCreated}</TD>
               <TD className="max-w-xs text-small">
                 {r.error ? (
                   <span className="text-danger">{r.error}</span>

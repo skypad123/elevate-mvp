@@ -91,9 +91,9 @@ export function InsightsPage() {
                 {a.courses.map((c) => (
                   <TR key={c.courseId}>
                     <TD className="font-semibold">{c.title}</TD>
-                    <TD className="text-right font-mono">{c.enrolled}</TD>
-                    <TD className="text-right font-mono">{c.completed}</TD>
-                    <TD className="text-right font-mono">{pct(c.ratePercent)}</TD>
+                    <TD className="text-right tabular-nums">{c.enrolled}</TD>
+                    <TD className="text-right tabular-nums">{c.completed}</TD>
+                    <TD className="text-right tabular-nums">{pct(c.ratePercent)}</TD>
                   </TR>
                 ))}
               </TBody>
@@ -112,13 +112,13 @@ export function InsightsPage() {
               {a.dropOff.lessons.map((l) => (
                 <li key={l.position} className="flex items-center gap-3 text-small">
                   <span className="w-20 shrink-0 text-ink-secondary">Lesson {l.position + 1}</span>
-                  <span className="h-3 flex-1 overflow-hidden rounded-pill bg-surface-muted">
+                  <span className="h-2 flex-1 bg-border">
                     <span
-                      className="block h-full rounded-pill bg-brand"
+                      className="block h-full bg-accent-line"
                       style={{ width: `${Math.round((l.starts / maxStarts) * 100)}%` }}
                     />
                   </span>
-                  <span className="w-10 text-right font-mono">{l.starts}</span>
+                  <span className="w-10 text-right tabular-nums">{l.starts}</span>
                 </li>
               ))}
             </ul>

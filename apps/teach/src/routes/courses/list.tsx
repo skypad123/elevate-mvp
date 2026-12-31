@@ -89,9 +89,7 @@ export function CoursesPage() {
                 </div>
                 <div className="space-y-2 p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-display text-h3 font-semibold leading-tight text-ink">
-                      {c.title}
-                    </h3>
+                    <h3 className="text-h3 text-ink">{c.title}</h3>
                     <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
                   </div>
                   <p className="text-small text-ink-secondary">
@@ -99,7 +97,7 @@ export function CoursesPage() {
                     {c.lessonCount} lesson{c.lessonCount === 1 ? '' : 's'} ·{' '}
                     {formatSgd(c.priceCents, { showFree: true })}
                   </p>
-                  <p className="flex flex-wrap items-center gap-2 text-caption text-ink-tertiary">
+                  <p className="flex flex-wrap items-center gap-2 text-note text-ink-tertiary">
                     {c.enrolCount} enrolled
                     {c.pendingChanges ? <Badge tone="warning">Changes waiting</Badge> : null}
                   </p>

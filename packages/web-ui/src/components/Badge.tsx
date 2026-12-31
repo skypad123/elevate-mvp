@@ -1,15 +1,16 @@
 import { cva, type VariantProps } from 'class-variance-authority'
+import { CircleAlert } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { cn } from '../lib/cn'
 
 const badge = cva(
-  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-pill px-2.5 py-0.5 text-caption font-medium',
+  'inline-flex h-badge shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-2 text-caption',
   {
     variants: {
       tone: {
         neutral: 'bg-surface-muted text-ink-secondary',
         brand: 'bg-brand-tint text-brand-fg',
-        accent: 'bg-accent-tint text-accent',
+        accent: 'bg-accent-tint text-accent-fg',
         success: 'bg-success-tint text-success',
         warning: 'bg-warning-tint text-warning',
         danger: 'bg-danger-tint text-danger',
@@ -22,8 +23,14 @@ const badge = cva(
 
 export type BadgeProps = HTMLAttributes<HTMLSpanElement> & VariantProps<typeof badge>
 
-export function Badge({ className, tone, ...rest }: BadgeProps) {
-  return <span className={cn(badge({ tone }), className)} {...rest} />
+/** A portal has one hue, so a warning also carries a sign that does not depend on colour. */
+export function Badge({ className, tone, children, ...rest }: BadgeProps) {
+  return (
+    <span className={cn(badge({ tone }), className)} {...rest}>
+      {tone === 'warning' ? <CircleAlert className="size-3.5 shrink-0" aria-hidden /> : null}
+      {children}
+    </span>
+  )
 }
 
 export type StatusTone = NonNullable<BadgeProps['tone']>

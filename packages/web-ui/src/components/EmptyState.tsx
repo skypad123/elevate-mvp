@@ -22,7 +22,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center gap-3 rounded-card border border-dashed bg-surface-muted px-6 py-12 text-center',
+        'flex flex-col items-center gap-3 rounded-card border border-dashed bg-surface-muted p-8 text-center',
         tone === 'danger' ? 'border-danger' : 'border-border-strong',
         className,
       )}
@@ -33,12 +33,8 @@ export function EmptyState({
           strokeWidth={1.8}
         />
       ) : null}
-      {eyebrow ? (
-        <p className="font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-          {eyebrow}
-        </p>
-      ) : null}
-      <h3 className="text-h3 font-semibold text-ink">{title}</h3>
+      {eyebrow ? <p className="text-eyebrow text-ink-secondary">{eyebrow}</p> : null}
+      <h3 className="text-h3 text-ink">{title}</h3>
       {body ? <div className="max-w-md text-body text-ink-secondary">{body}</div> : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>

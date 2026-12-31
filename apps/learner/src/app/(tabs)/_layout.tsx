@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router'
 import { View } from 'react-native'
-import { PillTabBar } from '@/components/PillTabBar'
+import { TabBar } from '@/components/TabBar'
 import { TopNav } from '@/components/TopNav'
 import { useT } from '@/lib/preferences'
 import { useBreakpoint } from '@/lib/responsive'
@@ -14,7 +14,7 @@ export default function TabsLayout() {
     <View style={{ flex: 1 }}>
       {isWideWeb ? <TopNav /> : null}
       <Tabs
-        tabBar={() => (isWideWeb ? null : <PillTabBar />)}
+        tabBar={() => (isWideWeb ? null : <TabBar />)}
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: 'transparent' } }}
       >
         <Tabs.Screen name="index" options={{ title: t('nav.explore') }} />

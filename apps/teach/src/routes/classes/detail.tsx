@@ -382,7 +382,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">
           <section className="space-y-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">Check-in mix</h2>
+            <h2 className="text-h3 text-ink">Check-in mix</h2>
             <p className="text-small text-ink-secondary">
               Each learner counted once per block, over the blocks whose check-in has opened.
             </p>
@@ -390,7 +390,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
           </section>
 
           <section className="space-y-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">Blocks</h2>
+            <h2 className="text-h3 text-ink">Blocks</h2>
             <Table>
               <THead>
                 <TR>
@@ -411,7 +411,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
                         {formatBlockSpan(block, zone)}
                       </span>
                       {block.frozen ? (
-                        <span className="mt-1 inline-flex items-center gap-1 text-caption text-ink-tertiary">
+                        <span className="mt-1 inline-flex items-center gap-1 text-note text-ink-tertiary">
                           <Lock className="size-3" aria-hidden /> Times fixed
                         </span>
                       ) : null}
@@ -476,7 +476,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
                           detail.status === 'published' && detail.venueAddress ? (
                             <>
                               {detail.venueAddress}
-                              <span className="block text-caption text-ink-tertiary">
+                              <span className="block text-note text-ink-tertiary">
                                 Public: the course page shows this address to everyone.
                               </span>
                             </>
@@ -585,7 +585,7 @@ export function MixLine({ mix, notOpenYet = false }: { mix: CheckInMix; notOpenY
     return (
       <span className="text-small">
         {mix.enrolled} enrolled
-        <span className="block text-caption">Check-in not open yet</span>
+        <span className="block text-note">Check-in not open yet</span>
       </span>
     )
   }
@@ -595,7 +595,7 @@ export function MixLine({ mix, notOpenYet = false }: { mix: CheckInMix; notOpenY
   return (
     <span className="text-small">
       {mix.enrolled} enrolled
-      {parts.length ? <span className="block text-caption">{parts.join(' · ')}</span> : null}
+      {parts.length ? <span className="block text-note">{parts.join(' · ')}</span> : null}
     </span>
   )
 }
@@ -723,7 +723,7 @@ function DisputesSection({ detail }: { detail: ClassDetail }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="font-display text-h3 font-semibold text-ink">Disputes</h2>
+      <h2 className="text-h3 text-ink">Disputes</h2>
       <p className="text-small text-ink-secondary">
         A learner can dispute a manual mark for 7 days. Upholding keeps them present. Voiding means
         the mark no longer stands; the instructor can mark them again.
@@ -861,10 +861,10 @@ function RefundState({ refund, zone }: { refund: SeatRefundView; zone: string })
         <span className="font-semibold">{REFUND_KIND_LABEL[refund.kind]}</span>
         <Badge tone={status.tone}>{status.label}</Badge>
         {refund.learnerRefundCents !== null ? (
-          <span className="font-mono tabular-nums">{formatSgd(refund.learnerRefundCents)}</span>
+          <span className="tabular-nums">{formatSgd(refund.learnerRefundCents)}</span>
         ) : null}
       </span>
-      {note ? <span className="block text-caption text-ink-secondary">{note}</span> : null}
+      {note ? <span className="block text-note text-ink-secondary">{note}</span> : null}
     </span>
   )
 }
@@ -890,7 +890,7 @@ function SeatsSection({
 
   return (
     <section className="space-y-3">
-      <h2 className="font-display text-h3 font-semibold text-ink">Seats</h2>
+      <h2 className="text-h3 text-ink">Seats</h2>
       <p className="text-small text-ink-secondary">
         A learner counts as attended once they check in themselves, or once a manual mark has gone 7
         days without a dispute. Refunds are sent within 15 minutes.
@@ -935,11 +935,9 @@ function SeatsSection({
                 <TR key={seat.enrollmentId}>
                   <TD>
                     <span className="font-semibold">{seat.learner.displayName}</span>
-                    <span className="block text-caption text-ink-secondary">
-                      {seat.learner.email}
-                    </span>
+                    <span className="block text-note text-ink-secondary">{seat.learner.email}</span>
                     {seat.movedAt ? (
-                      <span className="block text-caption text-ink-tertiary">
+                      <span className="block text-note text-ink-tertiary">
                         Moved here {formatClassInstant(seat.movedAt, zone)}
                       </span>
                     ) : null}
@@ -947,24 +945,22 @@ function SeatsSection({
                   <TD>
                     <Badge tone={status.tone}>{status.label}</Badge>
                     {seat.bankDisputeStatus === 'open' ? (
-                      <span className="mt-1 block text-caption text-warning">
-                        Bank dispute open
-                      </span>
+                      <span className="mt-1 block text-note text-warning">Bank dispute open</span>
                     ) : seat.bankDisputeStatus === 'lost' ? (
-                      <span className="mt-1 block text-caption text-danger">Bank dispute lost</span>
+                      <span className="mt-1 block text-note text-danger">Bank dispute lost</span>
                     ) : null}
                   </TD>
                   <TD className="text-right">
-                    <span className="font-mono tabular-nums">{formatSgd(seat.paidCents)}</span>
+                    <span className="tabular-nums">{formatSgd(seat.paidCents)}</span>
                     {seat.released ? (
-                      <span className="block text-caption text-ink-tertiary">Released</span>
+                      <span className="block text-note text-ink-tertiary">Released</span>
                     ) : null}
                   </TD>
                   <TD className="text-right">
                     {refundPending ? (
                       <span className="text-ink-tertiary">—</span>
                     ) : (
-                      <span className="font-mono tabular-nums text-ink-secondary">
+                      <span className="tabular-nums text-ink-secondary">
                         {formatSgd(seat.refundedCents)}
                       </span>
                     )}
@@ -975,7 +971,7 @@ function SeatsSection({
                     ) : seat.openMarkUntil ? (
                       <>
                         Manual mark open until
-                        <span className="block text-caption text-ink-secondary">
+                        <span className="block text-note text-ink-secondary">
                           {formatClassInstant(seat.openMarkUntil, zone)}
                         </span>
                       </>
@@ -983,7 +979,7 @@ function SeatsSection({
                       <span className="text-ink-tertiary">Not attended</span>
                     )}
                     {seat.classChangedAt && !seat.counted && seat.status === 'active' ? (
-                      <span className="block text-caption text-ink-secondary">
+                      <span className="block text-note text-ink-secondary">
                         Can withdraw in full until the class starts
                       </span>
                     ) : null}

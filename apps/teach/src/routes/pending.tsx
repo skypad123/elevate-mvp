@@ -67,7 +67,7 @@ function ApplicationStatus() {
             <Eyebrow>
               {t(company ? 'application.eyebrow.company' : 'application.eyebrow.personal')}
             </Eyebrow>
-            <h1 className="font-display text-h1 font-semibold text-ink">
+            <h1 className="text-h1 text-ink">
               {t(rejected ? 'application.title.rejected' : 'application.title.applied')}
             </h1>
           </div>
@@ -177,10 +177,8 @@ function CompanySetup() {
     <div className="space-y-6 animate-rise">
       <Card as="section" className="space-y-6">
         <div>
-          <Eyebrow className="normal-case tracking-normal">
-            {t('companySetup.eyebrow', { name: profile.displayName })}
-          </Eyebrow>
-          <h1 className="font-display text-h1 font-semibold text-ink">{t('companySetup.title')}</h1>
+          <Eyebrow>{t('companySetup.eyebrow', { name: profile.displayName })}</Eyebrow>
+          <h1 className="text-h1 text-ink">{t('companySetup.title')}</h1>
           <p className="mt-2 text-body text-ink-secondary">{t('companySetup.intro')}</p>
         </div>
         <ol className="space-y-5">

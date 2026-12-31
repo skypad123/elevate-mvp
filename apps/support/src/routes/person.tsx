@@ -125,7 +125,7 @@ function PersonView({ person }: { person: PersonDetail }) {
                     >
                       <span className="min-w-0">
                         <span className="block truncate font-semibold">{profile.displayName}</span>
-                        <span className="text-caption text-ink-tertiary">
+                        <span className="text-note text-ink-tertiary">
                           {profile.type === 'corporate' ? 'Corporate' : 'Personal'} ·{' '}
                           {ROLE_ON_PROFILE[profile.role]}
                         </span>
@@ -168,7 +168,7 @@ function PersonView({ person }: { person: PersonDetail }) {
                         <span className="block text-small font-semibold text-ink">
                           {statusLabel(role)}
                         </span>
-                        <span className="block text-caption text-ink-tertiary">
+                        <span className="block text-note text-ink-tertiary">
                           {has ? 'Has this role' : 'Does not have this role'}
                         </span>
                       </span>

@@ -27,9 +27,9 @@ export function toneColor(theme: Theme, tone: TextTone): string {
     case 'tertiary':
       return theme.colors.inkTertiary
     case 'brand':
-      return theme.colors.brand
+      return theme.colors.brandFg
     case 'accent':
-      return theme.colors.accent
+      return theme.colors.accentFg
     case 'inverse':
       return theme.colors.inkInverse
     case 'danger':

@@ -22,13 +22,11 @@ export function PrerequisitesEditor({ course, locked }: { course: CourseView; lo
         {course.lessons.map((lesson, index) => (
           <Card key={lesson.id} as="section" className="space-y-3">
             <div>
-              <p className="font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-                Lesson {index + 1}
-              </p>
+              <p className="text-eyebrow text-ink-secondary">Lesson {index + 1}</p>
               <h3 className="font-semibold text-ink">{lesson.title}</h3>
             </div>
             <fieldset className="space-y-1.5" disabled={locked}>
-              <legend className="text-caption text-ink-tertiary">Unlocks after completing:</legend>
+              <legend className="text-note text-ink-tertiary">Unlocks after completing:</legend>
               {course.lessons
                 .filter((other) => other.id !== lesson.id)
                 .map((other) => {
@@ -54,7 +52,7 @@ export function PrerequisitesEditor({ course, locked }: { course: CourseView; lo
                   )
                 })}
               {lesson.prerequisiteIds.length === 0 ? (
-                <p className="text-caption text-ink-tertiary">Available from the start.</p>
+                <p className="text-note text-ink-tertiary">Available from the start.</p>
               ) : null}
             </fieldset>
           </Card>

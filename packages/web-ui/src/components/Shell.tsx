@@ -1,3 +1,4 @@
+import type { LogoSuffix } from '@elevate/tokens'
 import type { LucideIcon } from 'lucide-react'
 import { Menu as MenuIcon, X } from 'lucide-react'
 import { Dialog as RadixDialog } from 'radix-ui'
@@ -29,17 +30,20 @@ function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              'flex items-center gap-3 rounded-control px-3 py-2.5 text-small font-semibold transition-colors',
+              'group flex h-control-md items-center gap-3 rounded-control px-3 text-small-strong transition-colors',
               isActive
-                ? 'bg-surface text-brand-fg shadow-float'
+                ? 'bg-surface text-ink'
                 : 'text-ink-secondary hover:bg-surface/70 hover:text-ink',
             )
           }
         >
-          <item.icon className="size-[18px]" strokeWidth={2} />
+          <item.icon
+            className="size-[18px] group-aria-[current=page]:text-accent-fg"
+            strokeWidth={2}
+          />
           <span className="flex-1">{item.label}</span>
           {item.badge ? (
-            <span className="rounded-pill bg-warning-tint px-2 py-0.5 text-caption font-semibold text-ink">
+            <span className="rounded-sm bg-accent px-1.5 text-caption text-accent-ink">
               {item.badge}
               {item.badgeLabel ? <span className="sr-only"> {item.badgeLabel}</span> : null}
             </span>
@@ -51,7 +55,7 @@ function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
 }
 
 /**
- * Portal chrome: a brand-tinted sidebar with the navigation and a footer (who is signed in, the
+ * Portal chrome: an accent-tinted sidebar with the navigation and a footer (who is signed in, the
  * profile switcher, sign out). Below `md` the sidebar becomes a drawer opened from the header, so
  * the footer is reachable on a phone too.
  */
@@ -62,7 +66,7 @@ export function PortalShell({
   children,
   tone = 'brand',
 }: {
-  portal: string
+  portal: LogoSuffix
   items: NavItem[]
   footer?: ReactNode
   children: ReactNode
@@ -75,7 +79,7 @@ export function PortalShell({
   useEffect(() => {
     if (pathname) setOpen(false)
   }, [pathname])
-  const tint = tone === 'brand' ? 'bg-brand-tint/40' : 'bg-surface-muted'
+  const tint = tone === 'brand' ? 'bg-accent-tint' : 'bg-surface-muted'
   const waiting = items.reduce((n, item) => n + (item.badge ?? 0), 0)
 
   return (
@@ -84,14 +88,14 @@ export function PortalShell({
         className={cn('hidden w-[248px] shrink-0 flex-col border-r border-border md:flex', tint)}
       >
         <div className="px-5 pb-4 pt-6">
-          <Logo size="sm" suffix={portal} />
+          <Logo size="xs" suffix={portal} />
         </div>
         <NavLinks items={items} />
         {footer ? <div className="border-t border-border p-3">{footer}</div> : null}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
-          <Logo size="sm" suffix={portal} />
+          <Logo size="xs" suffix={portal} />
           <RadixDialog.Root open={open} onOpenChange={setOpen}>
             <RadixDialog.Trigger asChild>
               <button
@@ -101,7 +105,7 @@ export function PortalShell({
               >
                 <MenuIcon className="size-5" />
                 {waiting ? (
-                  <span className="absolute right-1 top-1 size-2 rounded-full bg-warning" />
+                  <span className="absolute right-1 top-1 size-2 rounded-full bg-accent-line" />
                 ) : null}
               </button>
             </RadixDialog.Trigger>
@@ -116,7 +120,7 @@ export function PortalShell({
                   <div className="flex items-center justify-between px-5 pb-4 pt-5">
                     <RadixDialog.Title asChild>
                       <div>
-                        <Logo size="sm" suffix={portal} />
+                        <Logo size="xs" suffix={portal} />
                       </div>
                     </RadixDialog.Title>
                     <RadixDialog.Close

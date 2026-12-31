@@ -66,14 +66,14 @@ export function AudioArtefact({
     <View
       style={{
         gap: theme.space[3],
-        padding: theme.space[5],
+        padding: theme.sizes.cardPad,
         borderRadius: theme.radii.card,
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: theme.colors.surface,
       }}
     >
-      <Text variant="eyebrow" tone="tertiary">
+      <Text variant="eyebrow" tone="secondary">
         {t('learnerLearn.audio.eyebrow')}
       </Text>
       <Text variant="h3">{title}</Text>
@@ -85,9 +85,9 @@ export function AudioArtefact({
           }
           onPress={() => (status.playing ? player.pause() : player.play())}
           style={{
-            width: 52,
-            height: 52,
-            borderRadius: theme.radii.pill,
+            width: theme.sizes.controlLg,
+            height: theme.sizes.controlLg,
+            borderRadius: theme.radii.control,
             backgroundColor: theme.colors.brand,
             alignItems: 'center',
             justifyContent: 'center',
@@ -102,10 +102,10 @@ export function AudioArtefact({
         <View style={{ flex: 1, gap: 6 }}>
           <ProgressBar percent={percent} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text variant="caption" tone="tertiary">
+            <Text variant="note" tone="tertiary">
               {fmt(status.currentTime)}
             </Text>
-            <Text variant="caption" tone="tertiary">
+            <Text variant="note" tone="tertiary">
               {fmt(duration)}
             </Text>
           </View>

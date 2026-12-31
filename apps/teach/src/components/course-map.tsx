@@ -2,7 +2,7 @@ import type { LessonView } from '@elevate/core'
 import { validateDag } from '@elevate/core'
 import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { useMemo } from 'react'
+import { type CSSProperties, useMemo } from 'react'
 
 /** Read-only picture of the course DAG: lessons in dependency layers, arrows from prerequisite to lesson. */
 export function CourseMap({ lessons }: { lessons: LessonView[] }) {
@@ -68,7 +68,18 @@ export function CourseMap({ lessons }: { lessons: LessonView[] }) {
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} color="var(--border)" />
-        <Controls showInteractive={false} />
+        <Controls
+          showInteractive={false}
+          style={
+            {
+              '--xy-controls-button-background-color': 'var(--surface)',
+              '--xy-controls-button-background-color-hover': 'var(--surface-muted)',
+              '--xy-controls-button-color': 'var(--ink)',
+              '--xy-controls-button-color-hover': 'var(--ink)',
+              '--xy-controls-button-border-color': 'var(--border)',
+            } as CSSProperties
+          }
+        />
       </ReactFlow>
     </div>
   )

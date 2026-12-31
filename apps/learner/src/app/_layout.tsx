@@ -1,15 +1,4 @@
-import {
-  Fraunces_400Regular,
-  Fraunces_400Regular_Italic,
-  Fraunces_600SemiBold,
-} from '@expo-google-fonts/fraunces'
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-} from '@expo-google-fonts/inter'
-import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono'
+import { fontFaces } from '@elevate/tokens'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useFonts } from 'expo-font'
 import {
@@ -39,14 +28,10 @@ export const ErrorBoundary = RootError
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
-    'Fraunces-Regular': Fraunces_400Regular,
-    'Fraunces-SemiBold': Fraunces_600SemiBold,
-    'Fraunces-Italic': Fraunces_400Regular_Italic,
-    'Inter-Regular': Inter_400Regular,
-    'Inter-Medium': Inter_500Medium,
-    'Inter-SemiBold': Inter_600SemiBold,
-    'Inter-Bold': Inter_700Bold,
-    'JetBrainsMono-Medium': JetBrainsMono_500Medium,
+    [fontFaces[400]]: require('../../assets/fonts/FamiljenGrotesk_400Regular.ttf'),
+    [fontFaces[500]]: require('../../assets/fonts/FamiljenGrotesk_500Medium.ttf'),
+    [fontFaces[600]]: require('../../assets/fonts/FamiljenGrotesk_600SemiBold.ttf'),
+    [fontFaces[700]]: require('../../assets/fonts/FamiljenGrotesk_700Bold.ttf'),
   })
 
   if (!fontsLoaded) return null
@@ -89,7 +74,7 @@ function RootNavigator() {
     ...base,
     colors: {
       ...base.colors,
-      primary: theme.colors.brand,
+      primary: theme.colors.brandFg,
       background: theme.colors.canvas,
       card: theme.colors.surface,
       text: theme.colors.ink,

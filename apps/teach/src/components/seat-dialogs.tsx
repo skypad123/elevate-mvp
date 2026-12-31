@@ -277,7 +277,7 @@ export function MoveSeatDialog({
             )}
             {refused.length > 0 ? (
               <div className="space-y-1.5">
-                <p className="text-small-strong font-semibold text-ink-secondary">
+                <p className="text-small-strong text-ink-secondary">
                   Classes the learner cannot be moved to
                 </p>
                 <ul className="space-y-2 text-small">

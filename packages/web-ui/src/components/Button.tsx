@@ -6,32 +6,39 @@ import { cn } from '../lib/cn'
 import { Spinner } from './Spinner'
 
 const button = cva(
-  'inline-flex items-center justify-center gap-2 rounded-control border font-semibold transition-colors duration-200 ease-elevate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-55',
+  'inline-flex items-center justify-center gap-2 rounded-control border font-semibold transition duration-200 ease-elevate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none',
   {
     variants: {
       variant: {
         primary:
           'border-brand bg-brand text-brand-ink hover:bg-brand-hover hover:border-brand-hover',
         accent:
-          'border-accent bg-accent text-accent-ink hover:bg-accent-hover hover:border-accent-hover',
+          'border-accent bg-accent text-accent-ink hover:bg-accent-hover hover:border-accent-hover motion-safe:hover:-translate-y-0.5',
         secondary: 'border-border-strong bg-surface text-ink hover:bg-surface-muted',
         ghost: 'border-transparent bg-transparent text-brand-fg hover:bg-brand-tint',
-        danger: 'border-danger bg-danger text-white hover:opacity-90',
+        danger:
+          'border-danger bg-danger text-danger-ink hover:bg-danger-hover hover:border-danger-hover',
         subtle: 'border-transparent bg-surface-muted text-ink hover:bg-surface-sunken',
       },
       size: {
-        sm: 'h-9 px-3.5 text-small',
-        md: 'h-11 px-4.5 text-body',
-        lg: 'h-13 px-5.5 text-body-lg',
-        icon: 'h-10 w-10 p-0',
+        sm: 'h-control-sm px-3.5 text-small',
+        md: 'h-control-md px-4.5 text-body',
+        lg: 'h-control-lg px-5.5 text-body-lg',
+        icon: 'size-control-md p-0',
+      },
+      // A disabled button turns grey rather than faint, so its label still reads. One that is only
+      // busy keeps its colour under the spinner.
+      loading: {
+        true: '',
+        false: 'disabled:border-transparent disabled:bg-surface-sunken disabled:text-ink-tertiary',
       },
     },
-    defaultVariants: { variant: 'primary', size: 'md' },
+    defaultVariants: { variant: 'primary', size: 'md', loading: false },
   },
 )
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> &
-  VariantProps<typeof button> & {
+  Omit<VariantProps<typeof button>, 'loading'> & {
     loading?: boolean
     icon?: LucideIcon
     iconRight?: LucideIcon
@@ -66,7 +73,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(button({ variant, size }), className)}
+      className={cn(button({ variant, size, loading: !!loading }), className)}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       {...rest}

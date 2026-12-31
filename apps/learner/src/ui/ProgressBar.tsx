@@ -1,35 +1,18 @@
 import { View } from 'react-native'
 import { useTheme } from '@/theme/ThemeProvider'
 
-export function ProgressBar({
-  percent,
-  height = 6,
-  tone = 'brand',
-}: {
-  percent: number
-  height?: number
-  tone?: 'brand' | 'accent'
-}) {
-  const { colors, radii } = useTheme()
+/** A square bar as thick as the lift line, filled with the accent. */
+export function ProgressBar({ percent }: { percent: number }) {
+  const { colors, sizes } = useTheme()
   const clamped = Math.max(0, Math.min(100, percent))
   return (
     <View
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: clamped }}
-      style={{
-        height,
-        borderRadius: radii.pill,
-        backgroundColor: colors.surfaceSunken,
-        overflow: 'hidden',
-      }}
+      style={{ height: sizes.lift, backgroundColor: colors.border }}
     >
       <View
-        style={{
-          width: `${clamped}%`,
-          height,
-          backgroundColor: tone === 'accent' ? colors.accent : colors.brand,
-          borderRadius: radii.pill,
-        }}
+        style={{ width: `${clamped}%`, height: sizes.lift, backgroundColor: colors.accentLine }}
       />
     </View>
   )

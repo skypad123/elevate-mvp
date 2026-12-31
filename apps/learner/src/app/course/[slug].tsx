@@ -6,8 +6,8 @@ import { ArrowLeft, ArrowRight, Clock, Layers, Users } from 'lucide-react-native
 import { useState } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import { ClassChoice } from '@/components/ClassChoice'
-import { TAB_BAR_HEIGHT } from '@/components/PillTabBar'
 import { RichText } from '@/components/RichText'
+import { TAB_BAR_HEIGHT } from '@/components/TabBar'
 import { Trail } from '@/components/Trail'
 import { useErrorMessage } from '@/lib/api-error'
 import { startCheckout, useCourseDetail } from '@/lib/catalog'
@@ -117,9 +117,9 @@ export default function CourseDetail() {
   )
 
   const cta = (
-    <Card style={{ gap: theme.space[4] }} elevated>
+    <Card style={{ gap: theme.space[4] }}>
       <View style={{ gap: 4 }}>
-        <Text variant="eyebrow" tone="tertiary">
+        <Text variant="eyebrow" tone="secondary">
           {enrolled ? t('learnerCourse.cta.eyebrowEnrolled') : t('learnerCourse.cta.eyebrow')}
         </Text>
         <Text variant="display" style={{ fontSize: 36, lineHeight: 40 }}>
@@ -152,7 +152,7 @@ export default function CourseDetail() {
         </Text>
       ) : null}
       {Platform.OS !== 'web' && !enrolled && c.priceCents > 0 ? (
-        <Text variant="caption" tone="tertiary">
+        <Text variant="note" tone="tertiary">
           {t('learnerCourse.cta.nativeNote')}
         </Text>
       ) : null}
@@ -234,11 +234,11 @@ export default function CourseDetail() {
                 </Text>
               ) : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-                <Avatar name={c.teacher.displayName} url={c.teacher.avatarUrl} size={36} />
+                <Avatar name={c.teacher.displayName} url={c.teacher.avatarUrl} />
                 <View>
                   <Text variant="smallStrong">{c.teacher.displayName}</Text>
                   {c.teacher.headline ? (
-                    <Text variant="caption" tone="tertiary">
+                    <Text variant="note" tone="tertiary">
                       {c.teacher.headline}
                     </Text>
                   ) : null}
@@ -281,11 +281,11 @@ export default function CourseDetail() {
             ) : null}
 
             <Card style={{ gap: theme.space[3] }} muted>
-              <Text variant="eyebrow" tone="tertiary">
+              <Text variant="eyebrow" tone="secondary">
                 {t('learnerCourse.teacher.eyebrow')}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[3] }}>
-                <Avatar name={c.teacher.displayName} url={c.teacher.avatarUrl} size={56} />
+                <Avatar name={c.teacher.displayName} url={c.teacher.avatarUrl} size="lg" />
                 <View style={{ flex: 1 }}>
                   <Text variant="h3">{c.teacher.displayName}</Text>
                   {c.teacher.headline ? <Text tone="secondary">{c.teacher.headline}</Text> : null}
