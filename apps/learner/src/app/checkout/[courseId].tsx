@@ -87,7 +87,7 @@ export default function Checkout() {
     return (
       <Screen maxWidth={640}>
         <Card style={{ gap: theme.space[4] }}>
-          <Text variant="eyebrow" tone="tertiary">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerCheckout.title')}
           </Text>
           <Text variant="h2">{t('learnerCheckout.web.title')}</Text>

@@ -194,7 +194,7 @@ export default function ClassCheckout() {
     return (
       <Screen maxWidth={640}>
         <Card style={{ gap: theme.space[4] }}>
-          <Text variant="eyebrow" tone="tertiary">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerCheckout.class.title')}
           </Text>
           <Text variant="h2">{t('learnerCheckout.web.title')}</Text>
@@ -381,7 +381,7 @@ function ClassSummary({ view }: { view: ClassCheckoutView }) {
   return (
     <Card style={{ gap: theme.space[3] }} testID="class-checkout-summary">
       <View style={{ gap: 2 }}>
-        <Text variant="eyebrow" tone="tertiary">
+        <Text variant="eyebrow" tone="secondary">
           {t('learnerCheckout.class.course', { course: view.courseTitle })}
         </Text>
         <Text variant="h3">{c.name}</Text>

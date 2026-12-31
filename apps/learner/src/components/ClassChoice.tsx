@@ -132,7 +132,7 @@ function ClassRow({
       testID={`class-row-${item.id}`}
       style={[
         { gap: theme.space[3] },
-        chosen ? { borderColor: theme.colors.brand, borderWidth: 2 } : null,
+        chosen ? { borderColor: theme.colors.brandFg, borderWidth: 2 } : null,
       ]}
     >
       <View style={{ gap: 2 }}>

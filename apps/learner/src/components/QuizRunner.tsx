@@ -172,9 +172,9 @@ export function QuizRunner({
       <Card style={{ gap: theme.space[4] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           {attempts.passed ? (
-            <Trophy size={22} color={theme.colors.brand} />
+            <Trophy size={22} color={theme.colors.brandFg} />
           ) : (
-            <HelpCircle size={22} color={theme.colors.brand} />
+            <HelpCircle size={22} color={theme.colors.brandFg} />
           )}
           <Text variant="h2">
             {attempts.passed ? t('learnerLearn.quiz.passed.title') : artefact.title}
@@ -246,7 +246,7 @@ export function QuizRunner({
         <View
           style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}
         >
-          <Text variant="eyebrow" tone="tertiary">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerLearn.quiz.answered', { answered, total: phase.quiz.questions.length })}
           </Text>
           {secondsLeft !== null ? (
@@ -282,7 +282,7 @@ export function QuizRunner({
                       padding: theme.space[3],
                       borderRadius: theme.radii.control,
                       borderWidth: 1,
-                      borderColor: selected ? theme.colors.brand : theme.colors.border,
+                      borderColor: selected ? theme.colors.brandFg : theme.colors.border,
                       backgroundColor: selected ? theme.colors.brandTint : theme.colors.surface,
                       opacity: pressed ? 0.85 : 1,
                     })}
@@ -293,7 +293,7 @@ export function QuizRunner({
                         height: 18,
                         borderRadius: 9,
                         borderWidth: 2,
-                        borderColor: selected ? theme.colors.brand : theme.colors.borderStrong,
+                        borderColor: selected ? theme.colors.brandFg : theme.colors.borderStrong,
                         alignItems: 'center',
                         justifyContent: 'center',
                       }}
@@ -304,7 +304,7 @@ export function QuizRunner({
                             width: 8,
                             height: 8,
                             borderRadius: 4,
-                            backgroundColor: theme.colors.brand,
+                            backgroundColor: theme.colors.brandFg,
                           }}
                         />
                       ) : null}
@@ -336,7 +336,7 @@ export function QuizRunner({
   const { result } = phase
   return (
     <View style={{ gap: theme.space[4] }}>
-      <Card style={{ alignItems: 'center', gap: theme.space[2] }} elevated>
+      <Card style={{ alignItems: 'center', gap: theme.space[2] }}>
         {result.passed ? (
           <CheckCircle2 size={40} color={theme.colors.success} />
         ) : (

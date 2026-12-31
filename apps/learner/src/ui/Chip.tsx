@@ -17,7 +17,7 @@ export type ChipProps = {
 }
 
 export function Chip({ label, selected, onPress, role = 'button', testID, lang }: ChipProps) {
-  const { colors, radii, space } = useTheme()
+  const { colors, radii, sizes } = useTheme()
   return (
     <Pressable
       accessibilityRole={role}
@@ -26,20 +26,21 @@ export function Chip({ label, selected, onPress, role = 'button', testID, lang }
       aria-checked={role === 'radio' ? !!selected : undefined}
       testID={testID}
       onPress={onPress}
+      hitSlop={4}
       style={({ pressed }) => ({
-        paddingHorizontal: space[3],
-        height: 34,
-        borderRadius: radii.pill,
+        paddingHorizontal: 14,
+        height: sizes.controlSm,
+        borderRadius: radii.control,
         borderWidth: 1,
-        borderColor: selected ? colors.brand : colors.border,
-        backgroundColor: selected ? colors.brandTint : colors.surface,
+        borderColor: selected ? colors.brand : colors.borderStrong,
+        backgroundColor: selected ? colors.brand : colors.surface,
         justifyContent: 'center',
         opacity: pressed ? 0.8 : 1,
       })}
     >
       <Text
         variant="smallStrong"
-        tone={selected ? 'brand' : 'secondary'}
+        style={{ color: selected ? colors.brandInk : colors.inkSecondary }}
         // React Native's strict types have no `lang`, but React Native Web renders it.
         {...(Platform.OS === 'web' && lang ? ({ lang } as object) : {})}
       >

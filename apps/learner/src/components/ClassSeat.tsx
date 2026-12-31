@@ -32,7 +32,7 @@ export function ClassSeat({ item }: { item: LearnerClass }) {
 
   return (
     <Card style={{ gap: theme.space[3] }} testID="class-seat">
-      <Text variant="eyebrow" tone="tertiary">
+      <Text variant="eyebrow" tone="secondary">
         {t('learnerClass.seat.title')}
       </Text>
       {!ended && seat.movedAt ? (

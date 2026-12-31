@@ -94,7 +94,7 @@ export default function EnrollmentTrail() {
             ) : null}
           </View>
           <View style={{ flex: 1, gap: theme.space[2] }}>
-            <Text variant="eyebrow" tone="tertiary">
+            <Text variant="eyebrow" tone="secondary">
               {e.course.teacherName}
             </Text>
             <Text variant="h1">{e.course.title}</Text>
@@ -115,9 +115,9 @@ export default function EnrollmentTrail() {
         </View>
 
         {e.progress.isComplete ? (
-          <Card style={{ gap: theme.space[3], borderColor: theme.colors.brand }} elevated>
+          <Card style={{ gap: theme.space[3], borderColor: theme.colors.brandFg }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-              <Award size={22} color={theme.colors.brand} />
+              <Award size={22} color={theme.colors.brandFg} />
               <Text variant="h2">{t('learnerLearn.overview.complete.title')}</Text>
             </View>
             <Text tone="secondary">
@@ -139,7 +139,7 @@ export default function EnrollmentTrail() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: theme.space[4],
-              borderColor: theme.colors.accent,
+              borderColor: theme.colors.accentLine,
             }}
           >
             <View style={{ flex: 1, gap: 2 }}>

@@ -3,7 +3,7 @@ import { Image } from 'expo-image'
 import { Link, useRouter } from 'expo-router'
 import { ArrowRight, CalendarDays, GraduationCap } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
-import { TAB_BAR_HEIGHT } from '@/components/PillTabBar'
+import { TAB_BAR_HEIGHT } from '@/components/TabBar'
 import { useErrorMessage } from '@/lib/api-error'
 import { useEnrollments } from '@/lib/catalog'
 import { formatBlockTime, useMyClasses } from '@/lib/classes'
@@ -34,7 +34,7 @@ export default function Learning() {
     <Screen bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
       <View style={{ gap: theme.space[6] }}>
         <View style={{ gap: theme.space[2] }}>
-          <Text variant="eyebrow" tone="tertiary">
+          <Text variant="eyebrow" tone="secondary">
             {t('learnerLearn.learning.eyebrow')}
           </Text>
           <Text variant="h1">
@@ -71,8 +71,8 @@ export default function Learning() {
         ) : (
           <>
             {continueItem ? (
-              <Card style={{ gap: theme.space[3], borderColor: theme.colors.brand }} elevated>
-                <Text variant="eyebrow" tone="brand">
+              <Card style={{ gap: theme.space[3], borderColor: theme.colors.brandFg }}>
+                <Text variant="eyebrow" tone="secondary">
                   {t('learnerLearn.learning.continue')}
                 </Text>
                 <Text variant="h2">{continueItem.course.title}</Text>
@@ -190,7 +190,7 @@ function YourClasses({ items }: { items: LearnerClass[] }) {
               <Pressable testID={`your-class-${item.enrollmentId}`}>
                 <Card style={{ gap: theme.space[2] }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-                    <CalendarDays size={18} color={theme.colors.brand} />
+                    <CalendarDays size={18} color={theme.colors.brandFg} />
                     <Text variant="h3" numberOfLines={2} style={{ flex: 1 }}>
                       {item.class.name}
                     </Text>

@@ -1,3 +1,4 @@
+import { sizes as controls } from '@elevate/tokens'
 import type { LucideIcon } from 'lucide-react-native'
 import { ActivityIndicator, Pressable, type PressableProps, StyleSheet, View } from 'react-native'
 import { useTheme } from '@/theme/ThemeProvider'
@@ -20,9 +21,9 @@ const sizes: Record<
   ButtonSize,
   { height: number; paddingHorizontal: number; font: 'small' | 'bodyStrong' | 'bodyLg' }
 > = {
-  sm: { height: 36, paddingHorizontal: 14, font: 'small' },
-  md: { height: 46, paddingHorizontal: 18, font: 'bodyStrong' },
-  lg: { height: 54, paddingHorizontal: 22, font: 'bodyLg' },
+  sm: { height: controls.controlSm, paddingHorizontal: 14, font: 'small' },
+  md: { height: controls.controlMd, paddingHorizontal: 18, font: 'bodyStrong' },
+  lg: { height: controls.controlLg, paddingHorizontal: 22, font: 'bodyLg' },
 }
 
 export function Button({
@@ -39,50 +40,49 @@ export function Button({
   const theme = useTheme()
   const { colors } = theme
   const palette = {
-    primary: { bg: colors.brand, fg: colors.brandInk, border: colors.brand },
-    accent: { bg: colors.accent, fg: colors.accentInk, border: colors.accent },
-    secondary: { bg: colors.surface, fg: colors.ink, border: colors.borderStrong },
-    ghost: { bg: 'transparent', fg: colors.brand, border: 'transparent' },
-    danger: { bg: colors.danger, fg: '#FFFFFF', border: colors.danger },
+    primary: { bg: colors.brand, pressed: colors.brandHover, fg: colors.brandInk },
+    accent: { bg: colors.accent, pressed: colors.accentHover, fg: colors.accentInk },
+    secondary: { bg: colors.surface, pressed: colors.surfaceMuted, fg: colors.ink },
+    ghost: { bg: 'transparent', pressed: colors.brandTint, fg: colors.brandFg },
+    danger: { bg: colors.danger, pressed: colors.dangerHover, fg: colors.dangerInk },
   }[variant]
   const s = sizes[size]
   const isDisabled = disabled || loading
+  // A disabled button turns grey rather than faint, so its label still reads. One that is only busy
+  // keeps its colour under the spinner.
+  const off = !!disabled && !loading
+  const fg = off ? colors.inkTertiary : palette.fg
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !!isDisabled, busy: loading }}
       disabled={isDisabled}
+      hitSlop={size === 'sm' ? 4 : undefined}
       {...rest}
       style={({ pressed }) => [
         styles.base,
         {
           height: s.height,
           paddingHorizontal: s.paddingHorizontal,
-          backgroundColor: palette.bg,
-          borderColor: palette.border,
+          backgroundColor: off ? colors.surfaceSunken : pressed ? palette.pressed : palette.bg,
+          borderColor: variant === 'secondary' && !off ? colors.borderStrong : 'transparent',
           borderRadius: theme.radii.control,
-          opacity: isDisabled ? 0.55 : pressed ? 0.85 : 1,
           alignSelf: fullWidth ? 'stretch' : 'flex-start',
         },
       ]}
     >
       <View style={styles.row}>
         {loading ? (
-          <ActivityIndicator color={palette.fg} />
+          <ActivityIndicator color={fg} />
         ) : (
           <>
-            {Icon ? (
-              <Icon size={size === 'sm' ? 16 : 18} color={palette.fg} strokeWidth={2.2} />
-            ) : null}
-            <Text
-              variant={s.font}
-              style={{ color: palette.fg, fontFamily: theme.text.bodyStrong.fontFamily }}
-            >
+            {Icon ? <Icon size={size === 'sm' ? 16 : 18} color={fg} strokeWidth={2.2} /> : null}
+            <Text variant={s.font} style={{ color: fg, fontFamily: theme.fonts[600] }}>
               {label}
             </Text>
             {IconRight ? (
-              <IconRight size={size === 'sm' ? 16 : 18} color={palette.fg} strokeWidth={2.2} />
+              <IconRight size={size === 'sm' ? 16 : 18} color={fg} strokeWidth={2.2} />
             ) : null}
           </>
         )}

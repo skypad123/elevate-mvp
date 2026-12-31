@@ -5,7 +5,7 @@ import { ScrollView, TextInput, View } from 'react-native'
 import { CourseCard } from '@/components/CourseCard'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { HeroScene } from '@/components/mascot/HeroScene'
-import { TAB_BAR_HEIGHT } from '@/components/PillTabBar'
+import { TAB_BAR_HEIGHT } from '@/components/TabBar'
 import { TeachBanner } from '@/components/TeachBanner'
 import { useErrorMessage } from '@/lib/api-error'
 import { useCategories, useCourseList } from '@/lib/catalog'
@@ -57,7 +57,7 @@ export default function Explore() {
             }}
           >
             <View style={{ gap: theme.space[3], maxWidth: 720, flex: isLg ? 1 : undefined }}>
-              <Text variant="eyebrow" tone="brand">
+              <Text variant="eyebrow" tone="secondary">
                 Elevate
               </Text>
               <Text variant={isMd ? 'display' : 'h1'}>{t('learnerExplore.hero.title')}</Text>
@@ -76,15 +76,15 @@ export default function Explore() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: theme.space[3],
-              height: 52,
+              height: theme.sizes.controlLg,
               paddingHorizontal: theme.space[4],
-              borderRadius: theme.radii.pill,
+              borderRadius: theme.radii.control,
               borderWidth: 1,
               borderColor: theme.colors.borderStrong,
               backgroundColor: theme.colors.surface,
             }}
           >
-            <Search size={18} color={theme.colors.inkTertiary} />
+            <Search size={20} color={theme.colors.inkTertiary} />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -125,7 +125,7 @@ export default function Explore() {
           <View
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
           >
-            <Text variant="eyebrow" tone="tertiary">
+            <Text variant="eyebrow" tone="secondary">
               {courses.isPending
                 ? t('learnerExplore.count.loading')
                 : courses.hasNextPage

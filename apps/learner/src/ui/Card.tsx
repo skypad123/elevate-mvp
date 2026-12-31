@@ -1,9 +1,10 @@
 import { View, type ViewProps } from 'react-native'
 import { useTheme } from '@/theme/ThemeProvider'
 
-export type CardProps = ViewProps & { padded?: boolean; elevated?: boolean; muted?: boolean }
+export type CardProps = ViewProps & { padded?: boolean; muted?: boolean }
 
-export function Card({ padded = true, elevated, muted, style, ...rest }: CardProps) {
+/** Sits flat on the page: a hairline and no shadow. */
+export function Card({ padded = true, muted, style, ...rest }: CardProps) {
   const theme = useTheme()
   return (
     <View
@@ -14,10 +15,9 @@ export function Card({ padded = true, elevated, muted, style, ...rest }: CardPro
           borderColor: theme.colors.border,
           borderWidth: 1,
           borderRadius: theme.radii.card,
-          padding: padded ? theme.space[5] : 0,
+          padding: padded ? theme.sizes.cardPad : 0,
           overflow: 'hidden',
         },
-        elevated ? theme.shadow : null,
         style,
       ]}
     />

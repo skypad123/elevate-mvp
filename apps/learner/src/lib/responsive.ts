@@ -9,7 +9,7 @@ export function useBreakpoint() {
     isMd: width >= breakpoints.md,
     isLg: width >= breakpoints.lg,
     isXl: width >= breakpoints.xl,
-    /** Wide web gets a top navigation bar; everything else gets the pill tab bar. */
+    /** Wide web gets a top navigation bar; everything else gets the tab bar at the bottom. */
     isWideWeb: Platform.OS === 'web' && width >= breakpoints.md,
   }
 }

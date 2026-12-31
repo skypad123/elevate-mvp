@@ -1,36 +1,36 @@
-import { ChevronUp } from 'lucide-react-native'
-import { View } from 'react-native'
+import { logoMark, logoWords } from '@elevate/tokens'
+import Svg, { G, Path } from 'react-native-svg'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Text } from './Text'
 
-export function Logo({ size = 'md', suffix }: { size?: 'sm' | 'md' | 'lg'; suffix?: string }) {
-  const { colors, radii } = useTheme()
-  const dim = size === 'lg' ? 40 : size === 'sm' ? 24 : 30
+/**
+ * An E whose top bar has been lifted clear, with the name beside it in outlines. On a `field`
+ * ground the green gives way to the field's own ink; the lifted bar keeps the accent.
+ */
+export function Logo({
+  size = 'md',
+  onField = false,
+}: {
+  size?: 'sm' | 'md' | 'lg'
+  onField?: boolean
+}) {
+  const { colors, sizes } = useTheme()
+  const height = { sm: sizes.logoSm, md: sizes.logoMd, lg: sizes.logoLg }[size]
+  const { elevate, height: box, markScale } = logoWords
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <View
-        style={{
-          width: dim,
-          height: dim,
-          borderRadius: radii.sm,
-          backgroundColor: colors.brand,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <ChevronUp size={dim * 0.65} color={colors.brandInk} strokeWidth={3} />
-      </View>
-      <Text
-        variant={size === 'lg' ? 'h1' : size === 'sm' ? 'h3' : 'h2'}
-        style={{ letterSpacing: -0.5 }}
-      >
-        Elevate
-      </Text>
-      {suffix ? (
-        <Text variant={size === 'lg' ? 'h3' : 'bodyStrong'} tone="secondary">
-          {suffix}
-        </Text>
-      ) : null}
-    </View>
+    <Svg
+      width={(height * elevate.width) / box}
+      height={height}
+      viewBox={`0 0 ${elevate.width} ${box}`}
+      accessibilityRole="image"
+      accessibilityLabel="Elevate"
+    >
+      <G scale={markScale}>
+        <Path d={logoMark.body} fill={onField ? colors.fieldInk : colors.brandFg} />
+        <Path d={logoMark.lift} fill={colors.accent} />
+      </G>
+      <G x={elevate.x} y={box}>
+        <Path d={elevate.d} fill={onField ? colors.fieldInk : colors.ink} />
+      </G>
+    </Svg>
   )
 }

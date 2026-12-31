@@ -2,13 +2,13 @@ import type { CertificateView } from '@elevate/core'
 import { intlLocale, type Locale, type Translator } from '@elevate/i18n'
 import { fillSlots } from '@elevate/i18n/react'
 import * as WebBrowser from 'expo-web-browser'
-import { Award, Check, Download, Share2 } from 'lucide-react-native'
-import { Fragment, useState } from 'react'
+import { Check, Download, Share2 } from 'lucide-react-native'
+import { useState } from 'react'
 import { Platform, Share, View } from 'react-native'
 import { formatDate } from '@/lib/format'
 import { usePreferences } from '@/lib/preferences'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Button, Logo, Text, toneColor } from '@/ui'
+import { Button, Logo, Text } from '@/ui'
 
 export type CertificateCardData = Pick<
   CertificateView,
@@ -44,7 +44,10 @@ function classLine(
     : t('learnerCertificate.card.class', { name: cls.name, start, end })
 }
 
-/** The on-screen twin of the PDF: same wording, same Atelier framing. */
+/**
+ * The certificate on screen: the wording of the PDF on the deep green field, which stays the same in
+ * dark mode, with one bar lifted clear of the page.
+ */
 export function CertificateCard({ certificate: c }: { certificate: CertificateCardData }) {
   const theme = useTheme()
   const { t, locale } = usePreferences()
@@ -61,62 +64,54 @@ export function CertificateCard({ certificate: c }: { certificate: CertificateCa
       seen.set(part, n + 1)
       return { part, key: `${part}#${n}` }
     })
+  const quiet = { color: theme.colors.fieldInk, opacity: 0.86 }
+  const ink = { color: theme.colors.fieldInk }
   return (
-    <View
-      style={{
-        borderWidth: 2,
-        borderColor: theme.colors.brand,
-        borderRadius: theme.radii.card,
-        padding: 6,
-        backgroundColor: theme.colors.surface,
-      }}
-    >
+    <View>
+      {/* The lifted bar: clear of the page, over its right half, as on the logo. */}
       <View
         style={{
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          borderRadius: theme.radii.card - 4,
+          alignSelf: 'flex-end',
+          width: '50%',
+          height: theme.space[3],
+          marginBottom: theme.space[3],
+          backgroundColor: theme.colors.accent,
+        }}
+      />
+      <View
+        style={{
+          borderRadius: theme.radii.sm,
+          backgroundColor: theme.colors.field,
           paddingVertical: theme.space[8],
           paddingHorizontal: theme.space[6],
           gap: theme.space[3],
-          alignItems: 'center',
         }}
       >
-        <View style={{ alignSelf: 'flex-start' }}>
-          <Logo size="sm" />
-        </View>
-        <Text variant="eyebrow" tone="brand" align="center" style={{ marginTop: theme.space[2] }}>
+        <Logo size="sm" onField />
+        <Text variant="eyebrow" style={[quiet, { marginTop: theme.space[6] }]}>
           {t('learnerCertificate.card.eyebrow')}
         </Text>
         {statement.map(({ part, key }) =>
           part === '{name}' ? (
-            <Fragment key={key}>
-              <Text variant="display" align="center">
-                {c.learnerName}
-              </Text>
-              <View style={{ width: 160, height: 1, backgroundColor: theme.colors.border }} />
-            </Fragment>
+            <Text key={key} variant="display" style={ink}>
+              {c.learnerName}
+            </Text>
           ) : part === '{course}' ? (
-            <Text key={key} variant="h2" align="center">
+            <Text key={key} variant="h2" style={ink}>
               {c.courseTitle}
             </Text>
           ) : (
-            <Text key={key} variant="small" tone="secondary" align="center">
+            <Text key={key} style={quiet}>
               {fillSlots(part, { teacher: c.teacherName })}
             </Text>
           ),
         )}
         {c.class && c.class.sessions.length > 0 ? (
           <>
-            <Text variant="small" tone="secondary" align="center" testID="certificate-class">
+            <Text variant="small" style={quiet} testID="certificate-class">
               {classLine(c.class, locale, t)}
             </Text>
-            <Text
-              variant="small"
-              tone="secondary"
-              align="center"
-              testID="certificate-class-sessions"
-            >
+            <Text variant="small" style={quiet} testID="certificate-class-sessions">
               {t(
                 c.class.sessions.length === 1
                   ? 'learnerCertificate.card.sessions.one'
@@ -126,19 +121,19 @@ export function CertificateCard({ certificate: c }: { certificate: CertificateCa
             </Text>
           </>
         ) : null}
-        <Text variant="bodyStrong" align="center">
-          {formatDate(c.issuedAt, locale)}
-        </Text>
         <View
           style={{
             flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            marginTop: theme.space[3],
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            gap: theme.space[2],
+            marginTop: theme.space[5],
           }}
         >
-          <Award size={14} color={toneColor(theme, 'tertiary')} />
-          <Text variant="caption" tone="tertiary">
+          <Text variant="smallStrong" style={ink}>
+            {formatDate(c.issuedAt, locale)}
+          </Text>
+          <Text variant="small" style={quiet}>
             {t('learnerCertificate.card.id', { token: c.token })}
           </Text>
         </View>

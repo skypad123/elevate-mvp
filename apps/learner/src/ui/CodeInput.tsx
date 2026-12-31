@@ -32,13 +32,14 @@ export function CodeInput({ length = 6, value, onChange, onComplete, error }: Co
               key={slot.id}
               style={{
                 flex: 1,
-                height: 56,
+                maxWidth: 56,
+                height: theme.sizes.controlLg,
                 borderRadius: theme.radii.control,
                 borderWidth: active ? 2 : 1,
                 borderColor: error
                   ? theme.colors.danger
                   : active
-                    ? theme.colors.brand
+                    ? theme.colors.focus
                     : theme.colors.borderStrong,
                 backgroundColor: theme.colors.surface,
                 alignItems: 'center',

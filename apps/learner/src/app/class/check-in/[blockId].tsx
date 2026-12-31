@@ -61,7 +61,7 @@ export default function CheckInScreen() {
   if (isLoading || (!isSignedIn && !isWeb())) {
     return (
       <Screen maxWidth={560} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-        <ActivityIndicator color={theme.colors.brand} />
+        <ActivityIndicator color={theme.colors.accentLine} />
       </Screen>
     )
   }
@@ -87,8 +87,8 @@ function SignedOut({ blockId, redirect }: { blockId: string; redirect: string })
 
   return (
     <Screen maxWidth={560} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-      <Card style={{ gap: theme.space[4] }} elevated>
-        <Text variant="eyebrow" tone="tertiary">
+      <Card style={{ gap: theme.space[4] }}>
+        <Text variant="eyebrow" tone="secondary">
           {t('learnerClass.checkIn.title')}
         </Text>
         <Text variant="h1">{t('learnerClass.signedOut.title')}</Text>
@@ -234,7 +234,7 @@ function CheckInForm({
 
   const header = (
     <View style={{ gap: theme.space[2] }}>
-      <Text variant="eyebrow" tone="tertiary">
+      <Text variant="eyebrow" tone="secondary">
         {t('learnerClass.checkIn.title')}
       </Text>
       <Text variant="h1">{context.className}</Text>
@@ -246,7 +246,7 @@ function CheckInForm({
   if (outcome) {
     return (
       <Screen maxWidth={560} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-        <Card style={{ gap: theme.space[4] }} elevated>
+        <Card style={{ gap: theme.space[4] }}>
           {header}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
             <CheckCircle2 size={28} color={theme.colors.success} />
@@ -262,7 +262,7 @@ function CheckInForm({
   if (context.state === 'overturned') {
     return (
       <Screen maxWidth={560} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-        <Card style={{ gap: theme.space[4] }} elevated>
+        <Card style={{ gap: theme.space[4] }}>
           {header}
           <Text tone="danger">{t('learnerClass.checkIn.overturned')}</Text>
           <Button label={leave.label} variant="secondary" fullWidth onPress={leave.onPress} />
@@ -273,7 +273,7 @@ function CheckInForm({
 
   return (
     <Screen maxWidth={560} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-      <Card style={{ gap: theme.space[5] }} elevated>
+      <Card style={{ gap: theme.space[5] }}>
         {header}
         {asksLocationHere ? (
           <View
@@ -285,7 +285,7 @@ function CheckInForm({
               backgroundColor: theme.colors.surfaceMuted,
             }}
           >
-            <MapPin size={20} color={theme.colors.brand} />
+            <MapPin size={20} color={theme.colors.brandFg} />
             <View style={{ flex: 1, gap: theme.space[1] }}>
               <Text variant="bodyStrong">{t('learnerClass.checkIn.locationTitle')}</Text>
               <Text variant="small" tone="secondary">

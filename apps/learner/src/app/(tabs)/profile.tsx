@@ -3,7 +3,7 @@ import { localeNames } from '@elevate/i18n'
 import { LogOut } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { TAB_BAR_HEIGHT } from '@/components/PillTabBar'
+import { TAB_BAR_HEIGHT } from '@/components/TabBar'
 import { TeachProfileRow } from '@/components/TeachProfileRow'
 import { api } from '@/lib/api'
 import { unwrap, useErrorMessage } from '@/lib/api-error'
@@ -42,7 +42,7 @@ export default function Profile() {
     <Screen maxWidth={720} bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
       <View style={{ gap: theme.space[6] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
-          <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size={64} />
+          <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="lg" />
           <View style={{ gap: 4, flex: 1 }}>
             <Text variant="h2">{user?.name ?? t('profile.title')}</Text>
             <Text tone="secondary">{user?.email}</Text>

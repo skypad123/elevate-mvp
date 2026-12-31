@@ -15,7 +15,7 @@ export function Input({ label, error, helper, style, onFocus, onBlur, ...rest }:
   const borderColor = error
     ? theme.colors.danger
     : focused
-      ? theme.colors.brand
+      ? theme.colors.focus
       : theme.colors.borderStrong
   return (
     <View style={{ gap: 6 }}>
@@ -38,7 +38,7 @@ export function Input({ label, error, helper, style, onFocus, onBlur, ...rest }:
         style={[
           theme.text.body,
           {
-            height: 48,
+            height: theme.sizes.controlMd,
             paddingHorizontal: 14,
             borderWidth: 1,
             borderColor,
