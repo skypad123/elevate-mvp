@@ -2,8 +2,8 @@
 
 **Status:** accepted · 2026-11-09 · extended 2026-11-12 (teaching-profile screens translated; the
 pre-paint script became a file; renumbered from 005, which is the AWS hosting ADR) · the colours
-themselves replaced 2026-12-31 by [ADR 015](015-lift-design-system.md): the green is shared, and a
-portal overrides only its accent
+themselves replaced 2026-12-31 by [ADR 015](015-lift-design-system.md): the learner app is
+green, and each portal has a whole palette in its own hue
 
 ## Context
 

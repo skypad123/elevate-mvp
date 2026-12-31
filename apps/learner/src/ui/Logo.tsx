@@ -4,7 +4,7 @@ import { useTheme } from '@/theme/ThemeProvider'
 
 /**
  * An E whose top bar has been lifted clear, with the name beside it in outlines. On a `field`
- * ground the green gives way to the field's own ink; the lifted bar keeps the accent.
+ * ground the green gives way to the field's own ink; the lifted bar keeps its colour.
  */
 export function Logo({
   size = 'md',
@@ -25,8 +25,8 @@ export function Logo({
       accessibilityLabel="Elevate"
     >
       <G scale={markScale}>
-        <Path d={logoMark.body} fill={onField ? colors.fieldInk : colors.brandFg} />
-        <Path d={logoMark.lift} fill={colors.accent} />
+        <Path d={logoMark.body} fill={onField ? colors.fieldInk : colors.logoBody} />
+        <Path d={logoMark.lift} fill={colors.logoLift} />
       </G>
       <G x={elevate.x} y={box}>
         <Path d={elevate.d} fill={onField ? colors.fieldInk : colors.ink} />

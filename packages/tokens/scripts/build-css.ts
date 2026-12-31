@@ -1,7 +1,7 @@
 // Generates:
 //   dist/tokens.css          raw custom properties, light + dark (learner)
 //   dist/theme.css           Tailwind v4 @theme block that maps utilities onto those vars
-//   dist/portal-<id>.css     per-portal overrides of the same vars, same selectors
+//   dist/portal-<id>.css     per-portal palettes over the same vars, same selectors
 // Runs on Node's built-in TypeScript type stripping: `node scripts/build-css.ts`.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -11,7 +11,9 @@ import {
   colorScales,
   fontStacks,
   motion,
+  type PortalId,
   portalPalettes,
+  portalShadows,
   radii,
   shadows,
   sizes,
@@ -148,7 +150,10 @@ for (const [id, palette] of Object.entries(portalPalettes)) {
   const file = `portal-${id}.css`
   writeFileSync(
     resolve(outDir, file),
-    `${header}/* Import after theme.css to re-colour the ${id} portal. */\n${schemeBlocks(palette.light, palette.dark)}`,
+    `${header}/* Import after theme.css to re-colour the ${id} portal. */\n${schemeBlocks(
+      { ...palette.light, shadow: portalShadows[id as PortalId] },
+      { ...palette.dark, shadow: shadows.float.dark.css },
+    )}`,
   )
   written.push(file)
 }

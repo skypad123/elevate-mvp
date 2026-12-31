@@ -2,9 +2,8 @@ import { type LogoSuffix, logoMark, logoWords } from '@elevate/tokens'
 import { cn } from '../lib/cn'
 
 /**
- * An E whose top bar has been lifted clear, with the name beside it in outlines. The body of the
- * mark is the green; only the lifted bar takes the surface's accent, so Teach's is blue and
- * Support's is yellow.
+ * An E whose top bar has been lifted clear, with the name beside it in outlines. Both parts
+ * of the mark take the portal's own hue: blue for Teach, yellow-orange for Support.
  */
 export function Logo({
   suffix,
@@ -38,8 +37,8 @@ export function Logo({
     >
       <title>{label}</title>
       <g transform={`scale(${markScale})`}>
-        <path className="fill-brand-fg" d={logoMark.body} />
-        <path className="fill-accent" d={logoMark.lift} />
+        <path className="fill-logo-body" d={logoMark.body} />
+        <path className="fill-logo-lift" d={logoMark.lift} />
       </g>
       <path className="fill-ink" transform={`translate(${elevate.x} ${height})`} d={elevate.d} />
       {portal ? (

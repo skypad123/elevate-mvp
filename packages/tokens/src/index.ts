@@ -42,6 +42,8 @@ export const colorScales = {
     fieldInk: '#F3FAF6',
     overlay: 'rgba(16, 38, 31, 0.52)',
     focus: '#0B5742',
+    logoBody: '#0F6B52',
+    logoLift: '#FF6A3D',
   },
   dark: {
     canvas: '#0C1612',
@@ -80,6 +82,8 @@ export const colorScales = {
     fieldInk: '#F3FAF6',
     overlay: 'rgba(2, 8, 6, 0.68)',
     focus: '#63C49F',
+    logoBody: '#63C49F',
+    logoLift: '#FF7A50',
   },
 } as const
 
@@ -90,64 +94,201 @@ export type ColorScale = Record<ColorToken, string>
 
 /**
  * Colour roles, for reference when adding tokens or palettes:
- * - `brand` / `brandHover` / `brandInk`: filled controls and the text on them. The Elevate green,
- *   the same on all three surfaces.
- * - `brandFg`: brand used as a foreground: text, icons, links, the body of the logo. Lighter than
- *   `brand` in dark mode. Use `text-brand-fg`, never `text-brand`, for text.
- * - `accent` / `accentHover` / `accentInk`: the one coloured fill per screen, the go-forward action,
- *   and the lifted bar of the logo. The text on it is `accentInk`, never white. Each surface has its
- *   own: persimmon for learners, blue for Teach, yellow for Support.
+ * - `brand` / `brandHover` / `brandInk`: filled controls and the text on them. The Elevate green for
+ *   learners; a portal has its own hue.
+ * - `brandFg`: brand used as a foreground: text, icons, links. Lighter than `brand` in
+ *   dark mode. Use `text-brand-fg`, never `text-brand`, for text.
+ * - `accent` / `accentHover` / `accentInk`: the one coloured fill per screen, the go-forward action.
+ *   The text on it is `accentInk`, never white. Persimmon for learners, and a brighter step of the
+ *   portal's own hue in Teach and Support.
  * - `accentFg`: accent as text or a small icon. `accentLine`: accent as a thin line that carries
  *   meaning (the active tab's bar, progress); 3:1 on `surface`.
  * - `border` is decoration. The outline of a control is `borderStrong`, 3:1 on `surface`.
  * - `field` / `fieldMuted` / `fieldInk`: the deep green ground of big brand moments, such as a
  *   certificate. It does not flip in dark mode.
  * - `focus`: focus rings; must reach 3:1 against `canvas`.
+ * - `logoBody` / `logoLift`: the two parts of the logo's mark.
  */
 
 export type PortalId = 'teach' | 'support'
 
 /**
- * Per-portal palette overrides, layered on top of `colorScales` by the generated
- * `dist/portal-<id>.css` files. A portal changes its accent and nothing else.
- * Only list the tokens that differ; both schemes should override the same keys.
+ * The whole palette of each portal, layered on top of `colorScales` by the generated
+ * `dist/portal-<id>.css` files. A portal is one hue from its page ground to its logo, and nothing
+ * in it is green: Teach is blue, Support is yellow-orange. Red, for errors and deletions, is the
+ * one colour from outside the hue.
+ *
+ * With one hue, status is told by depth and words: `success` is the portal's colour on its light
+ * tint, `warning` a much deeper ink on a much stronger tint, `info` a quiet near-neutral.
  */
 export const portalPalettes = {
   /** Blue. */
   teach: {
     light: {
+      canvas: '#F7FAFF',
+      surface: '#FFFFFF',
+      surfaceMuted: '#EAF2FC',
+      surfaceSunken: '#D9E5F6',
+      border: '#C7D6EA',
+      borderStrong: '#667E9C',
+      ink: '#102239',
+      inkSecondary: '#3E536D',
+      inkTertiary: '#516682',
+      inkInverse: '#F2F7FE',
+      brand: '#115FC6',
+      brandHover: '#094BA7',
+      brandTint: '#CCE2FF',
+      brandInk: '#FFFFFF',
+      brandFg: '#0E57B6',
       accent: '#58A6F5',
       accentHover: '#7DBAF8',
-      accentTint: '#DDEDFD',
-      accentFg: '#175C9E',
-      accentLine: '#2F82D6',
+      accentTint: '#DDECFF',
+      accentInk: '#102239',
+      accentFg: '#125CA1',
+      accentLine: '#2981D7',
+      success: '#0E57B6',
+      successTint: '#DFEDFE',
+      warning: '#082F6C',
+      warningTint: '#B6D7FD',
+      danger: '#AE1030',
+      dangerHover: '#8E0A25',
+      dangerTint: '#FCE2E6',
+      dangerInk: '#FFFFFF',
+      info: '#325178',
+      infoTint: '#E5EEF9',
+      field: '#08326F',
+      fieldMuted: '#114BA0',
+      fieldInk: '#F2F7FE',
+      overlay: 'rgba(14, 30, 52, 0.52)',
+      focus: '#094BA7',
+      logoBody: '#115FC6',
+      logoLift: '#58A6F5',
     },
     dark: {
+      canvas: '#09121C',
+      surface: '#121D2B',
+      surfaceMuted: '#1B293C',
+      surfaceSunken: '#050911',
+      border: '#32455D',
+      borderStrong: '#718AA9',
+      ink: '#F0F5FB',
+      inkSecondary: '#BBC9DC',
+      inkTertiary: '#95A6BD',
+      inkInverse: '#102239',
+      brand: '#4E99F0',
+      brandHover: '#69ADF8',
+      brandTint: '#1C4171',
+      brandInk: '#051427',
+      brandFg: '#7DB9FC',
       accent: '#6DB3F7',
       accentHover: '#93C7FA',
-      accentTint: '#14304C',
+      accentTint: '#152F4F',
+      accentInk: '#051427',
       accentFg: '#93C7FA',
       accentLine: '#6DB3F7',
+      success: '#8CC3FC',
+      successTint: '#143055',
+      warning: '#C6E1FF',
+      warningTint: '#1E5196',
+      danger: '#FF8C9B',
+      dangerHover: '#FFA9B4',
+      dangerTint: '#48141F',
+      dangerInk: '#051427',
+      info: '#ABC0DB',
+      infoTint: '#222F3F',
+      field: '#08326F',
+      fieldMuted: '#114BA0',
+      fieldInk: '#F2F7FE',
+      overlay: 'rgba(3, 7, 14, 0.68)',
+      focus: '#7DB9FC',
+      logoBody: '#4E99F0',
+      logoLift: '#A3CFFD',
     },
   },
-  /** Yellow. */
+  /** Yellow-orange. White text does not read on it, so its fills carry a dark brown ink. */
   support: {
     light: {
-      accent: '#FFC72E',
-      accentHover: '#FFD55E',
-      accentTint: '#FFF0C2',
-      accentFg: '#765300',
-      accentLine: '#A87900',
+      canvas: '#FDFAF3',
+      surface: '#FFFFFF',
+      surfaceMuted: '#F8F0E2',
+      surfaceSunken: '#F2E2CA',
+      border: '#E6D3B8',
+      borderStrong: '#917658',
+      ink: '#311D03',
+      inkSecondary: '#634C32',
+      inkTertiary: '#786044',
+      inkInverse: '#FBF6F0',
+      brand: '#FFA924',
+      brandHover: '#F69601',
+      brandTint: '#FEDBA5',
+      brandInk: '#341A02',
+      brandFg: '#924D04',
+      accent: '#FEC551',
+      accentHover: '#FFD57E',
+      accentTint: '#FFE9C3',
+      accentInk: '#341A02',
+      accentFg: '#924D04',
+      accentLine: '#D17705',
+      success: '#8E5002',
+      successTint: '#FFEAC8',
+      warning: '#632B00',
+      warningTint: '#FCCD8F',
+      danger: '#AE1030',
+      dangerHover: '#8E0A25',
+      dangerTint: '#FCE2E6',
+      dangerInk: '#FFFFFF',
+      info: '#67492B',
+      infoTint: '#F4ECDE',
+      field: '#5F2E01',
+      fieldMuted: '#844503',
+      fieldInk: '#FEF8EE',
+      overlay: 'rgba(42, 24, 6, 0.52)',
+      focus: '#864302',
+      logoBody: '#CB6A00',
+      logoLift: '#FFB843',
     },
     dark: {
-      accent: '#FFCE47',
-      accentHover: '#FFDB75',
-      accentTint: '#3F2E08',
-      accentFg: '#FFD55E',
-      accentLine: '#FFCE47',
+      canvas: '#180F08',
+      surface: '#25190F',
+      surfaceMuted: '#352417',
+      surfaceSunken: '#0E0804',
+      border: '#543F2D',
+      borderStrong: '#9D816C',
+      ink: '#F9F3EF',
+      inkSecondary: '#D5C4B8',
+      inkTertiary: '#B4A091',
+      inkInverse: '#301C0B',
+      brand: '#FCAA2B',
+      brandHover: '#FEC25D',
+      brandTint: '#633805',
+      brandInk: '#231103',
+      brandFg: '#FBBA52',
+      accent: '#FFCC5F',
+      accentHover: '#FFD985',
+      accentTint: '#462803',
+      accentInk: '#231103',
+      accentFg: '#FECC69',
+      accentLine: '#FCAA2B',
+      success: '#F4C170',
+      successTint: '#4C2C03',
+      warning: '#F9DCA3',
+      warningTint: '#844602',
+      danger: '#FF8C9B',
+      dangerHover: '#FFA9B4',
+      dangerTint: '#48141F',
+      dangerInk: '#231103',
+      info: '#D2BDA1',
+      infoTint: '#382B1D',
+      field: '#5F2E01',
+      fieldMuted: '#844503',
+      fieldInk: '#FEF8EE',
+      overlay: 'rgba(12, 7, 2, 0.68)',
+      focus: '#FBBA52',
+      logoBody: '#F38F17',
+      logoLift: '#FED16D',
     },
   },
-} as const satisfies Record<PortalId, Record<ColorScheme, Partial<ColorScale>>>
+} as const satisfies Record<PortalId, Record<ColorScheme, ColorScale>>
 
 /** 4px-based spacing scale. Keys are multiples of 4 (so `space[4]` is 16px). */
 export const space = {
@@ -275,9 +416,15 @@ export const shadows = {
   },
 } as const
 
+/** The same shadow in each portal's own ink; in dark mode it is the shared black one. */
+export const portalShadows = {
+  teach: '0 10px 28px rgba(16, 34, 57, 0.14)',
+  support: '0 10px 28px rgba(49, 29, 3, 0.14)',
+} as const satisfies Record<PortalId, string>
+
 /**
  * The logo's mark on its 14 by 16 grid: an E whose top bar has been lifted clear by one bar.
- * `body` takes `brandFg` (or `fieldInk` on a field), `lift` takes the surface's `accent`.
+ * `body` takes `logoBody` (or `fieldInk` on a field), `lift` takes `logoLift`.
  */
 export const logoMark = {
   width: 14,

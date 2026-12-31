@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority'
+import { CircleAlert } from 'lucide-react'
 import type { HTMLAttributes } from 'react'
 import { cn } from '../lib/cn'
 
@@ -22,8 +23,14 @@ const badge = cva(
 
 export type BadgeProps = HTMLAttributes<HTMLSpanElement> & VariantProps<typeof badge>
 
-export function Badge({ className, tone, ...rest }: BadgeProps) {
-  return <span className={cn(badge({ tone }), className)} {...rest} />
+/** A portal has one hue, so a warning also carries a sign that does not depend on colour. */
+export function Badge({ className, tone, children, ...rest }: BadgeProps) {
+  return (
+    <span className={cn(badge({ tone }), className)} {...rest}>
+      {tone === 'warning' ? <CircleAlert className="size-3.5 shrink-0" aria-hidden /> : null}
+      {children}
+    </span>
+  )
 }
 
 export type StatusTone = NonNullable<BadgeProps['tone']>

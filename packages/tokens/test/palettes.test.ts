@@ -49,10 +49,41 @@ describe('portalPalettes', () => {
   })
 })
 
-describe('what a portal may change', () => {
-  it('is its accent and nothing else: the green, the inks and the grounds are shared', () => {
+/** Hue in degrees, or null for a colour too close to grey to have one. */
+function hue(value: string): number | null {
+  const hex = /^#([0-9a-f]{6})$/i.exec(value)?.[1]
+  const [r, g, b] = (
+    hex
+      ? [0, 2, 4].map((i) => Number.parseInt(hex.slice(i, i + 2), 16))
+      : value.match(/\d+/g)!.slice(0, 3).map(Number)
+  ) as [number, number, number]
+  const max = Math.max(r, g, b)
+  const range = max - Math.min(r, g, b)
+  if (range < 3) return null
+  const h = max === r ? (g - b) / range : max === g ? 2 + (b - r) / range : 4 + (r - g) / range
+  return (h * 60 + 360) % 360
+}
+
+describe('a portal is one hue', () => {
+  const range = { teach: [203, 222], support: [22, 46] } as const
+  for (const [id, palette] of Object.entries(portalPalettes)) {
+    const [from, to] = range[id as keyof typeof range]
+    it(`${id}: every colour but red stays in it, so nothing is green`, () => {
+      for (const [scheme, scale] of Object.entries<ColorScale>(palette))
+        for (const [token, value] of Object.entries(scale)) {
+          if (/^danger(Hover|Tint)?$/.test(token)) continue
+          const h = hue(value)
+          if (h === null) continue
+          expect(h, `${scheme} ${token} ${value}`).toBeGreaterThanOrEqual(from)
+          expect(h, `${scheme} ${token} ${value}`).toBeLessThanOrEqual(to)
+        }
+    })
+  }
+
+  it('a warning is told from a success by depth, since both share the hue', () => {
     for (const palette of Object.values(portalPalettes))
-      for (const key of Object.keys(palette.light)) expect(key).toMatch(/^accent/)
+      for (const c of [palette.light, palette.dark])
+        expect(contrast(c.warningTint, c.successTint)).toBeGreaterThanOrEqual(1.2)
   })
 })
 
@@ -61,6 +92,7 @@ describe('contrast', () => {
     describe(name, () => {
       it('text on a brand fill (brandInk on brand) is AA', () => {
         expect(contrast(c.brandInk, c.brand)).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(c.brandInk, c.brandHover)).toBeGreaterThanOrEqual(4.5)
       })
       it('brand foreground on surface and canvas is AA', () => {
         expect(contrast(c.brandFg, c.surface)).toBeGreaterThanOrEqual(4.5)
@@ -109,6 +141,10 @@ describe('contrast', () => {
       it('control outlines and accent lines are visible on surface (3:1)', () => {
         expect(contrast(c.borderStrong, c.surface)).toBeGreaterThanOrEqual(3)
         expect(contrast(c.accentLine, c.surface)).toBeGreaterThanOrEqual(3)
+      })
+      it('the logo is visible on the canvas and in the sidebar (3:1)', () => {
+        expect(contrast(c.logoBody, c.canvas)).toBeGreaterThanOrEqual(3)
+        expect(contrast(c.logoBody, c.accentTint)).toBeGreaterThanOrEqual(3)
       })
       it('focus ring is visible against the canvas (3:1)', () => {
         expect(contrast(c.focus, c.canvas)).toBeGreaterThanOrEqual(3)

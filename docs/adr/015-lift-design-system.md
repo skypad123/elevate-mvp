@@ -1,4 +1,4 @@
-# ADR 015 — One look, "Lift": a shared green, one accent per surface, one typeface, one set of sizes
+# ADR 015 — One look, "Lift": one hue per portal, one typeface, one set of sizes
 
 **Status:** proposed · 2026-12-31
 
@@ -7,17 +7,22 @@ preferences and languages work there is unchanged.
 
 ## Context
 
-The learner app and the portals had drifted apart. Teach and Support each replaced the brand colour,
-so the three did not read as one product. Buttons, inputs, avatars and the logo had different
+The learner app and the portals had drifted apart. Buttons, inputs, avatars and the logo had different
 heights in the app and in the portals. Three typefaces were loaded, and the mono was used for
 prices, labels and email addresses. The logo was a stock chevron in a tile.
 
 ## Decision
 
-- **The green is Elevate's, on all three surfaces.** `brand`, `brandHover`, `brandTint`, `brandInk`
-  and `brandFg` are the same everywhere. `portalPalettes` may override only `accent`, `accentHover`,
-  `accentTint`, `accentFg` and `accentLine`: persimmon for learners, blue for Teach, yellow for
-  Support. A test in `packages/tokens/test/palettes.test.ts` holds it to that.
+- **One hue per portal.** The learner app is Elevate's green with a persimmon accent. Teach is all
+  blue and Support all yellow-orange, from the page ground and the inks to the buttons, the logo and
+  the tab icon. `portalPalettes` therefore holds every colour token for each portal, in light and
+  dark, and `portalShadows` its shadow. Nothing in a portal is green; a test in
+  `packages/tokens/test/palettes.test.ts` checks the hue of every token. The one colour from outside
+  the hue is red, for errors and deletions. (The first version of this ADR shared the green and gave
+  each portal only an accent; with the portals running, the two hues competed.)
+- **In a portal, status is told by depth and words.** `success` is the portal's colour on its light
+  tint. `warning` is a much deeper ink on a stronger tint, and its badge carries an icon. White text
+  does not read on yellow-orange, so Support's fills carry a dark brown ink.
 - **The accent is spent once.** One accent-filled control per screen, the go-forward action. The
   text on it is `accentInk`, never white. Accent as text is `accentFg`; accent as a thin line that
   carries meaning is `accentLine`, which reaches 3:1.
