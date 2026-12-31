@@ -212,7 +212,7 @@ export function ChangeSetReview({
         ) : null}
 
         <section className="space-y-3">
-          <h2 className="font-display text-h3 font-semibold text-ink">
+          <h2 className="text-h3 text-ink">
             {t(changeSet.items.length === 1 ? 'changes.count.one' : 'changes.count.other', {
               count: changeSet.items.length,
             })}
@@ -236,7 +236,7 @@ export function ChangeSetReview({
                     <Badge tone={CHANGE_TONE[item.change]}>
                       {t(`changes.change.${item.change}`)}
                     </Badge>
-                    <span className="font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
+                    <span className="text-eyebrow text-ink-secondary">
                       {t(`changes.kind.${item.kind}`)}
                     </span>
                     <h3 className="font-semibold text-ink">{item.title}</h3>
@@ -504,7 +504,7 @@ function Compare({
   const t = useT()
   return (
     <div>
-      <p className="mb-1.5 text-caption font-semibold text-ink-tertiary">{label}</p>
+      <p className="mb-1.5 text-caption text-ink-tertiary">{label}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Side heading={t('changes.compare.live')}>{before}</Side>
         <Side heading={afterHeading ?? t('changes.compare.afterApproval')} proposed>
@@ -531,9 +531,7 @@ function Side({
         proposed ? 'border-brand bg-brand-tint/40' : 'border-border bg-surface-muted',
       )}
     >
-      <p className="mb-1 font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-        {heading}
-      </p>
+      <p className="mb-1 text-eyebrow text-ink-secondary">{heading}</p>
       <div className="break-words">{children}</div>
     </div>
   )

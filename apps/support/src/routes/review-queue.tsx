@@ -79,7 +79,7 @@ export function ReviewQueue() {
                 <TD className="text-ink-secondary">
                   {c.lessonCount} lessons · {c.artefactCount} items
                 </TD>
-                <TD className="font-mono">{formatSgd(c.priceCents, { showFree: true })}</TD>
+                <TD className="tabular-nums">{formatSgd(c.priceCents, { showFree: true })}</TD>
                 <TD>
                   <Badge tone="warning">{formatDate(c.submittedAt)}</Badge>
                 </TD>

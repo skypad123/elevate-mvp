@@ -101,7 +101,7 @@ export function ClassesPage() {
                 <TD>
                   <Badge tone={CLASS_STATUS[c.status].tone}>{CLASS_STATUS[c.status].label}</Badge>
                 </TD>
-                <TD className="text-right font-mono">
+                <TD className="text-right tabular-nums">
                   {c.enrolledCount} / {c.seats}
                 </TD>
               </TR>

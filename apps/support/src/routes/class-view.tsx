@@ -260,7 +260,7 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
                 {
                   label: 'Position',
                   value: (
-                    <span className="font-mono">
+                    <span className="tabular-nums">
                       {c.venue.lat.toFixed(5)}, {c.venue.lng.toFixed(5)}
                     </span>
                   ),
@@ -441,8 +441,8 @@ function BlockBody({ b, time }: { b: SupportClassBlock; time: (iso: string | nul
                 <span
                   className={
                     b.attemptsByReason[reason]
-                      ? 'font-mono font-semibold'
-                      : 'font-mono text-ink-tertiary'
+                      ? 'font-semibold tabular-nums'
+                      : 'tabular-nums text-ink-tertiary'
                   }
                 >
                   {b.attemptsByReason[reason]}
@@ -549,7 +549,7 @@ function LearnerRow({ l, time }: { l: Learner; time: (iso: string | null) => str
     <TR>
       <TD>
         <p className="font-semibold text-ink">{l.learner.displayName}</p>
-        <p className="font-mono text-caption text-ink-tertiary">{l.learner.email}</p>
+        <p className="text-small text-ink-tertiary">{l.learner.email}</p>
       </TD>
       <TD>
         <Badge tone={stateTone[l.state]}>{stateLabel[l.state]}</Badge>
@@ -588,9 +588,9 @@ function LearnerRow({ l, time }: { l: Learner; time: (iso: string | null) => str
           <span className="text-ink-tertiary">—</span>
         ) : null}
       </TD>
-      <TD className="text-right font-mono">{metres(l.distanceM)}</TD>
-      <TD className="text-right font-mono">{metres(l.accuracyM)}</TD>
-      <TD className="whitespace-nowrap font-mono text-caption">
+      <TD className="text-right tabular-nums">{metres(l.distanceM)}</TD>
+      <TD className="text-right tabular-nums">{metres(l.accuracyM)}</TD>
+      <TD className="whitespace-nowrap tabular-nums">
         {l.coordinates === 'erased' ? (
           <span className="text-ink-tertiary">Erased</span>
         ) : l.coordinates ? (

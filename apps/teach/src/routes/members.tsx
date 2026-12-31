@@ -157,9 +157,7 @@ export function MembersPage() {
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-6">
           <section className="space-y-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">
-              {t('members.list.title')}
-            </h2>
+            <h2 className="text-h3 text-ink">{t('members.list.title')}</h2>
             {members.isPending ? (
               <Skeleton className="h-40 w-full" />
             ) : members.isError ? (
@@ -246,9 +244,7 @@ export function MembersPage() {
 
           {members.data && members.data.invitations.length > 0 ? (
             <section className="space-y-3">
-              <h2 className="font-display text-h3 font-semibold text-ink">
-                {t('members.invitations.title')}
-              </h2>
+              <h2 className="text-h3 text-ink">{t('members.invitations.title')}</h2>
               <ResponsiveRows
                 headers={{
                   main: t('members.invitations.sentTo'),

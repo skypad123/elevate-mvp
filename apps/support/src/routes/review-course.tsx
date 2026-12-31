@@ -153,15 +153,13 @@ function ReviewCourseView({ course }: { course: CourseView }) {
           </Card>
 
           <section className="space-y-4">
-            <h2 className="font-display text-h2 font-semibold text-ink">Curriculum</h2>
+            <h2 className="text-h2 text-ink">Curriculum</h2>
             {course.lessons.map((lesson, index) => (
               <Card key={lesson.id} as="article" className="space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="font-mono text-eyebrow uppercase tracking-[0.08em] text-ink-tertiary">
-                      Lesson {index + 1}
-                    </p>
-                    <h3 className="font-display text-h3 font-semibold text-ink">{lesson.title}</h3>
+                    <p className="text-eyebrow text-ink-secondary">Lesson {index + 1}</p>
+                    <h3 className="text-h3 text-ink">{lesson.title}</h3>
                     {lesson.summary ? (
                       <p className="mt-1 text-small text-ink-secondary">{lesson.summary}</p>
                     ) : null}

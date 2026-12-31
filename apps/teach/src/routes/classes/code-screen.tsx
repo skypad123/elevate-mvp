@@ -91,7 +91,7 @@ export function CodeScreen() {
             className="block size-[min(52vh,80vw)]"
           />
         </div>
-        <p className="font-mono text-[clamp(3rem,10vw,7rem)] font-semibold leading-none tracking-[0.2em] text-ink">
+        <p className="text-[clamp(3rem,10vw,7rem)] font-semibold leading-none tracking-[0.2em] text-ink">
           {current.code.typed}
         </p>
         <p className="text-body-lg text-ink-secondary" aria-live="off">
@@ -106,7 +106,7 @@ export function CodeScreen() {
       <header className="mx-auto flex w-full max-w-5xl flex-wrap items-end justify-between gap-4">
         <Logo size="sm" />
         <div className="text-right">
-          <p className="font-display text-h2 font-semibold text-ink">{detail.data?.name ?? ' '}</p>
+          <p className="text-h2 text-ink">{detail.data?.name ?? ' '}</p>
           {block && zone ? (
             <p className="text-body text-ink-secondary">{formatBlockSpan(block, zone)}</p>
           ) : null}
@@ -129,7 +129,7 @@ export function CodeScreen() {
 function Message({ title, body }: { title: string; body: string }) {
   return (
     <div role="status" className="max-w-xl text-center">
-      <p className="font-display text-h1 font-semibold text-ink">{title}</p>
+      <p className="text-h1 text-ink">{title}</p>
       <p className="mt-3 text-body-lg text-ink-secondary">{body}</p>
     </div>
   )

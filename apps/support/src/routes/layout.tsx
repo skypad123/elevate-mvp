@@ -66,9 +66,7 @@ export function SupportLayout() {
           <div className="flex items-center gap-3 px-2 py-1">
             <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-small-strong font-semibold text-ink">
-                {user?.name ?? 'Support'}
-              </p>
+              <p className="truncate text-small-strong text-ink">{user?.name ?? 'Support'}</p>
               <p className="truncate text-caption text-ink-tertiary">
                 {user?.roles.includes('super_admin')
                   ? t('role.superAdmin')

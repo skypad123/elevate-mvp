@@ -132,7 +132,7 @@ export function Profiles() {
                     {p.payable ? t('profiles.payable.yes') : t('profiles.payable.no')}
                   </Badge>
                 </TD>
-                <TD className="font-mono">{formatBps(p.commissionBps)}</TD>
+                <TD className="tabular-nums">{formatBps(p.commissionBps)}</TD>
                 <TD className="text-ink-secondary">{formatDate(p.appliedAt)}</TD>
               </TR>
             ))}

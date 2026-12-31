@@ -43,7 +43,7 @@ const dateTime: Intl.DateTimeFormatOptions = {
 }
 
 function Money({ cents, className }: { cents: number; className?: string }) {
-  return <span className={cn('font-mono tabular-nums', className)}>{formatSgd(cents)}</span>
+  return <span className={cn('tabular-nums', className)}>{formatSgd(cents)}</span>
 }
 
 function BreakdownStats({ b, commissionBps }: { b: MoneyBreakdown; commissionBps?: number }) {
@@ -127,7 +127,7 @@ function HeldMoney({ e }: { e: EarningsView }) {
       </div>
 
       <section>
-        <h2 className="mb-3 font-display text-h3 font-semibold text-ink">Held for classes</h2>
+        <h2 className="mb-3 text-h3 text-ink">Held for classes</h2>
         {e.heldClasses.length === 0 ? (
           <p className="text-small text-ink-tertiary">No class money is held.</p>
         ) : (
@@ -166,7 +166,7 @@ function HeldMoney({ e }: { e: EarningsView }) {
       </section>
 
       <section>
-        <h2 className="mb-3 font-display text-h3 font-semibold text-ink">Payouts</h2>
+        <h2 className="mb-3 text-h3 text-ink">Payouts</h2>
         {e.payouts.length === 0 ? (
           <p className="text-small text-ink-tertiary">No payouts yet.</p>
         ) : (
@@ -360,7 +360,7 @@ export function EarningsPage() {
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <section>
           <div className="mb-3 flex items-end justify-between gap-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">By course</h2>
+            <h2 className="text-h3 text-ink">By course</h2>
             <span className="text-small text-ink-tertiary">Open a course for every payment</span>
           </div>
           {e.courses.length === 0 ? (
@@ -395,7 +395,7 @@ export function EarningsPage() {
                     <TD>
                       <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
                     </TD>
-                    <TD className="text-right font-mono">{c.paymentCount}</TD>
+                    <TD className="text-right tabular-nums">{c.paymentCount}</TD>
                     <TD className="text-right">
                       <Money cents={c.grossCents} />
                     </TD>
@@ -424,7 +424,7 @@ export function EarningsPage() {
       </div>
 
       <section className="mt-8">
-        <h2 className="mb-3 font-display text-h3 font-semibold text-ink">Recent payments</h2>
+        <h2 className="mb-3 text-h3 text-ink">Recent payments</h2>
         {e.recent.length === 0 ? (
           <EmptyState
             icon={Receipt}
@@ -448,7 +448,7 @@ export function EarningsPage() {
                 <TR key={p.paymentId}>
                   <TD className="text-ink-secondary">{formatDate(p.paidAt, dateTime)}</TD>
                   <TD className="font-semibold">{p.courseTitle}</TD>
-                  <TD className="font-mono text-ink-secondary">{p.learner}</TD>
+                  <TD className="text-ink-secondary">{p.learner}</TD>
                   <TD className="text-right">
                     <Money cents={p.amountCents} />
                   </TD>
@@ -497,7 +497,7 @@ export function CourseEarningsPage() {
       />
       <BreakdownStats b={course} />
       <section className="mt-8">
-        <h2 className="mb-3 font-display text-h3 font-semibold text-ink">Payments</h2>
+        <h2 className="mb-3 text-h3 text-ink">Payments</h2>
         {payments.length === 0 ? (
           <EmptyState
             icon={Receipt}
@@ -524,7 +524,7 @@ export function CourseEarningsPage() {
               {payments.map((p) => (
                 <TR key={p.paymentId}>
                   <TD className="text-ink-secondary">{formatDate(p.paidAt, dateTime)}</TD>
-                  <TD className="font-mono text-ink-secondary">{p.learner}</TD>
+                  <TD className="text-ink-secondary">{p.learner}</TD>
                   <TD className="text-right">
                     <Money cents={p.amountCents} />
                   </TD>

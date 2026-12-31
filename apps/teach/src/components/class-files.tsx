@@ -138,7 +138,7 @@ export function ClassFiles({
 
   return (
     <div className="mt-4 space-y-3 border-t border-border pt-4">
-      <h4 className="text-small-strong font-semibold text-ink-secondary">Files</h4>
+      <h4 className="text-small-strong text-ink-secondary">Files</h4>
       {files.length === 0 ? (
         <p className="text-small text-ink-tertiary">No files in this set.</p>
       ) : (

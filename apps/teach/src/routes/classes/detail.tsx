@@ -382,7 +382,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">
           <section className="space-y-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">Check-in mix</h2>
+            <h2 className="text-h3 text-ink">Check-in mix</h2>
             <p className="text-small text-ink-secondary">
               Each learner counted once per block, over the blocks whose check-in has opened.
             </p>
@@ -390,7 +390,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
           </section>
 
           <section className="space-y-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">Blocks</h2>
+            <h2 className="text-h3 text-ink">Blocks</h2>
             <Table>
               <THead>
                 <TR>
@@ -723,7 +723,7 @@ function DisputesSection({ detail }: { detail: ClassDetail }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="font-display text-h3 font-semibold text-ink">Disputes</h2>
+      <h2 className="text-h3 text-ink">Disputes</h2>
       <p className="text-small text-ink-secondary">
         A learner can dispute a manual mark for 7 days. Upholding keeps them present. Voiding means
         the mark no longer stands; the instructor can mark them again.
@@ -861,7 +861,7 @@ function RefundState({ refund, zone }: { refund: SeatRefundView; zone: string })
         <span className="font-semibold">{REFUND_KIND_LABEL[refund.kind]}</span>
         <Badge tone={status.tone}>{status.label}</Badge>
         {refund.learnerRefundCents !== null ? (
-          <span className="font-mono tabular-nums">{formatSgd(refund.learnerRefundCents)}</span>
+          <span className="tabular-nums">{formatSgd(refund.learnerRefundCents)}</span>
         ) : null}
       </span>
       {note ? <span className="block text-caption text-ink-secondary">{note}</span> : null}
@@ -890,7 +890,7 @@ function SeatsSection({
 
   return (
     <section className="space-y-3">
-      <h2 className="font-display text-h3 font-semibold text-ink">Seats</h2>
+      <h2 className="text-h3 text-ink">Seats</h2>
       <p className="text-small text-ink-secondary">
         A learner counts as attended once they check in themselves, or once a manual mark has gone 7
         days without a dispute. Refunds are sent within 15 minutes.
@@ -955,7 +955,7 @@ function SeatsSection({
                     ) : null}
                   </TD>
                   <TD className="text-right">
-                    <span className="font-mono tabular-nums">{formatSgd(seat.paidCents)}</span>
+                    <span className="tabular-nums">{formatSgd(seat.paidCents)}</span>
                     {seat.released ? (
                       <span className="block text-caption text-ink-tertiary">Released</span>
                     ) : null}
@@ -964,7 +964,7 @@ function SeatsSection({
                     {refundPending ? (
                       <span className="text-ink-tertiary">—</span>
                     ) : (
-                      <span className="font-mono tabular-nums text-ink-secondary">
+                      <span className="tabular-nums text-ink-secondary">
                         {formatSgd(seat.refundedCents)}
                       </span>
                     )}

@@ -113,9 +113,7 @@ export function StartPage() {
       <div className="grid gap-4 sm:grid-cols-2">
         {choices.map((choice) => (
           <Card key={choice.key} as="section" className="flex flex-col gap-3">
-            <h2 className="font-display text-h3 font-semibold text-ink">
-              {t(`start.${choice.key}.title`)}
-            </h2>
+            <h2 className="text-h3 text-ink">{t(`start.${choice.key}.title`)}</h2>
             <p className="flex-1 text-small text-ink-secondary">{t(`start.${choice.key}.body`)}</p>
             <Button asChild variant={choice.key === 'person' ? 'primary' : 'secondary'}>
               <Link to={choice.to}>{t(`start.${choice.key}.action`)}</Link>
@@ -124,7 +122,7 @@ export function StartPage() {
         ))}
       </div>
       <Card as="section" className="mt-4">
-        <h2 className="font-display text-h3 font-semibold text-ink">{t('start.invited.title')}</h2>
+        <h2 className="text-h3 text-ink">{t('start.invited.title')}</h2>
         <p className="mt-1 text-small text-ink-secondary">{t('start.invited.body')}</p>
       </Card>
     </>

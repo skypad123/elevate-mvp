@@ -121,9 +121,7 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
         <Eyebrow>
           {t(isResubmission ? 'personalApply.eyebrow.reapply' : 'personalApply.eyebrow.apply')}
         </Eyebrow>
-        <h1 className="font-display text-display font-semibold leading-tight text-ink">
-          {t('personalApply.title')}
-        </h1>
+        <h1 className="text-display text-ink">{t('personalApply.title')}</h1>
         <p className="max-w-2xl text-body-lg text-ink-secondary">{t('personalApply.intro')}</p>
         {existing ? null : (
           <p className="text-small text-ink-secondary">
@@ -148,9 +146,7 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
 
       <form ref={formRef} onSubmit={submit} className="space-y-6">
         <Card as="section" className="space-y-5">
-          <h2 className="font-display text-h2 font-semibold text-ink">
-            {t('personalApply.about.title')}
-          </h2>
+          <h2 className="text-h2 text-ink">{t('personalApply.about.title')}</h2>
           <Input
             label={t('profileField.displayName')}
             hint={t('personalApply.displayName.hint')}
@@ -181,9 +177,7 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
         </Card>
 
         <Card as="section" className="space-y-5">
-          <h2 className="font-display text-h2 font-semibold text-ink">
-            {t('personalApply.experience.title')}
-          </h2>
+          <h2 className="text-h2 text-ink">{t('personalApply.experience.title')}</h2>
           <Textarea
             label={t('personalApply.credentials')}
             hint={t('personalApply.credentials.hint')}
@@ -197,9 +191,7 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
 
         <Card as="section" className="space-y-5">
           <div>
-            <h2 className="font-display text-h2 font-semibold text-ink">
-              {t('personalApply.sample.title')}
-            </h2>
+            <h2 className="text-h2 text-ink">{t('personalApply.sample.title')}</h2>
             <p className="mt-1 text-small text-ink-secondary">{t('personalApply.sample.intro')}</p>
           </div>
           <MediaUploader
