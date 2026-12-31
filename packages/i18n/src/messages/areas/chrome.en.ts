@@ -10,7 +10,6 @@ export const chromeEn = {
   'nav.transactions': 'Transactions',
   'nav.insights': 'Insights',
   'nav.auditLog': 'Audit log',
-  'nav.explore': 'Explore',
   'nav.myLearning': 'My Learning',
   'nav.profile': 'Profile',
   'nav.signIn': 'Sign in',

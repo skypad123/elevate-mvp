@@ -49,7 +49,7 @@ export const learnerCheckoutEn = {
   'learnerCheckout.success.backToCourse': 'Back to course page',
   'learnerCheckout.expired.title': 'That checkout expired',
   'learnerCheckout.expired.body': 'No payment was taken. Start again from the course page.',
-  'learnerCheckout.expired.explore': 'Explore courses',
+  'learnerCheckout.expired.explore': 'See the courses',
   'learnerCheckout.failed.title': 'We could not confirm the payment',
   // The page was opened without Stripe's ?session_id=
   'learnerCheckout.failed.noSession': 'This page needs a checkout session.',

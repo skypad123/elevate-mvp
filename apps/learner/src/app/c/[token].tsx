@@ -1,6 +1,6 @@
-import { Link, useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { ShieldCheck, ShieldX } from 'lucide-react-native'
-import { Pressable, View } from 'react-native'
+import { Linking, Platform, View } from 'react-native'
 import { CertificateActions, CertificateCard } from '@/components/CertificateCard'
 import { useErrorMessage } from '@/lib/api-error'
 import { formatDate } from '@/lib/format'
@@ -9,11 +9,19 @@ import { usePreferences } from '@/lib/preferences'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Button, EmptyState, Logo, Screen, Skeleton, Text } from '@/ui'
 
-/** Public verify page: /c/{token}. No session needed, works on a clean logged-out device. */
+/** The course is on its teacher's own site, another address than this page's. */
+function openCourse(url: string) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.assign(url)
+  else Linking.openURL(url).catch(() => {})
+}
+
+/**
+ * Public verify page: /c/{token}. No session needed, works on a clean logged-out device. It is
+ * Elevate's own page, on the learner domain, and opens where there is no course site.
+ */
 export default function VerifyCertificate() {
   const { token = '' } = useLocalSearchParams<{ token: string }>()
   const theme = useTheme()
-  const router = useRouter()
   const { t, locale } = usePreferences()
   const errorMessage = useErrorMessage()
   const query = useCertificateVerification(token)
@@ -53,14 +61,10 @@ export default function VerifyCertificate() {
               })
             : t('learnerCertificate.verify.notFound.body')
         }
-        action={{
-          label: t('learnerCertificate.verify.notFound.action'),
-          onPress: () => router.replace('/'),
-        }}
       />
     )
   } else {
-    const { certificate, courseSlug } = query.data
+    const { certificate, courseUrl } = query.data
     body = (
       <View style={{ gap: theme.space[5] }}>
         <View style={{ gap: theme.space[2] }}>
@@ -83,7 +87,7 @@ export default function VerifyCertificate() {
           <Button
             label={t('learnerCertificate.verify.viewCourse')}
             variant="ghost"
-            onPress={() => router.push(`/course/${courseSlug}`)}
+            onPress={() => openCourse(`${courseUrl}?lang=${locale}`)}
           />
         </View>
       </View>
@@ -93,11 +97,7 @@ export default function VerifyCertificate() {
   return (
     <Screen maxWidth={760}>
       <View style={{ gap: theme.space[6] }}>
-        <Link href="/" asChild>
-          <Pressable style={{ alignSelf: 'flex-start' }} accessibilityRole="link">
-            <Logo size="sm" />
-          </Pressable>
-        </Link>
+        <Logo size="sm" />
         {body}
       </View>
     </Screen>

@@ -6,6 +6,7 @@ import {
   DefaultTheme,
   ThemeProvider as NavigationThemeProvider,
   Stack,
+  usePathname,
 } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
@@ -14,10 +15,12 @@ import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { RootError } from '@/components/RootError'
+import { SiteNotFound } from '@/components/SiteNotFound'
 import { PreferencesProvider, usePreferences } from '@/lib/preferences'
 import { queryClient } from '@/lib/query-client'
 import { SessionProvider, useSession } from '@/lib/session'
 import { useSignInForOpenedLink } from '@/lib/sign-in-redirect'
+import { SiteProvider, useSiteState } from '@/lib/site'
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider'
 
 SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -42,9 +45,11 @@ export default function RootLayout() {
         <PreferencesProvider>
           <ThemeProvider>
             <QueryClientProvider client={queryClient}>
-              <SessionProvider>
-                <RootNavigator />
-              </SessionProvider>
+              <SiteProvider>
+                <SessionProvider>
+                  <RootNavigator />
+                </SessionProvider>
+              </SiteProvider>
             </QueryClientProvider>
           </ThemeProvider>
         </PreferencesProvider>
@@ -57,17 +62,29 @@ function RootNavigator() {
   const theme = useTheme()
   const { isLoading, isSignedIn } = useSession()
   const { ready: preferencesReady } = usePreferences()
+  const site = useSiteState()
+  const pathname = usePathname()
   // Keep the splash up until the stored theme is known, so the app never flashes the wrong scheme.
-  const booting = isLoading || !preferencesReady
+  // The site's teacher is known by then too, so no page ever shows without a name.
+  const booting = isLoading || !preferencesReady || site.status === 'loading'
+  // A certificate is checked on the learner domain itself, which is nobody's site (ADR 016).
+  const noSite = !booting && site.status !== 'ready' && !pathname.startsWith('/c/')
 
   useEffect(() => {
     if (!booting) SplashScreen.hideAsync().catch(() => {})
   }, [booting])
 
   // A signed-out visitor who opened a protected link goes to sign-in, then back to it.
-  useSignInForOpenedLink({ ready: !booting, isSignedIn })
+  useSignInForOpenedLink({ ready: !booting && !noSite, isSignedIn })
 
   if (booting) return null
+  if (noSite)
+    return (
+      <View style={{ flex: 1 }} testID={`app-root-${theme.scheme}`}>
+        <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
+        <SiteNotFound />
+      </View>
+    )
 
   const base = theme.scheme === 'dark' ? DarkTheme : DefaultTheme
   const navTheme = {
@@ -97,8 +114,6 @@ function RootNavigator() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="course/[slug]" />
           <Stack.Screen name="c/[token]" />
-          {/* Open signed in or out: what teaching on Elevate involves, and the link to Teach. */}
-          <Stack.Screen name="teach" />
           {/* Open signed out too: a browser offers the app or sign-in; the app goes to sign-in. */}
           <Stack.Screen name="class/check-in/[blockId]" />
           <Stack.Protected guard={!isSignedIn}>

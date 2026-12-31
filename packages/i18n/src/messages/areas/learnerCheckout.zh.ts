@@ -39,7 +39,7 @@ export const learnerCheckoutZh = {
   'learnerCheckout.success.backToCourse': '返回课程页面',
   'learnerCheckout.expired.title': '此次结账已过期',
   'learnerCheckout.expired.body': '本次未收取任何费用。请从课程页面重新开始。',
-  'learnerCheckout.expired.explore': '浏览课程',
+  'learnerCheckout.expired.explore': '查看课程',
   'learnerCheckout.failed.title': '无法确认付款',
   'learnerCheckout.failed.noSession': '此页面缺少结账信息。',
   'learnerCheckout.failed.slow':

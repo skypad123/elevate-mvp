@@ -3,8 +3,8 @@ import type { learnerCourseEn } from './learnerCourse.en'
 /** Drafted by Claude; reviewed and signed off by the author. */
 export const learnerCourseZh = {
   'learnerCourse.notFound.title': '未找到课程',
-  'learnerCourse.notFound.back': '返回探索页',
-  'learnerCourse.back': '探索',
+  'learnerCourse.notFound.back': '返回课程列表',
+  'learnerCourse.back': '课程',
 
   'learnerCourse.badge.enrolled': '已报名',
 

@@ -9,7 +9,7 @@ export const learnerAuthZh = {
   'learnerAuth.email.placeholder': 'you@example.com',
   'learnerAuth.email.invalid': '请输入有效的邮箱地址',
   'learnerAuth.email.request': '发送登录验证码',
-  'learnerAuth.email.terms': '继续即表示您同意 Elevate 的使用条款。教师请前往 Elevate Teach 登录。',
+  'learnerAuth.email.terms': '继续即表示您同意 Elevate 的使用条款。',
 
   'learnerAuth.code.eyebrow': '请查收邮件',
   'learnerAuth.code.title': '输入 6 位验证码',

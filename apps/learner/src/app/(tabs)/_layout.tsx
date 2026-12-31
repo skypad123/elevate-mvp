@@ -17,7 +17,7 @@ export default function TabsLayout() {
         tabBar={() => (isWideWeb ? null : <TabBar />)}
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: 'transparent' } }}
       >
-        <Tabs.Screen name="index" options={{ title: t('nav.explore') }} />
+        <Tabs.Screen name="index" options={{ title: t('nav.courses') }} />
         <Tabs.Protected guard={isSignedIn}>
           <Tabs.Screen name="learning" options={{ title: t('nav.myLearning') }} />
           <Tabs.Screen name="profile" options={{ title: t('nav.profile') }} />

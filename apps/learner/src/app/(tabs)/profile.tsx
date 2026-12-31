@@ -3,8 +3,8 @@ import { localeNames } from '@elevate/i18n'
 import { LogOut } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
+import { PoweredBy } from '@/components/PoweredBy'
 import { TAB_BAR_HEIGHT } from '@/components/TabBar'
-import { TeachProfileRow } from '@/components/TeachProfileRow'
 import { api } from '@/lib/api'
 import { unwrap, useErrorMessage } from '@/lib/api-error'
 import { usePreferences } from '@/lib/preferences'
@@ -140,12 +140,11 @@ export default function Profile() {
           </View>
         </Card>
 
-        <TeachProfileRow />
-
         <Card style={{ gap: theme.space[3] }}>
           <Text variant="h3">{t('account.title')}</Text>
           <Button label={t('nav.signOut')} variant="secondary" icon={LogOut} onPress={signOut} />
         </Card>
+        <PoweredBy />
       </View>
     </Screen>
   )

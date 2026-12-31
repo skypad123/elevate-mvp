@@ -204,12 +204,14 @@ export class CertificatesService {
   async verify(token: string): Promise<CertificateVerification> {
     const row = await this.deps.db.query.certificates.findFirst({
       where: { token },
-      with: { enrollment: { with: { course: { columns: { slug: true } } } } },
+      with: { enrollment: { with: { course: { columns: { slug: true, profileId: true } } } } },
     })
     if (!row) return { valid: false, reason: 'not_found' }
     if (row.revokedAt)
       return { valid: false, reason: 'revoked', revokedAt: row.revokedAt.toISOString() }
-    return { valid: true, certificate: this.view(row), courseSlug: row.enrollment.course.slug }
+    const { course } = row.enrollment
+    const site = await profileSiteUrl(this.deps, course.profileId)
+    return { valid: true, certificate: this.view(row), courseUrl: `${site}/course/${course.slug}` }
   }
 
   async pdf(

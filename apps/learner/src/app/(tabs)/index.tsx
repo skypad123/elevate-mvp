@@ -1,22 +1,22 @@
 import type { CatalogSort } from '@elevate/core'
-import { Search, SearchX } from 'lucide-react-native'
+import { GraduationCap, Search, SearchX } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { ScrollView, TextInput, View } from 'react-native'
 import { CourseCard } from '@/components/CourseCard'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
-import { HeroScene } from '@/components/mascot/HeroScene'
+import { PoweredBy } from '@/components/PoweredBy'
 import { TAB_BAR_HEIGHT } from '@/components/TabBar'
-import { TeachBanner } from '@/components/TeachBanner'
+import { TeacherIntro } from '@/components/TeacherIntro'
 import { useErrorMessage } from '@/lib/api-error'
 import { useCategories, useCourseList } from '@/lib/catalog'
 import { categoryName } from '@/lib/categories'
 import { usePreferences } from '@/lib/preferences'
 import { useBreakpoint } from '@/lib/responsive'
-import { useTeachBanner } from '@/lib/teach-banner'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Button, Card, Chip, EmptyState, Grid, Screen, Skeleton, Text } from '@/ui'
 
-export default function Explore() {
+/** The home page of a teacher's course site: who they are, and their courses with a search. */
+export default function Courses() {
   const theme = useTheme()
   const { t } = usePreferences()
   const errorMessage = useErrorMessage()
@@ -36,38 +36,13 @@ export default function Explore() {
   const items = courses.data?.pages.flatMap((p) => p.items) ?? []
   const columns = isLg ? 3 : isMd ? 2 : 1
   const searching = q.length > 0 || !!category
-  // The invitation to teach, after the list: only once the first page has loaded (an empty list
-  // included), and never while a search or category is active.
-  const teachBanner = useTeachBanner({
-    searching,
-    loaded: !courses.isPending && !courses.isError,
-  })
+  // A teacher with nothing live yet, which is not a search that found nothing.
+  const none = !searching && courses.isSuccess && items.length === 0
 
   return (
     <Screen bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
       <View style={{ gap: theme.space[6] }}>
-        {!searching ? (
-          // The hero bounds Pip's scene: no frame of its own, clipped by this view.
-          <View
-            style={{
-              flexDirection: isLg ? 'row' : 'column',
-              alignItems: isLg ? 'center' : 'stretch',
-              gap: isLg ? theme.space[8] : theme.space[4],
-              overflow: 'hidden',
-            }}
-          >
-            <View style={{ gap: theme.space[3], maxWidth: 720, flex: isLg ? 1 : undefined }}>
-              <Text variant="eyebrow" tone="secondary">
-                Elevate
-              </Text>
-              <Text variant={isMd ? 'display' : 'h1'}>{t('learnerExplore.hero.title')}</Text>
-              <Text variant="bodyLg" tone="secondary">
-                {t('learnerExplore.hero.body')}
-              </Text>
-            </View>
-            <HeroScene style={isLg ? undefined : { alignSelf: 'center' }} />
-          </View>
-        ) : null}
+        {!searching ? <TeacherIntro /> : null}
 
         <View style={{ gap: theme.space[3] }}>
           <LanguageSwitch />
@@ -96,32 +71,35 @@ export default function Explore() {
               accessibilityLabel={t('learnerExplore.search.label')}
             />
           </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: theme.space[2], paddingVertical: 2 }}
-          >
-            <Chip
-              label={t('learnerExplore.category.all')}
-              selected={!category}
-              onPress={() => setCategory(undefined)}
-            />
-            {(categories.data ?? []).map((c) => (
+          {/* Chips only help when the teacher's courses are of more than one kind. */}
+          {(categories.data?.length ?? 0) > 1 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: theme.space[2], paddingVertical: 2 }}
+            >
               <Chip
-                key={c.slug}
-                label={
-                  c.count
-                    ? t('learnerExplore.category.withCount', {
-                        category: categoryName(c.slug, t),
-                        count: c.count,
-                      })
-                    : categoryName(c.slug, t)
-                }
-                selected={category === c.slug}
-                onPress={() => setCategory(category === c.slug ? undefined : c.slug)}
+                label={t('learnerExplore.category.all')}
+                selected={!category}
+                onPress={() => setCategory(undefined)}
               />
-            ))}
-          </ScrollView>
+              {(categories.data ?? []).map((c) => (
+                <Chip
+                  key={c.slug}
+                  label={
+                    c.count
+                      ? t('learnerExplore.category.withCount', {
+                          category: categoryName(c.slug, t),
+                          count: c.count,
+                        })
+                      : categoryName(c.slug, t)
+                  }
+                  selected={category === c.slug}
+                  onPress={() => setCategory(category === c.slug ? undefined : c.slug)}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
           <View
             style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
           >
@@ -174,6 +152,12 @@ export default function Explore() {
             body={errorMessage(courses.error)}
             action={{ label: t('learnerCommon.error.retry'), onPress: () => courses.refetch() }}
           />
+        ) : none ? (
+          <EmptyState
+            icon={GraduationCap}
+            title={t('learnerExplore.none.title')}
+            body={t('learnerExplore.none.body')}
+          />
         ) : items.length === 0 ? (
           <EmptyState
             icon={SearchX}
@@ -207,9 +191,7 @@ export default function Explore() {
           </View>
         )}
 
-        {teachBanner.visible ? <TeachBanner onDismiss={teachBanner.dismiss} /> : null}
-        {/* The end of the page, for the device flow to scroll to when the banner is hidden. */}
-        <View testID="explore-end" style={{ height: 1 }} />
+        <PoweredBy />
       </View>
     </Screen>
   )

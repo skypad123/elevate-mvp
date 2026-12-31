@@ -28,7 +28,7 @@ export function TabBar() {
     ? [
         {
           href: '/',
-          label: t('nav.explore'),
+          label: t('nav.courses'),
           icon: Compass,
           match: (p) => p === '/' || p.startsWith('/course'),
         },
@@ -49,7 +49,7 @@ export function TabBar() {
     : [
         {
           href: '/',
-          label: t('nav.explore'),
+          label: t('nav.courses'),
           icon: Compass,
           match: (p) => p === '/' || p.startsWith('/course'),
         },

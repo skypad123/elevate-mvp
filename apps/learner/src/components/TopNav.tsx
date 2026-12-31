@@ -1,16 +1,16 @@
 import { Link, usePathname } from 'expo-router'
 import { Pressable, View } from 'react-native'
+import { SiteBrand } from '@/components/SiteBrand'
 import { useT } from '@/lib/preferences'
 import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Avatar } from '@/ui/Avatar'
 import { Button } from '@/ui/Button'
-import { Logo } from '@/ui/Logo'
 import { Text } from '@/ui/Text'
 
 export const TOP_NAV_HEIGHT = 68
 
-/** Wide-web navigation: wordmark · Explore · My Learning · avatar. */
+/** Wide-web navigation: the teacher · Courses · My Learning · avatar. */
 export function TopNav() {
   const theme = useTheme()
   const pathname = usePathname()
@@ -58,11 +58,11 @@ export function TopNav() {
       >
         <Link href="/" asChild>
           <Pressable>
-            <Logo size="sm" />
+            <SiteBrand />
           </Pressable>
         </Link>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          {link('/', t('nav.explore'), pathname === '/' || pathname.startsWith('/course'))}
+          {link('/', t('nav.courses'), pathname === '/' || pathname.startsWith('/course'))}
           {isSignedIn
             ? link('/learning', t('nav.myLearning'), pathname.startsWith('/learn'))
             : null}

@@ -3,6 +3,7 @@ import { Image } from 'expo-image'
 import { Link, useRouter } from 'expo-router'
 import { ArrowRight, CalendarDays, GraduationCap } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
+import { PoweredBy } from '@/components/PoweredBy'
 import { TAB_BAR_HEIGHT } from '@/components/TabBar'
 import { useErrorMessage } from '@/lib/api-error'
 import { useEnrollments } from '@/lib/catalog'
@@ -168,6 +169,7 @@ export default function Learning() {
             </Grid>
           </>
         )}
+        <PoweredBy />
       </View>
     </Screen>
   )

@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Clock, Layers, Users } from 'lucide-react-native
 import { useState } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import { ClassChoice } from '@/components/ClassChoice'
+import { PoweredBy } from '@/components/PoweredBy'
 import { RichText } from '@/components/RichText'
 import { TAB_BAR_HEIGHT } from '@/components/TabBar'
 import { Trail } from '@/components/Trail'
@@ -301,6 +302,7 @@ export default function CourseDetail() {
             </View>
           ) : null}
         </View>
+        <PoweredBy />
       </View>
     </Screen>
   )

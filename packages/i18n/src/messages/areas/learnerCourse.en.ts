@@ -2,9 +2,9 @@
 export const learnerCourseEn = {
   // The course page could not be loaded; the error's own sentence shows under it
   'learnerCourse.notFound.title': 'Course not found',
-  'learnerCourse.notFound.back': 'Back to Explore',
+  'learnerCourse.notFound.back': 'Back to courses',
   // The back link at the top of the page, to the Explore tab
-  'learnerCourse.back': 'Explore',
+  'learnerCourse.back': 'Courses',
 
   'learnerCourse.badge.enrolled': 'Enrolled',
 

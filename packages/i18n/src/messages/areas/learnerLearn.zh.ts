@@ -25,7 +25,7 @@ export const learnerLearnZh = {
   'learnerLearn.learning.loadError': '无法加载您的课程',
   'learnerLearn.learning.empty.title': '暂无进行中的课程',
   'learnerLearn.learning.empty.body': '您报名的课程及其学习进度和证书会显示在这里。',
-  'learnerLearn.learning.empty.action': '浏览课程',
+  'learnerLearn.learning.empty.action': '查看课程',
   'learnerLearn.learning.continue': '继续学习',
   'learnerLearn.learning.progress.one': '已完成 {completed}/{total} 项内容 · {percent}%',
   'learnerLearn.learning.progress.other': '已完成 {completed}/{total} 项内容 · {percent}%',

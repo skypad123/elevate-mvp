@@ -23,10 +23,18 @@ export const learnerCommonEn = {
   // A course with no price
   'learnerCommon.price.free': 'Free',
 
+  // At the foot of a teacher's site
+  'learnerCommon.poweredBy': 'Powered by Elevate',
+
+  // The whole app, at an address that is no teacher's course site
+  'learnerCommon.site.notFound.title': 'There is no course site at this address',
+  'learnerCommon.site.notFound.body': 'Check the address, or ask your teacher for the right link.',
+  'learnerCommon.site.loadFailed': 'Could not open this site',
+
   // The page for an address the app has no route for
   'learnerCommon.notFound.title': 'That page is not on the map',
   'learnerCommon.notFound.body': 'The link may be old, or the course may have been taken down.',
-  'learnerCommon.notFound.back': 'Back to Explore',
+  'learnerCommon.notFound.back': 'Back to courses',
 
   // The screen shown when a route throws
   'learnerCommon.rootError.title': 'Something went wrong',
