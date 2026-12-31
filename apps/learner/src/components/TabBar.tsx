@@ -1,19 +1,9 @@
 import { Link, usePathname } from 'expo-router'
-import { Compass, GraduationCap, LogIn, type LucideIcon, UserRound } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useT } from '@/lib/preferences'
-import { useSession } from '@/lib/session'
+import { useNavItems } from '@/components/nav-items'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Text } from '@/ui/Text'
-
-type Item = {
-  href: '/' | '/learning' | '/profile' | '/sign-in'
-  label: string
-  icon: LucideIcon
-  match: (p: string) => boolean
-  testID?: string
-}
 
 export const TAB_BAR_HEIGHT = 64
 
@@ -21,46 +11,7 @@ export function TabBar() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const pathname = usePathname()
-  const { isSignedIn } = useSession()
-  const t = useT()
-
-  const items: Item[] = isSignedIn
-    ? [
-        {
-          href: '/',
-          label: t('nav.courses'),
-          icon: Compass,
-          match: (p) => p === '/' || p.startsWith('/course'),
-        },
-        {
-          href: '/learning',
-          label: t('nav.myLearning'),
-          icon: GraduationCap,
-          match: (p) => p.startsWith('/learning') || p.startsWith('/learn'),
-        },
-        {
-          href: '/profile',
-          label: t('nav.profile'),
-          icon: UserRound,
-          testID: 'nav-profile',
-          match: (p) => p.startsWith('/profile'),
-        },
-      ]
-    : [
-        {
-          href: '/',
-          label: t('nav.courses'),
-          icon: Compass,
-          match: (p) => p === '/' || p.startsWith('/course'),
-        },
-        {
-          href: '/sign-in',
-          label: t('nav.signIn'),
-          icon: LogIn,
-          testID: 'nav-sign-in',
-          match: (p) => p.startsWith('/sign-in'),
-        },
-      ]
+  const items = useNavItems()
 
   // One line of tabs on the screen's bottom edge. The open one carries the lift line on top.
   return (

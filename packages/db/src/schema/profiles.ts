@@ -44,11 +44,13 @@ export const profiles = snakeCase.table(
     bio: text(),
     credentials: text(),
     teachingSampleUrl: text(),
-    // `media_assets` points back at `profiles`, so these two callbacks carry an explicit type.
+    // `media_assets` points back at `profiles`, so these three callbacks carry an explicit type.
     teachingSampleMediaId: uuid().references((): AnyPgColumn => mediaAssets.id, {
       onDelete: 'set null',
     }),
     avatarMediaId: uuid().references((): AnyPgColumn => mediaAssets.id, { onDelete: 'set null' }),
+    /** The profile's own logo on its course site; with none, the site shows Elevate's (ADR 016). */
+    logoMediaId: uuid().references((): AnyPgColumn => mediaAssets.id, { onDelete: 'set null' }),
     /** Corporate profiles only: the registered company behind the profile. */
     legalEntityId: uuid()
       .unique()

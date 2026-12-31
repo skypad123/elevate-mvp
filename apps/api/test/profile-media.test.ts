@@ -167,6 +167,40 @@ describe('course media', () => {
     expect(ownPicture.body.profile.avatarUrl).toContain('/api/files/public/')
   })
 
+  it('brands the course site: Elevate until the profile has a logo of its own', async () => {
+    const slugOf = async (id: string) =>
+      (await t.db.query.profiles.findFirst({ where: { id } }))?.siteSlug ?? ''
+    const site = async () => {
+      const res = await t.api('GET', '/api/catalog/site', { site: await slugOf(profileId) })
+      return res.body.site.logoUrl as string | null
+    }
+    const setLogo = (token: string, logoMediaId: string | null) =>
+      t.api('PATCH', teach('/profile', profileId), { token, body: { logoMediaId } })
+    expect(await site()).toBeNull()
+
+    // Another profile's file is refused, and so is a file that is no image
+    const { profile: other } = await t.createProfile('other-logo@example.com')
+    const otherOwner = (await t.signIn('other-logo@example.com', 'teach')).token as string
+    const theirs = await upload(otherOwner, cover, other.id)
+    expect((await setLogo(owner, theirs.id)).status).toBe(404)
+    const sound = await upload(owner, voice, profileId)
+    expect((await setLogo(owner, sound.id)).status).toBeGreaterThanOrEqual(400)
+    expect(await site()).toBeNull()
+
+    const logo = await upload(owner, cover, profileId)
+    const set = await setLogo(owner, logo.id)
+    expect(set.status, JSON.stringify(set.body)).toBe(200)
+    expect(set.body.profile).toMatchObject({ logoMediaId: logo.id })
+    expect(await site()).toBe(set.body.profile.logoUrl)
+    expect(await site()).toContain('/api/files/public/')
+    // The other profile's site keeps Elevate's
+    const otherSite = await t.api('GET', '/api/catalog/site', { site: await slugOf(other.id) })
+    expect(otherSite.body.site.logoUrl).toBeNull()
+
+    expect((await setLogo(owner, null)).status).toBe(200)
+    expect(await site()).toBeNull()
+  })
+
   it('cannot be uploaded to a profile the caller is not on', async () => {
     const stranger = (await t.signIn('stranger@example.com', 'teach')).token as string
     expect((await upload(stranger, cover, profileId)).status).toBe(404)

@@ -1,0 +1,2 @@
+ALTER TABLE "profiles" ADD COLUMN "logo_media_id" uuid;--> statement-breakpoint
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_logo_media_id_media_assets_id_fkey" FOREIGN KEY ("logo_media_id") REFERENCES "media_assets"("id") ON DELETE SET NULL;

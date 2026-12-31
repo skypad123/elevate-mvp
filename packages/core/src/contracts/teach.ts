@@ -126,6 +126,8 @@ export const updateProfileSchema = z.object({
   bio: z.string().trim().min(50).max(3000).optional(),
   /** An uploaded image; `null` removes the avatar. */
   avatarMediaId: uuidSchema.nullable().optional(),
+  /** The course site's logo, an uploaded image; `null` goes back to Elevate's. */
+  logoMediaId: uuidSchema.nullable().optional(),
 })
 export type UpdateProfile = z.infer<typeof updateProfileSchema>
 
@@ -252,6 +254,9 @@ export type ProfileView = {
   teachingSampleMediaId: string | null
   avatarMediaId: string | null
   avatarUrl: string | null
+  /** The profile's own logo on its course site; null while the site shows Elevate's. */
+  logoMediaId: string | null
+  logoUrl: string | null
   reviewNote: string | null
   commissionBps: number
   /** Null until the profile starts Stripe onboarding. */

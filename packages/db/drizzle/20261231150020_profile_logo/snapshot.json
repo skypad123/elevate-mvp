@@ -1,0 +1,90 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "68fada95-f0ca-4bb8-87d7-0c3849c63063",
+  "prevIds": [
+    "bd747a07-775b-4cc2-b0fb-a0341f3a823e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "profiles",
+        "logo_media_id"
+      ],
+      "writes": [
+        "s|col|public.profiles.logo_media_id",
+        "n|col|public.profiles.logo_media_id",
+        "e|col|public.profiles.logo_media_id"
+      ],
+      "reads": [
+        "n|tbl|public.profiles",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "profiles"
+      ],
+      "writes": [
+        "s|fk|public.profiles.profiles_logo_media_id_media_assets_id_fkey",
+        "n|fk|public.profiles.profiles_logo_media_id_media_assets_id_fkey",
+        "e|fk|public.profiles.profiles_logo_media_id_media_assets_id_fkey",
+        "n|con|public.profiles.profiles_logo_media_id_media_assets_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.profiles",
+        "n|sch|public",
+        "n|tbl|public.media_assets",
+        "n|sch|public",
+        "n|col|public.profiles.logo_media_id",
+        "n|col|public.media_assets.id",
+        "e|uniqueness|public.media_assets.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profiles",
+        "name": "logo_media_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profiles",
+        "name": "profiles_logo_media_id_media_assets_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "logo_media_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media_assets",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

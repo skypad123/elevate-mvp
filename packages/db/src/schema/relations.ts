@@ -102,6 +102,7 @@ export const relations = defineRelations(tables, (r) => ({
     /** At most one for now; a profile with none cannot be paid. */
     payoutAccount: r.one.payoutAccounts({ from: r.profiles.id, to: r.payoutAccounts.profileId }),
     avatar: r.one.mediaAssets({ from: r.profiles.avatarMediaId, to: r.mediaAssets.id }),
+    logo: r.one.mediaAssets({ from: r.profiles.logoMediaId, to: r.mediaAssets.id }),
     teachingSample: r.one.mediaAssets({
       from: r.profiles.teachingSampleMediaId,
       to: r.mediaAssets.id,

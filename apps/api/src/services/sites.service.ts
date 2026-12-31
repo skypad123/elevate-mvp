@@ -49,7 +49,7 @@ export class SitesService {
   async view(site: Site): Promise<SiteView> {
     const profile = await this.deps.db.query.profiles.findFirst({
       where: { id: site.profileId },
-      with: { avatar: true, owner: { columns: { avatarUrl: true } } },
+      with: { avatar: true, logo: true, owner: { columns: { avatarUrl: true } } },
     })
     if (!profile) throw errors.siteNotFound()
     return {
@@ -58,6 +58,7 @@ export class SitesService {
       headline: profile.headline,
       bio: profile.bio,
       avatarUrl: await profileAvatarUrl(this.media, profile),
+      logoUrl: await this.media.publicUrl(profile.logo),
     }
   }
 

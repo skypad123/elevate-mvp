@@ -39,6 +39,7 @@ import { paymentsEn } from './areas/payments.en'
 import { personalApplyEn } from './areas/personalApply.en'
 import { portalAuthEn } from './areas/portalAuth.en'
 import { siteAddressEn } from './areas/siteAddress.en'
+import { siteBrandingEn } from './areas/siteBranding.en'
 import { supportCompanyEn } from './areas/supportCompany.en'
 import { supportProfileEn } from './areas/supportProfile.en'
 import { supportProfilesEn } from './areas/supportProfiles.en'
@@ -66,6 +67,7 @@ export const enAreas: readonly Readonly<Record<string, string>>[] = [
   supportProfilesEn,
   supportProfileEn,
   siteAddressEn,
+  siteBrandingEn,
   supportCompanyEn,
   supportRecoveryEn,
   apiErrorEn,
@@ -98,6 +100,7 @@ export const en = {
   ...supportProfilesEn,
   ...supportProfileEn,
   ...siteAddressEn,
+  ...siteBrandingEn,
   ...supportCompanyEn,
   ...supportRecoveryEn,
   ...apiErrorEn,

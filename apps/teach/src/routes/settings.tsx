@@ -9,6 +9,7 @@ import {
   Dialog,
   formatBps,
   Input,
+  Logo,
   MediaUploader,
   PageHeader,
   Skeleton,
@@ -413,6 +414,78 @@ function ClassSalesCard() {
   )
 }
 
+/**
+ * The branding on the profile's course site: Elevate's logo until the profile has one of its own.
+ * The preview is on the light ground of the site's menu.
+ */
+function CourseSiteBrandingCard({
+  onSave,
+}: {
+  onSave: (logoMediaId: string | null) => Promise<void>
+}) {
+  const { profile, profileId, can } = useCurrentProfile()
+  const { toast } = useToast()
+  const t = useT()
+  const errorMessage = useErrorMessage()
+  const [upload, setUpload] = useState<MediaAssetView | null>(null)
+  if (!profile) return null
+  const canEdit = can('profile.edit')
+
+  async function setLogo(asset: MediaAssetView | null) {
+    setUpload(asset)
+    // An upload that is still processing calls back again when it is ready.
+    if (asset && asset.status !== 'ready') return
+    try {
+      await onSave(asset?.id ?? null)
+      setUpload(null)
+      toast({
+        tone: 'success',
+        title: asset ? t('siteBranding.saved') : t('siteBranding.removed'),
+      })
+    } catch (error) {
+      toast({
+        tone: 'danger',
+        title: t('siteBranding.saveFailed'),
+        description: errorMessage(error),
+      })
+    }
+  }
+
+  return (
+    <Card as="section" className="space-y-4">
+      <CardHeader title={t('siteBranding.title')} description={t('siteBranding.description')} />
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex h-20 w-60 items-center rounded-control border border-border bg-surface-muted px-4">
+          {profile.logoUrl ? (
+            <img
+              src={profile.logoUrl}
+              alt={t('siteBranding.preview.own')}
+              className="max-h-12 max-w-full object-contain"
+            />
+          ) : (
+            <Logo size="sm" />
+          )}
+        </div>
+        {profile.logoMediaId && canEdit ? (
+          <Button variant="ghost" size="sm" onClick={() => void setLogo(null)}>
+            {t('siteBranding.remove')}
+          </Button>
+        ) : null}
+      </div>
+      <MediaUploader
+        api={api}
+        profileId={profileId}
+        kind="image"
+        value={upload}
+        disabled={!canEdit}
+        onChange={setLogo}
+        label={profile.logoMediaId ? t('siteBranding.replace') : t('siteBranding.upload')}
+      />
+      <p className="text-note text-ink-tertiary">{t('siteBranding.hint')}</p>
+    </Card>
+  )
+}
+
 /** The address of the profile's course site. Only Support changes it, so this only shows it. */
 function CourseSiteCard() {
   const { profile } = useCurrentProfile()
@@ -486,6 +559,7 @@ export function SettingsPage() {
     headline?: string
     bio?: string
     avatarMediaId?: string | null
+    logoMediaId?: string | null
   }) {
     const { profile: saved } = await unwrap(
       await api.teach.profiles[':profileId'].profile.$patch({ param: { profileId }, json }),
@@ -611,6 +685,7 @@ export function SettingsPage() {
               }
             />
           </Card>
+          <CourseSiteBrandingCard onSave={(logoMediaId) => patch({ logoMediaId })} />
           <ClassSalesCard />
         </div>
         <div className="space-y-6">

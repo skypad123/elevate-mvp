@@ -37,6 +37,7 @@ type ProfileWithRelations = ProfileRow & {
   owner: typeof s.users.$inferSelect
   payoutAccount: PayoutAccountRow | null
   avatar: MediaAssetRow | null
+  logo: MediaAssetRow | null
   legalEntity: LegalEntityRow | null
 }
 
@@ -128,7 +129,7 @@ export class ProfilesService {
   private async load(profileId: string): Promise<ProfileWithRelations> {
     const profile = await this.deps.db.query.profiles.findFirst({
       where: { id: profileId },
-      with: { owner: true, payoutAccount: true, avatar: true, legalEntity: true },
+      with: { owner: true, payoutAccount: true, avatar: true, logo: true, legalEntity: true },
     })
     if (!profile) throw errors.notFound('Profile')
     return profile
@@ -156,6 +157,8 @@ export class ProfilesService {
       teachingSampleMediaId: profile.teachingSampleMediaId,
       avatarMediaId: profile.avatarMediaId,
       avatarUrl: await this.media.publicUrl(profile.avatar),
+      logoMediaId: profile.logoMediaId,
+      logoUrl: await this.media.publicUrl(profile.logo),
       reviewNote: profile.reviewNote,
       commissionBps: profile.commissionBps,
       payout: account
@@ -441,15 +444,12 @@ export class ProfilesService {
     if (patch.displayName !== undefined) values.displayName = patch.displayName
     if (patch.headline !== undefined) values.headline = patch.headline
     if (patch.bio !== undefined) values.bio = patch.bio
-    if (patch.avatarMediaId !== undefined) {
+    for (const key of ['avatarMediaId', 'logoMediaId'] as const) {
+      const id = patch[key]
+      if (id === undefined) continue
       // The picture is the profile's own file, like its course media.
-      if (patch.avatarMediaId) {
-        await this.media.getProfileAsset(profile.id, patch.avatarMediaId, {
-          ready: true,
-          kind: 'image',
-        })
-      }
-      values.avatarMediaId = patch.avatarMediaId
+      if (id) await this.media.getProfileAsset(profile.id, id, { ready: true, kind: 'image' })
+      values[key] = id
     }
     if (Object.keys(values).length > 0)
       await db.update(s.profiles).set(values).where(eq(s.profiles.id, profile.id))

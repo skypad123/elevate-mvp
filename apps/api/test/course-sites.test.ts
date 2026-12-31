@@ -84,6 +84,7 @@ describe.each(bothWays())('on the site of %s', (_name, sides) => {
       'bio',
       'displayName',
       'headline',
+      'logoUrl',
       'slug',
     ])
   })

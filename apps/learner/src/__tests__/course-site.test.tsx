@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native'
 import { renderRouter } from 'expo-router/testing-library'
-import { Text } from 'react-native'
+import { Dimensions, Platform, Text } from 'react-native'
 import RootLayout from '@/app/_layout'
+import TabsLayout from '@/app/(tabs)/_layout'
 import Courses from '@/app/(tabs)/index'
 import VerifyCertificate from '@/app/c/[token]'
 import { api } from '@/lib/api'
@@ -24,6 +25,7 @@ const FERN = {
   headline: 'Bread, slowly',
   bio: 'Fern bakes and teaches in Tiong Bahru.',
   avatarUrl: null,
+  logoUrl: null,
 }
 const card = (n: number, category = 'food-drink') => ({
   id: `course-${n}`,
@@ -44,6 +46,7 @@ const open = (path: string) =>
   renderRouter(
     {
       _layout: RootLayout,
+      '(tabs)/_layout': TabsLayout,
       '(tabs)/index': Courses,
       '(tabs)/learning': () => <Text>my learning</Text>,
       '(auth)/sign-in': () => <Text>the sign-in page</Text>,
@@ -147,5 +150,62 @@ describe('an address with no site', () => {
     expect(await screen.findByText('Could not open this site')).toBeTruthy()
     await fireEvent.press(screen.getByText('Try again'))
     expect(await screen.findByText('Bread, slowly')).toBeTruthy()
+  })
+})
+
+describe('the menu and its branding', () => {
+  const restore: (() => void)[] = []
+  const wideWeb = () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web')
+    const size = jest
+      .spyOn(Dimensions, 'get')
+      .mockReturnValue({ width: 1280, height: 800, scale: 1, fontScale: 1 })
+    restore.push(() => {
+      os.restore()
+      size.mockRestore()
+    })
+  }
+  afterEach(() => {
+    for (const undo of restore.splice(0)) undo()
+  })
+
+  it('stands beside the courses and a course page on a wide screen, with Elevate and the name', async () => {
+    wideWeb()
+    await open('/')
+    const menu = within(await screen.findByTestId('side-nav'))
+    expect(menu.getByLabelText('Elevate')).toBeTruthy()
+    expect(menu.getByText('Fern Tan')).toBeTruthy()
+    expect(menu.getByText('Courses')).toBeTruthy()
+    expect(menu.getByTestId('nav-sign-in')).toBeTruthy()
+    expect(menu.queryByText('My Learning')).toBeNull()
+    expect(screen.queryByTestId('site-header')).toBeNull()
+  })
+
+  it('stays beside a course page, and leaves the sign-in page alone', async () => {
+    wideWeb()
+    await open('/course/loaf')
+    expect(await screen.findByText('a course page')).toBeTruthy()
+    expect(screen.getByTestId('side-nav')).toBeTruthy()
+    await open('/sign-in')
+    expect(await screen.findByText('the sign-in page')).toBeTruthy()
+    expect(screen.queryByTestId('side-nav')).toBeNull()
+  })
+
+  it('shows the teacher’s own logo in place of Elevate’s', async () => {
+    wideWeb()
+    site.mockResolvedValue(jsonResponse({ site: { ...FERN, logoUrl: 'https://x.test/fern.png' } }))
+    await open('/')
+    const menu = within(await screen.findByTestId('side-nav'))
+    expect(menu.getByLabelText('Fern Tan')).toBeTruthy()
+    expect(menu.queryByLabelText('Elevate')).toBeNull()
+  })
+
+  it('keeps the tabs on a phone, with the branding across the top', async () => {
+    await open('/')
+    const header = within(await screen.findByTestId('site-header'))
+    expect(header.getByLabelText('Elevate')).toBeTruthy()
+    expect(screen.queryByTestId('side-nav')).toBeNull()
+    expect(screen.getAllByText('Courses').length).toBeGreaterThan(0)
+    expect(screen.getByTestId('nav-sign-in')).toBeTruthy()
   })
 })
