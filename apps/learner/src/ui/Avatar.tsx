@@ -17,10 +17,13 @@ export function Avatar({
   name,
   url,
   size = 'md',
+  onTint = false,
 }: {
   name: string | null | undefined
   url?: string | null
   size?: 'sm' | 'md' | 'lg'
+  /** On a tinted ground, such as the side menu, where the usual tint would not show. */
+  onTint?: boolean
 }) {
   const { colors, radii, sizes } = useTheme()
   const dim = { sm: sizes.avatarSm, md: sizes.avatarMd, lg: sizes.avatarLg }[size]
@@ -39,7 +42,7 @@ export function Avatar({
         width: dim,
         height: dim,
         borderRadius: radii.pill,
-        backgroundColor: colors.brandTint,
+        backgroundColor: onTint ? colors.surface : colors.brandTint,
         alignItems: 'center',
         justifyContent: 'center',
       }}

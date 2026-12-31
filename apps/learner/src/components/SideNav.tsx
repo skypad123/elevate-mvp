@@ -88,7 +88,7 @@ export function SideNav() {
             borderTopColor: theme.colors.border,
           }}
         >
-          <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" />
+          <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
           <View style={{ flex: 1, minWidth: 0 }}>
             {user?.name ? (
               <Text variant="smallStrong" numberOfLines={1}>

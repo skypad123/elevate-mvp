@@ -34,8 +34,16 @@ address.
   exception is a certificate's verify link, which stays on the learner domain itself: it is printed
   on paper and has to outlive a change of address. `/c/{token}` is therefore the one page that the
   learner domain serves.
-- **Elevate's look stays**, with the teacher's name in the header and "Powered by Elevate" at the
-  foot of the page.
+- **The site has a side menu, like Teach and Support.** On a wide screen it stands at the left of
+  every page but signing in and the certificate check, with the branding at its top left and who is
+  signed in at its foot (`SideNav`). On a phone the branding runs across the top (`SiteHeader`) and
+  the pages stay in the tab bar at the bottom. `SiteBrand` is the one place that draws the branding.
+- **The branding is Elevate's until the teacher swaps it.** With Elevate's logo the site says the
+  teacher's name under it. In Teach, Settings, "Course site branding", whoever may edit the profile
+  uploads a logo (`profiles.logo_media_id`, the profile's own media, a public image), and removing it
+  brings Elevate's back. Colours stay Elevate's, "Powered by Elevate" stays at the foot of the page,
+  and emails and certificates keep Elevate's logo. In dark mode a teacher's logo keeps a light
+  ground, because most logos are drawn for a white page.
 - **One wildcard serves every site.** The learner CloudFront distribution answers for
   `*.<learner domain>` with one wildcard certificate, so approving a profile changes nothing in AWS
   or DNS. `api.`, `teach.` and `support.` are more specific names and win.
