@@ -52,7 +52,7 @@ export function CourseCard({ course }: { course: CourseCardData }) {
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Users size={14} color={theme.colors.inkTertiary} />
-                <Text variant="caption" tone="tertiary">
+                <Text variant="note" tone="tertiary">
                   {t(
                     course.lessonCount === 1
                       ? 'learnerExplore.card.meta.one'

@@ -361,6 +361,7 @@ export function QuizRunner({
           <Button
             label={t('learnerLearn.quiz.tryAgain', { count: result.attemptsRemaining })}
             variant="accent"
+            centered
             onPress={begin}
             loading={busy}
           />

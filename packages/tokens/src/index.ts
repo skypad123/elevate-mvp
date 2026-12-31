@@ -238,7 +238,10 @@ export const typeScale = {
   bodyStrong: { size: 17, lineHeight: 26, weight: 600 },
   small: { size: 15, lineHeight: 22, weight: 400 },
   smallStrong: { size: 15, lineHeight: 22, weight: 600 },
+  /** Short labels: badges, tab names. */
   caption: { size: 13, lineHeight: 18, weight: 600 },
+  /** A quiet second line: an address under a name, a file's size, a time. */
+  note: { size: 13, lineHeight: 18, weight: 400 },
   /** A quiet label above a title or a figure. Sentence case, in `inkSecondary`. */
   eyebrow: { size: 14, lineHeight: 20, weight: 600 },
   price: { size: 21, lineHeight: 26, weight: 600, letterSpacing: -0.01 },

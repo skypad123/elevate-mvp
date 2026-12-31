@@ -216,9 +216,7 @@ function HeldPayoutTerms({ version }: { version: string }) {
     <div className="max-h-[28rem] space-y-4 overflow-y-auto rounded-control border border-border bg-surface-muted px-4 py-3 text-small text-ink">
       <div>
         <h3 className="font-semibold text-ink">{t('classSales.terms.title')}</h3>
-        <p className="text-caption text-ink-tertiary">
-          {t('classSales.terms.version', { version })}
-        </p>
+        <p className="text-note text-ink-tertiary">{t('classSales.terms.version', { version })}</p>
       </div>
       <p>{t('classSales.terms.intro')}</p>
       {TERMS.map((section) => (

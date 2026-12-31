@@ -89,7 +89,7 @@ export function ClassesPage() {
                   >
                     {c.name}
                   </Link>
-                  <span className="block text-caption text-ink-tertiary">
+                  <span className="block text-note text-ink-tertiary">
                     {DELIVERY_LABEL[c.delivery]}
                   </span>
                 </TD>

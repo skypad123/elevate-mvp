@@ -101,7 +101,7 @@ export function People() {
                       >
                         {p.name ?? p.email}
                       </Link>
-                      {p.name ? <p className="text-caption text-ink-tertiary">{p.email}</p> : null}
+                      {p.name ? <p className="text-note text-ink-tertiary">{p.email}</p> : null}
                     </div>
                   </div>
                 </TD>

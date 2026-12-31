@@ -167,7 +167,7 @@ export function InvitationPage() {
                 <p className="text-small text-ink-tertiary">{t('invitation.newHere')}</p>
               </div>
             )}
-            <p className="text-caption text-ink-tertiary">
+            <p className="text-note text-ink-tertiary">
               {t('invitation.expires', { date: formatDate(invitation.expiresAt) })}
             </p>
           </Card>

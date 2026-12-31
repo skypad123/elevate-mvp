@@ -15,6 +15,8 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   icon?: LucideIcon
   iconRight?: LucideIcon
   fullWidth?: boolean
+  /** In a centred column. Without it a button keeps to the start of its column. */
+  centered?: boolean
 }
 
 const sizes: Record<
@@ -34,6 +36,7 @@ export function Button({
   icon: Icon,
   iconRight: IconRight,
   fullWidth,
+  centered,
   disabled,
   ...rest
 }: ButtonProps) {
@@ -68,7 +71,7 @@ export function Button({
           backgroundColor: off ? colors.surfaceSunken : pressed ? palette.pressed : palette.bg,
           borderColor: variant === 'secondary' && !off ? colors.borderStrong : 'transparent',
           borderRadius: theme.radii.control,
-          alignSelf: fullWidth ? 'stretch' : 'flex-start',
+          alignSelf: fullWidth ? 'stretch' : centered ? 'center' : 'flex-start',
         },
       ]}
     >

@@ -374,13 +374,13 @@ function NameBox({
 }) {
   return (
     <div className="rounded-card border border-border bg-surface-muted p-4">
-      <p className="text-caption text-ink-tertiary">{label}</p>
+      <p className="text-note text-ink-tertiary">{label}</p>
       {name ? (
         <p className="mt-1 break-words text-body-lg font-semibold text-ink">{name}</p>
       ) : (
         <p className="mt-1 text-body-lg text-ink-tertiary">{placeholder}</p>
       )}
-      <p className="mt-2 text-caption text-ink-secondary">{foot}</p>
+      <p className="mt-2 text-note text-ink-secondary">{foot}</p>
     </div>
   )
 }

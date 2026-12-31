@@ -165,7 +165,7 @@ function ReviewCourseView({ course }: { course: CourseView }) {
                     ) : null}
                   </div>
                   {lesson.prerequisiteIds.length ? (
-                    <p className="flex items-center gap-1 text-caption text-ink-tertiary">
+                    <p className="flex items-center gap-1 text-note text-ink-tertiary">
                       <Lock className="size-3.5" /> Requires{' '}
                       {lesson.prerequisiteIds.map((id) => lessonTitle.get(id) ?? '?').join(', ')}
                     </p>
@@ -316,7 +316,7 @@ function ArtefactPreview({ artefact }: { artefact: ArtefactView }) {
           </Badge>
         ) : null}
         {artefact.durationSeconds ? (
-          <span className="ml-auto text-caption text-ink-tertiary">
+          <span className="ml-auto text-note text-ink-tertiary">
             {Math.max(1, Math.round(artefact.durationSeconds / 60))} min
           </span>
         ) : null}
@@ -331,7 +331,7 @@ function ArtefactPreview({ artefact }: { artefact: ArtefactView }) {
       {artefact.type === 'text' ? <RichTextView doc={artefact.contentJson} /> : null}
       {artefact.type === 'quiz' && artefact.quiz ? (
         <div className="space-y-3">
-          <p className="text-caption text-ink-tertiary">
+          <p className="text-note text-ink-tertiary">
             Pass mark {artefact.quiz.passMarkPercent}% · {artefact.quiz.maxAttempts} attempt
             {artefact.quiz.maxAttempts === 1 ? '' : 's'}
             {artefact.quiz.timeLimitMinutes ? ` · ${artefact.quiz.timeLimitMinutes} min limit` : ''}

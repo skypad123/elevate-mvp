@@ -152,7 +152,7 @@ export default function CourseDetail() {
         </Text>
       ) : null}
       {Platform.OS !== 'web' && !enrolled && c.priceCents > 0 ? (
-        <Text variant="caption" tone="tertiary">
+        <Text variant="note" tone="tertiary">
           {t('learnerCourse.cta.nativeNote')}
         </Text>
       ) : null}
@@ -238,7 +238,7 @@ export default function CourseDetail() {
                 <View>
                   <Text variant="smallStrong">{c.teacher.displayName}</Text>
                   {c.teacher.headline ? (
-                    <Text variant="caption" tone="tertiary">
+                    <Text variant="note" tone="tertiary">
                       {c.teacher.headline}
                     </Text>
                   ) : null}

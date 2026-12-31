@@ -554,7 +554,7 @@ function LearnerRow({ l, time }: { l: Learner; time: (iso: string | null) => str
       <TD>
         <Badge tone={stateTone[l.state]}>{stateLabel[l.state]}</Badge>
         {l.manualMark ? (
-          <p className="mt-1 text-caption text-ink-tertiary">
+          <p className="mt-1 text-note text-ink-tertiary">
             Mark {subStateLabel[l.manualMark.subState]}
           </p>
         ) : null}
@@ -568,7 +568,7 @@ function LearnerRow({ l, time }: { l: Learner; time: (iso: string | null) => str
                 ? ` · ${l.method === 'qr_link' ? 'QR link' : 'typed code'}`
                 : null}
             </p>
-            <p className="text-caption text-ink-tertiary">{time(attempt.at)}</p>
+            <p className="text-note text-ink-tertiary">{time(attempt.at)}</p>
           </>
         ) : (
           <span className="text-ink-tertiary">None</span>
@@ -580,9 +580,7 @@ function LearnerRow({ l, time }: { l: Learner; time: (iso: string | null) => str
           <p>{reasonCodeLabel[attempt.reasonCode] ?? statusLabel(attempt.reasonCode)}</p>
         ) : null}
         {locked ? (
-          <p className="text-caption text-danger">
-            too many wrong codes until {time(l.lockedUntil)}
-          </p>
+          <p className="text-note text-danger">too many wrong codes until {time(l.lockedUntil)}</p>
         ) : null}
         {!l.flagReason && attempt?.type !== 'attempt_refused' && !locked ? (
           <span className="text-ink-tertiary">—</span>

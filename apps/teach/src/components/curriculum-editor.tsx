@@ -124,7 +124,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                     }}
                   >
                     <p className="truncate text-small font-semibold text-ink">{l.title}</p>
-                    <p className="text-caption text-ink-tertiary">
+                    <p className="text-note text-ink-tertiary">
                       {l.artefacts.length} item{l.artefacts.length === 1 ? '' : 's'}
                       {l.prerequisiteIds.length
                         ? ` · ${l.prerequisiteIds.length} prerequisite${l.prerequisiteIds.length === 1 ? '' : 's'}`

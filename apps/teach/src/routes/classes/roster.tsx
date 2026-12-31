@@ -284,9 +284,7 @@ function Roster({
                 <TR key={row.enrollmentId}>
                   <TD>
                     <span className="font-semibold">{row.learner.displayName}</span>
-                    <span className="block text-caption text-ink-tertiary">
-                      {row.learner.email}
-                    </span>
+                    <span className="block text-note text-ink-tertiary">{row.learner.email}</span>
                   </TD>
                   <TD>
                     <Badge tone={STATE_TONE[row.state]}>{STATE_LABEL[row.state]}</Badge>
@@ -296,7 +294,7 @@ function Roster({
                       </span>
                     ) : null}
                     {row.manualMark ? (
-                      <span className="mt-1 block text-caption text-ink-secondary">
+                      <span className="mt-1 block text-note text-ink-secondary">
                         {SUB_STATE_LABEL[row.manualMark.subState]}
                         {row.manualMark.subState === 'open'
                           ? ` until ${formatClassInstant(row.manualMark.disputeUntil, zone)}`
@@ -384,7 +382,7 @@ function CheckInCell({ row, zone }: { row: RosterRow; zone: string }) {
         {formatClassTime(row.checkedInAt, zone)}
         {row.method ? `, ${METHOD_LABEL[row.method]}` : ''}
       </span>
-      {measures.length ? <span className="block text-caption">{measures.join(', ')}</span> : null}
+      {measures.length ? <span className="block text-note">{measures.join(', ')}</span> : null}
     </>
   )
 }

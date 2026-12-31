@@ -70,7 +70,7 @@ export default function OwnCertificate() {
         ) : null}
         <CertificateActions certificate={c} />
         <Card muted style={{ gap: 4 }}>
-          <Text variant="caption" tone="tertiary">
+          <Text variant="note" tone="tertiary">
             {t('learnerCertificate.own.verifyLink')}
           </Text>
           <Text variant="small" selectable>

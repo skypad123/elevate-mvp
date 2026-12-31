@@ -102,10 +102,10 @@ export function AudioArtefact({
         <View style={{ flex: 1, gap: 6 }}>
           <ProgressBar percent={percent} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text variant="caption" tone="tertiary">
+            <Text variant="note" tone="tertiary">
               {fmt(status.currentTime)}
             </Text>
-            <Text variant="caption" tone="tertiary">
+            <Text variant="note" tone="tertiary">
               {fmt(duration)}
             </Text>
           </View>

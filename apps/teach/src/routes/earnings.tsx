@@ -153,7 +153,7 @@ function HeldMoney({ e }: { e: EarningsView }) {
                         ? `From ${formatDate(c.releaseDueAt, dateTime)}`
                         : 'Once the class has ended'}
                     {c.waitingFor && c.releaseDueAt ? (
-                      <span className="block text-caption text-ink-tertiary">
+                      <span className="block text-note text-ink-tertiary">
                         Not before {formatDate(c.releaseDueAt, dateTime)}
                       </span>
                     ) : null}
@@ -280,7 +280,7 @@ function ReconcilePanel({ stripe }: { stripe: EarningsView['stripe'] }) {
               },
             ]}
           />
-          <p className="text-caption text-ink-tertiary">
+          <p className="text-note text-ink-tertiary">
             Checked {formatDate(data.checkedAt, dateTime)}.
           </p>
         </div>

@@ -69,12 +69,12 @@ export function AuditLogPage() {
                   <TD className="text-ink-secondary">
                     {entry.actorEmail ?? <span className="text-ink-tertiary">system</span>}
                   </TD>
-                  <TD className="font-mono text-caption">{entry.action}</TD>
-                  <TD className="font-mono text-caption font-normal text-ink-secondary">
+                  <TD className="font-mono text-note">{entry.action}</TD>
+                  <TD className="font-mono text-note text-ink-secondary">
                     {entry.entityType}
                     {entry.entityId ? ` · ${entry.entityId.slice(0, 8)}…` : ''}
                   </TD>
-                  <TD className="max-w-md truncate font-mono text-caption font-normal text-ink-secondary">
+                  <TD className="max-w-md truncate font-mono text-note text-ink-secondary">
                     {entry.metadata ? JSON.stringify(entry.metadata) : '—'}
                   </TD>
                 </TR>

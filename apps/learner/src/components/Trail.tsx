@@ -114,12 +114,12 @@ export function Trail({
                 }}
               >
                 {item.meta ? (
-                  <Text variant="caption" tone="tertiary">
+                  <Text variant="note" tone="tertiary">
                     {item.meta}
                   </Text>
                 ) : null}
                 {item.requires?.length ? (
-                  <Text variant="caption" tone="tertiary">
+                  <Text variant="note" tone="tertiary">
                     {t('learnerLearn.trail.after', { list: formatList(item.requires, t) })}
                   </Text>
                 ) : null}

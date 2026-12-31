@@ -46,7 +46,7 @@ export function Menu({
         <span className="min-w-0">
           <span className="block truncate font-semibold">{entry.label}</span>
           {entry.detail ? (
-            <span className="block truncate text-caption text-ink-tertiary">{entry.detail}</span>
+            <span className="block truncate text-note text-ink-tertiary">{entry.detail}</span>
           ) : null}
         </span>
       </Link>

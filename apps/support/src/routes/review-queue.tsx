@@ -68,13 +68,13 @@ export function ReviewQueue() {
                     )}
                     <div>
                       <p className="font-semibold text-ink">{c.title}</p>
-                      <p className="text-caption text-ink-tertiary">{c.category}</p>
+                      <p className="text-note text-ink-tertiary">{c.category}</p>
                     </div>
                   </div>
                 </TD>
                 <TD>
                   <p className="text-ink">{c.profileName}</p>
-                  <p className="text-caption text-ink-tertiary">{c.ownerEmail}</p>
+                  <p className="text-note text-ink-tertiary">{c.ownerEmail}</p>
                 </TD>
                 <TD className="text-ink-secondary">
                   {c.lessonCount} lessons · {c.artefactCount} items

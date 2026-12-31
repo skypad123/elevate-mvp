@@ -116,6 +116,7 @@ export default function CheckoutSuccess() {
           <Button
             label={t('learnerCheckout.success.backToCourse')}
             variant="ghost"
+            centered
             onPress={() => router.replace(`/course/${state.courseSlug}`)}
           />
         </Card>
@@ -234,6 +235,7 @@ function ClassBooked({ enrollmentId, courseSlug }: { enrollmentId: string; cours
       <Button
         label={t('learnerCheckout.success.backToCourse')}
         variant="ghost"
+        centered
         onPress={() => router.replace(`/course/${courseSlug}`)}
       />
     </Card>

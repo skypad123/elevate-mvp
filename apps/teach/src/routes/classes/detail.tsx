@@ -411,7 +411,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
                         {formatBlockSpan(block, zone)}
                       </span>
                       {block.frozen ? (
-                        <span className="mt-1 inline-flex items-center gap-1 text-caption text-ink-tertiary">
+                        <span className="mt-1 inline-flex items-center gap-1 text-note text-ink-tertiary">
                           <Lock className="size-3" aria-hidden /> Times fixed
                         </span>
                       ) : null}
@@ -476,7 +476,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
                           detail.status === 'published' && detail.venueAddress ? (
                             <>
                               {detail.venueAddress}
-                              <span className="block text-caption text-ink-tertiary">
+                              <span className="block text-note text-ink-tertiary">
                                 Public: the course page shows this address to everyone.
                               </span>
                             </>
@@ -585,7 +585,7 @@ export function MixLine({ mix, notOpenYet = false }: { mix: CheckInMix; notOpenY
     return (
       <span className="text-small">
         {mix.enrolled} enrolled
-        <span className="block text-caption">Check-in not open yet</span>
+        <span className="block text-note">Check-in not open yet</span>
       </span>
     )
   }
@@ -595,7 +595,7 @@ export function MixLine({ mix, notOpenYet = false }: { mix: CheckInMix; notOpenY
   return (
     <span className="text-small">
       {mix.enrolled} enrolled
-      {parts.length ? <span className="block text-caption">{parts.join(' · ')}</span> : null}
+      {parts.length ? <span className="block text-note">{parts.join(' · ')}</span> : null}
     </span>
   )
 }
@@ -864,7 +864,7 @@ function RefundState({ refund, zone }: { refund: SeatRefundView; zone: string })
           <span className="tabular-nums">{formatSgd(refund.learnerRefundCents)}</span>
         ) : null}
       </span>
-      {note ? <span className="block text-caption text-ink-secondary">{note}</span> : null}
+      {note ? <span className="block text-note text-ink-secondary">{note}</span> : null}
     </span>
   )
 }
@@ -935,11 +935,9 @@ function SeatsSection({
                 <TR key={seat.enrollmentId}>
                   <TD>
                     <span className="font-semibold">{seat.learner.displayName}</span>
-                    <span className="block text-caption text-ink-secondary">
-                      {seat.learner.email}
-                    </span>
+                    <span className="block text-note text-ink-secondary">{seat.learner.email}</span>
                     {seat.movedAt ? (
-                      <span className="block text-caption text-ink-tertiary">
+                      <span className="block text-note text-ink-tertiary">
                         Moved here {formatClassInstant(seat.movedAt, zone)}
                       </span>
                     ) : null}
@@ -947,17 +945,15 @@ function SeatsSection({
                   <TD>
                     <Badge tone={status.tone}>{status.label}</Badge>
                     {seat.bankDisputeStatus === 'open' ? (
-                      <span className="mt-1 block text-caption text-warning">
-                        Bank dispute open
-                      </span>
+                      <span className="mt-1 block text-note text-warning">Bank dispute open</span>
                     ) : seat.bankDisputeStatus === 'lost' ? (
-                      <span className="mt-1 block text-caption text-danger">Bank dispute lost</span>
+                      <span className="mt-1 block text-note text-danger">Bank dispute lost</span>
                     ) : null}
                   </TD>
                   <TD className="text-right">
                     <span className="tabular-nums">{formatSgd(seat.paidCents)}</span>
                     {seat.released ? (
-                      <span className="block text-caption text-ink-tertiary">Released</span>
+                      <span className="block text-note text-ink-tertiary">Released</span>
                     ) : null}
                   </TD>
                   <TD className="text-right">
@@ -975,7 +971,7 @@ function SeatsSection({
                     ) : seat.openMarkUntil ? (
                       <>
                         Manual mark open until
-                        <span className="block text-caption text-ink-secondary">
+                        <span className="block text-note text-ink-secondary">
                           {formatClassInstant(seat.openMarkUntil, zone)}
                         </span>
                       </>
@@ -983,7 +979,7 @@ function SeatsSection({
                       <span className="text-ink-tertiary">Not attended</span>
                     )}
                     {seat.classChangedAt && !seat.counted && seat.status === 'active' ? (
-                      <span className="block text-caption text-ink-secondary">
+                      <span className="block text-note text-ink-secondary">
                         Can withdraw in full until the class starts
                       </span>
                     ) : null}

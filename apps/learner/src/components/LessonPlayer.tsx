@@ -249,7 +249,7 @@ export function LessonPlayer({
               <Text variant="smallStrong" numberOfLines={1} tone={isActive ? 'brand' : 'ink'}>
                 {t('learnerLearn.numbered', { number: i + 1, title: a.title })}
               </Text>
-              <Text variant="caption" tone="tertiary">
+              <Text variant="note" tone="tertiary">
                 {[
                   t(`learnerLearn.artefactType.${a.type}`),
                   formatMinutes(a.durationSeconds, t),

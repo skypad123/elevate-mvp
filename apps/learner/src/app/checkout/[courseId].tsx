@@ -221,7 +221,7 @@ export default function Checkout() {
                   }
                   strong
                 />
-                <Text variant="caption" tone="tertiary">
+                <Text variant="note" tone="tertiary">
                   {t('learnerCheckout.fees')}
                 </Text>
               </View>
@@ -249,7 +249,7 @@ export default function Checkout() {
                   {wordError(payError)}
                 </Text>
               ) : null}
-              <Text variant="caption" tone="tertiary" align="center">
+              <Text variant="note" tone="tertiary" align="center">
                 {t('learnerCheckout.stripeNote')}
               </Text>
             </Card>

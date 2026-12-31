@@ -146,7 +146,7 @@ export default function Learning() {
                           })}
                         </Text>
                         <ProgressBar percent={e.progress.percent} />
-                        <Text variant="caption" tone="tertiary">
+                        <Text variant="note" tone="tertiary">
                           {t(
                             e.certificateId
                               ? 'learnerLearn.learning.summaryCertified'
@@ -199,7 +199,7 @@ function YourClasses({ items }: { items: LearnerClass[] }) {
                   <Text variant="small" tone="secondary">
                     {item.class.courseTitle}
                   </Text>
-                  <Text variant="caption" tone="tertiary">
+                  <Text variant="note" tone="tertiary">
                     {next
                       ? t('learnerClass.list.next', {
                           time: formatBlockTime(next, { timeZone: item.class.timeZone, locale }, t),

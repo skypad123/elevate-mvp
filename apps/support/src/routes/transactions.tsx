@@ -249,9 +249,9 @@ function PayoutLedger() {
               >
                 {row.profileName}
               </Link>
-              <p className="text-caption text-ink-tertiary">{row.ownerEmail}</p>
+              <p className="text-note text-ink-tertiary">{row.ownerEmail}</p>
             </TD>
-            <TD className="font-mono text-caption font-normal">
+            <TD className="font-mono text-note">
               {row.stripeAccountId ?? <span className="text-ink-tertiary">Not connected</span>}
             </TD>
             <TD>
@@ -326,7 +326,7 @@ function ClassSeat({
               t.paidOut && t.paidOutCents !== null && t.paidOutCents < 0 ? (
                 <span>
                   Taken as a debt: <Money cents={t.paidOutCents} />
-                  <span className="block text-caption text-ink-tertiary">
+                  <span className="block text-note text-ink-tertiary">
                     A refund left the teacher Stripe’s fee to bear. A debt is not held, so a payout
                     took it before the class was released.
                   </span>
@@ -374,9 +374,7 @@ function ClassSeat({
                       <Badge tone={seatRefundStatusTone[r.status]}>
                         {seatRefundStatusLabel[r.status]}
                       </Badge>
-                      {detail ? (
-                        <p className="mt-1 text-caption text-ink-tertiary">{detail}</p>
-                      ) : null}
+                      {detail ? <p className="mt-1 text-note text-ink-tertiary">{detail}</p> : null}
                     </TD>
                     <TD className="text-right">
                       {r.learnerRefundCents !== null ? (
@@ -527,10 +525,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
               Refund in full
             </Button>
             {unfinished ? (
-              <p
-                id="refund-blocked"
-                className="max-w-xs text-right text-caption text-ink-secondary"
-              >
+              <p id="refund-blocked" className="max-w-xs text-right text-note text-ink-secondary">
                 A seat refund for this payment is under way (
                 {seatRefundStatusLabel[unfinished.status].toLowerCase()}).
                 {unfinished.status === 'failed' ? (
@@ -656,7 +651,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
             items={ids.map(([label, value]) => ({
               label,
               value: value ? (
-                <code className="font-mono text-caption font-normal">{value}</code>
+                <code className="font-mono text-note">{value}</code>
               ) : (
                 <span className="text-ink-tertiary">—</span>
               ),
@@ -696,7 +691,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
                   </TD>
                   <TD>{r.reason ?? '—'}</TD>
                   <TD className="text-ink-secondary">{r.requestedBy ?? 'Stripe dashboard'}</TD>
-                  <TD className="font-mono text-caption font-normal">{r.stripeRefundId}</TD>
+                  <TD className="font-mono text-note">{r.stripeRefundId}</TD>
                 </TR>
               ))}
             </TBody>

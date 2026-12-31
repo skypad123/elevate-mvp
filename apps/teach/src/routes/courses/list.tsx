@@ -97,7 +97,7 @@ export function CoursesPage() {
                     {c.lessonCount} lesson{c.lessonCount === 1 ? '' : 's'} ·{' '}
                     {formatSgd(c.priceCents, { showFree: true })}
                   </p>
-                  <p className="flex flex-wrap items-center gap-2 text-caption text-ink-tertiary">
+                  <p className="flex flex-wrap items-center gap-2 text-note text-ink-tertiary">
                     {c.enrolCount} enrolled
                     {c.pendingChanges ? <Badge tone="warning">Changes waiting</Badge> : null}
                   </p>

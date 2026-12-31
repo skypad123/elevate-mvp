@@ -67,7 +67,7 @@ export function SupportLayout() {
             <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-small-strong text-ink">{user?.name ?? 'Support'}</p>
-              <p className="truncate text-caption text-ink-tertiary">
+              <p className="truncate text-note text-ink-tertiary">
                 {user?.roles.includes('super_admin')
                   ? t('role.superAdmin')
                   : t('role.supportAgent')}

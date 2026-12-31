@@ -366,7 +366,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
             {isSuperAdmin ? (
               <OwnerRecovery detail={detail} />
             ) : (
-              <p className="mt-3 text-caption text-ink-tertiary">
+              <p className="mt-3 text-note text-ink-tertiary">
                 {t('profileDetail.owner.recoveryNote')}
               </p>
             )}
@@ -402,9 +402,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
                     {
                       label: t('stripe.account'),
                       value: account.stripeAccountId ? (
-                        <span className="font-mono text-caption font-normal">
-                          {account.stripeAccountId}
-                        </span>
+                        <span className="font-mono text-note">{account.stripeAccountId}</span>
                       ) : (
                         '—'
                       ),
@@ -485,7 +483,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
                 </Button>
               </div>
             ) : (
-              <p className="mt-3 text-caption text-ink-tertiary">
+              <p className="mt-3 text-note text-ink-tertiary">
                 {t('profileDetail.commission.superAdminOnly')}
               </p>
             )}

@@ -216,7 +216,7 @@ export function MediaUploader({
                 {t(`ui.mediaStatus.${value.status}`)}
               </Badge>
               {value.durationSeconds ? (
-                <span className="text-caption text-ink-tertiary">
+                <span className="text-note text-ink-tertiary">
                   {t('ui.upload.minutes', { count: Math.round(value.durationSeconds / 60) })}
                 </span>
               ) : null}
@@ -268,7 +268,7 @@ export function MediaUploader({
               } as React.CSSProperties
             }
           />
-          <p className="mt-2 text-caption text-ink-tertiary">{t('ui.upload.toVideoPipeline')}</p>
+          <p className="mt-2 text-note text-ink-tertiary">{t('ui.upload.toVideoPipeline')}</p>
         </div>
       ) : (
         <button
@@ -314,18 +314,18 @@ export function MediaUploader({
             </span>
           ) : null}
           {phase.kind === 'processing' ? (
-            <span className="text-caption text-ink-tertiary">{t('ui.upload.processing.hint')}</span>
+            <span className="text-note text-ink-tertiary">{t('ui.upload.processing.hint')}</span>
           ) : null}
           {phase.kind === 'idle' && hint ? (
-            <span className="text-caption text-ink-tertiary">{hint}</span>
+            <span className="text-note text-ink-tertiary">{hint}</span>
           ) : null}
           {phase.kind === 'error' ? (
-            <span className="text-caption text-ink-secondary">{t('ui.upload.retry')}</span>
+            <span className="text-note text-ink-secondary">{t('ui.upload.retry')}</span>
           ) : null}
         </button>
       )}
       {value && phase.kind === 'idle' && value.status === 'ready' ? (
-        <p className="flex items-center gap-1 text-caption text-success">
+        <p className="flex items-center gap-1 text-note text-success">
           <CheckCircle2 className="size-3.5" /> {t('ui.upload.ready')}
         </p>
       ) : null}

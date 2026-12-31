@@ -75,7 +75,7 @@ export function JoiningDetailsCard({ detail }: { detail: ClassDetail }) {
           {joining.url}
         </a>
         {joining.note ? <p className="whitespace-pre-line text-ink">{joining.note}</p> : null}
-        <p className="text-caption text-ink-tertiary">
+        <p className="text-note text-ink-tertiary">
           Last changed {formatClassInstant(joining.updatedAt, detail.timeZone)}
           {joining.updatedByName ? ` by ${joining.updatedByName}` : ''}
         </p>

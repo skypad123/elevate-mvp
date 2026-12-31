@@ -181,7 +181,7 @@ export function RichTextEditor({
       </div>
       <EditorContent editor={editor} className="px-4 py-3" />
       {invalid ? (
-        <p className="border-t border-danger px-4 py-2 text-caption text-danger">
+        <p className="border-t border-danger px-4 py-2 text-note text-danger">
           This content uses something Elevate cannot display yet; the last valid version is kept.
         </p>
       ) : null}

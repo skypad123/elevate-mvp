@@ -170,7 +170,7 @@ function OverviewBody({ o }: { o: Overview }) {
                 <TD>
                   <Link
                     to={`/transactions/${p.paymentId}`}
-                    className="font-mono text-caption font-normal text-ink hover:text-brand-fg hover:underline"
+                    className="font-mono text-note text-ink hover:text-brand-fg hover:underline"
                   >
                     {p.paymentId.slice(0, 8)}
                   </Link>
@@ -417,11 +417,11 @@ function RefundsNeedingAttention({ rows, admin }: { rows: RefundRow[]; admin: bo
                   <Badge tone={seatRefundStatusTone[r.status]}>
                     {seatRefundStatusLabel[r.status]}
                   </Badge>
-                  {detail ? <p className="mt-1 text-caption text-ink-tertiary">{detail}</p> : null}
+                  {detail ? <p className="mt-1 text-note text-ink-tertiary">{detail}</p> : null}
                 </TD>
                 <TD>
                   <p className="font-semibold text-ink">{r.className}</p>
-                  <p className="text-caption text-ink-tertiary">{r.profileName}</p>
+                  <p className="text-note text-ink-tertiary">{r.profileName}</p>
                 </TD>
                 <TD className="whitespace-nowrap text-ink-secondary">
                   {formatDate(r.createdAt, dateTime)}
@@ -462,7 +462,7 @@ function RefundsNeedingAttention({ rows, admin }: { rows: RefundRow[]; admin: bo
                         </Button>
                       </div>
                     ) : (
-                      <span className="text-caption text-ink-tertiary">The job handles it</span>
+                      <span className="text-note text-ink-tertiary">The job handles it</span>
                     )}
                   </TD>
                 ) : null}

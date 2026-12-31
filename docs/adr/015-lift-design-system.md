@@ -26,7 +26,8 @@ prices, labels and email addresses. The logo was a stock chevron in a tile.
   tab carries its bar on top, never underneath.
 - **One typeface**, Familjen Grotesk (SIL Open Font License). Its figures share one width, so prices
   and tables line up without a mono. A mono is for code and machine ids only and is the device's
-  own. Labels are in sentence case; nothing is set in capitals. The portals load the font from
+  own. Labels are in sentence case; nothing is set in capitals. At 13 px, `caption` (semibold) is for
+  badges and tab names and `note` (regular) for the quiet second line under a name. The portals load the font from
   Google Fonts. The learner app bundles the four files in `apps/learner/assets/fonts`, with the
   licence beside them, and registers each weight under its own name.
 - **Chinese keeps its own setting.** Headings get no negative tracking and a line height of at least

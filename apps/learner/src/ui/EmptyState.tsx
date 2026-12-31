@@ -60,6 +60,7 @@ export function EmptyState({
           variant={action.variant ?? 'secondary'}
           label={action.label}
           onPress={action.onPress}
+          centered
         />
       ) : null}
     </View>

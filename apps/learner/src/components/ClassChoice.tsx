@@ -64,7 +64,7 @@ export function ClassChoice({
         />
       ))}
       {Platform.OS !== 'web' && course.classes.length > 0 ? (
-        <Text variant="caption" tone="tertiary">
+        <Text variant="note" tone="tertiary">
           {t('learnerCourse.class.nativeNote')}
         </Text>
       ) : null}
