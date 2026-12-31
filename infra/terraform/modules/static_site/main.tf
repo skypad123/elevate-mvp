@@ -22,6 +22,12 @@ variable "domain" {
   type        = string
 }
 
+variable "extra_domains" {
+  description = "Further hostnames served by the distribution, such as a wildcard. The certificate must cover them."
+  type        = list(string)
+  default     = []
+}
+
 variable "zone_id" {
   description = "Route 53 hosted zone for the alias records."
   type        = string
@@ -141,7 +147,7 @@ resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   is_ipv6_enabled     = var.ipv6_enabled
   comment             = var.name
-  aliases             = [var.domain]
+  aliases             = concat([var.domain], var.extra_domains)
   default_root_object = "index.html"
   price_class         = "PriceClass_200"
   http_version        = "http2and3"
@@ -236,6 +242,23 @@ resource "aws_route53_record" "site" {
   }
 }
 
+resource "aws_route53_record" "extra" {
+  for_each = {
+    for pair in setproduct(var.extra_domains, var.ipv6_enabled ? ["A", "AAAA"] : ["A"]) :
+    "${pair[0]} ${pair[1]}" => { name = pair[0], type = pair[1] }
+  }
+
+  zone_id = var.zone_id
+  name    = each.value.name
+  type    = each.value.type
+
+  alias {
+    name                   = aws_cloudfront_distribution.site.domain_name
+    zone_id                = aws_cloudfront_distribution.site.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
 output "bucket" {
   value = aws_s3_bucket.site.bucket
 }
@@ -250,4 +273,9 @@ output "distribution_id" {
 
 output "distribution_arn" {
   value = aws_cloudfront_distribution.site.arn
+}
+
+output "domain_name" {
+  description = "The distribution's own hostname, the target of a DNS record kept outside Route 53."
+  value       = aws_cloudfront_distribution.site.domain_name
 }

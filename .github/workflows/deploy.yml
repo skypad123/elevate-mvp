@@ -295,7 +295,6 @@ jobs:
           VITE_LEARNER_URL: ${{ vars.LEARNER_URL }}
           EXPO_PUBLIC_API_URL: ${{ vars.API_URL }}
           EXPO_PUBLIC_WEB_URL: ${{ vars.LEARNER_URL }}
-          EXPO_PUBLIC_TEACH_URL: ${{ vars.TEACH_URL }}
         run: |
           npx turbo run build --filter=@elevate/teach --filter=@elevate/support
           npx turbo run build:web --filter=@elevate/learner

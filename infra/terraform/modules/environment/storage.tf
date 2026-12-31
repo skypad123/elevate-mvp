@@ -38,7 +38,7 @@ resource "aws_s3_bucket_cors_configuration" "uploads" {
 
   cors_rule {
     allowed_methods = ["GET", "HEAD", "PUT"]
-    allowed_origins = [local.learner_url, local.teach_url, local.support_url]
+    allowed_origins = [local.learner_url, "https://${local.course_sites_domain}", local.teach_url, local.support_url]
     allowed_headers = ["*"]
     expose_headers  = ["ETag"]
     max_age_seconds = 3600

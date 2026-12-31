@@ -45,6 +45,8 @@ const open = (path: string) =>
     {
       _layout: RootLayout,
       '(tabs)/index': Courses,
+      '(tabs)/learning': () => <Text>my learning</Text>,
+      '(auth)/sign-in': () => <Text>the sign-in page</Text>,
       'c/[token]': VerifyCertificate,
       'course/[slug]': () => <Text>a course page</Text>,
     },
@@ -117,6 +119,8 @@ describe('an address with no site', () => {
       await open(path)
       expect(await screen.findByText('There is no course site at this address')).toBeTruthy()
       expect(screen.queryByText('a course page')).toBeNull()
+      expect(screen.queryByText('my learning')).toBeNull()
+      expect(screen.queryByText('the sign-in page')).toBeNull()
       expect(list).not.toHaveBeenCalled()
     },
   )

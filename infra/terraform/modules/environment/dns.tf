@@ -1,5 +1,6 @@
 # Certificates: one regional certificate for the API load balancer, one in us-east-1 for the three
-# CloudFront sites. Both are validated through the Route 53 zone.
+# CloudFront sites and the wildcard that every course site is under. Both are validated through the
+# Route 53 zone.
 
 resource "aws_acm_certificate" "api" {
   domain_name       = local.api_domain
@@ -14,7 +15,7 @@ resource "aws_acm_certificate" "sites" {
   provider = aws.us_east_1
 
   domain_name               = local.site_domains.learner
-  subject_alternative_names = [local.site_domains.teach, local.site_domains.support]
+  subject_alternative_names = [local.site_domains.teach, local.site_domains.support, local.course_sites_domain]
   validation_method         = "DNS"
 
   lifecycle {
@@ -29,6 +30,8 @@ locals {
   )
 }
 
+# The wildcard needs no record of its own: ACM validates "*.x" with the same record as "x", and the
+# learner domain's is among these.
 resource "aws_route53_record" "cert_validation" {
   for_each = toset(concat([local.api_domain], values(local.site_domains)))
 

@@ -8,6 +8,15 @@ output "urls" {
   }
 }
 
+output "course_sites_dns_record" {
+  description = "The DNS record that sends every course site to the learner app. Add it by hand where Route 53 does not answer for the domain."
+  value = {
+    name   = local.course_sites_domain
+    type   = "CNAME"
+    target = module.site["learner"].domain_name
+  }
+}
+
 output "parameter_prefix" {
   description = "SSM path holding this environment's secrets."
   value       = local.param_prefix

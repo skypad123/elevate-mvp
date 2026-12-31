@@ -170,6 +170,10 @@ output "urls" {
   value = module.environment.urls
 }
 
+output "course_sites_dns_record" {
+  value = module.environment.course_sites_dns_record
+}
+
 output "parameter_prefix" {
   value = module.environment.parameter_prefix
 }

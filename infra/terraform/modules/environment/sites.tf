@@ -43,6 +43,7 @@ module "site" {
 
   name                    = "${local.prefix}-${each.key}"
   domain                  = each.value
+  extra_domains           = each.key == "learner" ? [local.course_sites_domain] : []
   zone_id                 = data.aws_route53_zone.root.zone_id
   certificate_arn         = aws_acm_certificate_validation.sites.certificate_arn
   content_security_policy = local.content_security_policy

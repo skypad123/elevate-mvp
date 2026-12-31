@@ -45,13 +45,19 @@ with a new address, then approve it and run the legal-name check in Support
 
 ## Ports
 
-| Service            | URL                              |
-| ------------------ | -------------------------------- |
-| API                | http://localhost:4400/api/health |
-| Learner (Expo web) | http://localhost:8081            |
-| Teach              | http://localhost:5173            |
-| Support            | http://localhost:5174            |
-| Mailpit            | http://localhost:8025            |
+| Service            | URL                               |
+| ------------------ | --------------------------------- |
+| API                | http://localhost:4400/api/health  |
+| Learner (Expo web) | http://mei-lin-tan.localhost:8081 |
+| Teach              | http://localhost:5173             |
+| Support            | http://localhost:5174             |
+| Mailpit            | http://localhost:8025             |
+
+Each teaching profile has its own course site ([ADR 016](../adr/016-course-sites.md)), so the learner
+app needs a name in front of `localhost`: `http://<address>.localhost:8081`. Browsers send every
+`*.localhost` name to this machine, so there is nothing to set up. The seed's addresses come from the
+demo names, such as `mei-lin-tan` and `kiln-co-studio`; Support shows each profile's. Plain
+`http://localhost:8081` shows the "no course site here" page.
 
 Hover previews need Mux. With the default local video driver no clip is made.
 
@@ -60,6 +66,10 @@ Hover previews need Mux. With the default local video driver no clip is made.
 Open the learner app in Expo Go from the Metro QR code. The app targets the API on the same host as
 Metro (port 4400) by default, so a phone on the same Wi-Fi works without configuration. To override,
 create `apps/learner/.env` with `EXPO_PUBLIC_API_URL=http://<lan-ip>:4400`.
+
+A phone has no `<address>.localhost`, so name the course site it should open in the same file:
+`EXPO_PUBLIC_SITE=mei-lin-tan`. The same setting covers a browser that opens the app by IP address.
+Restart Metro after changing it.
 
 ## Useful commands
 
@@ -81,7 +91,7 @@ without a native build as long as only Expo's bundled modules are used, which is
    rewrites `localhost` API URLs to the host that served the bundle, so nothing to configure.
 2. Scan the QR code with Expo Go. Sign in with the 6-digit code from the email (Mailpit at
    http://localhost:8025, or the real inbox).
-3. Explore → course → Enrol on a free course, or "Continue on web" for a paid one → My Learning →
+3. Courses → course → Enrol on a free course, or "Continue on web" for a paid one → My Learning →
    trail → lesson (video through `expo-video`, audio through `expo-audio`, text, quiz) → certificate
    (Download PDF opens the system browser; Share uses the native share sheet).
 4. Dark mode follows the system setting; the tab bar respects the home-indicator inset.

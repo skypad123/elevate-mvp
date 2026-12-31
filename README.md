@@ -2,7 +2,8 @@
 
 A learning platform that connects learners with freelance teachers. Teachers author courses in
 **Elevate Teach**, the internal team approves them in **Elevate Support**, and learners buy and take
-them in **Elevate** (web, iOS, Android). Payments run on Stripe Connect; completion earns a
+them on the teacher's own course site, `<address>.<learner domain>`, which the learner app serves
+([ADR 016](docs/adr/016-course-sites.md)). Payments run on Stripe Connect; completion earns a
 certificate with a public verification URL.
 
 The product spec is in [`docs/spec.md`](docs/spec.md); architecture decisions are in
@@ -31,13 +32,13 @@ npm run db:migrate && npm run db:seed
 npm run dev
 ```
 
-| App           | URL                              |
-| ------------- | -------------------------------- |
-| Learner       | http://localhost:8081            |
-| Teach         | http://localhost:5173            |
-| Support       | http://localhost:5174            |
-| API           | http://localhost:4400/api/health |
-| Mailpit inbox | http://localhost:8025            |
+| App           | URL                                                              |
+| ------------- | ---------------------------------------------------------------- |
+| Learner       | http://mei-lin-tan.localhost:8081 (a demo teacher's course site) |
+| Teach         | http://localhost:5173                                            |
+| Support       | http://localhost:5174                                            |
+| API           | http://localhost:4400/api/health                                 |
+| Mailpit inbox | http://localhost:8025                                            |
 
 Everything runs locally without third-party accounts (`VIDEO_DRIVER=local`, `STORAGE_DRIVER=local`,
 Mailpit for email), except hover previews on course cards, which need Mux. Stripe test keys are needed for the real money loop — see

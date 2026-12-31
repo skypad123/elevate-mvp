@@ -29,6 +29,11 @@ locals {
     support = "support.${local.base_domain}"
   }
 
+  # Each teaching profile's course site is <address>.<base_domain>, served by the learner app (ADR 016).
+  # The names above, and api., are more specific, so they win over the wildcard in DNS and in
+  # CloudFront. The API refuses them as an address (RESERVED_SITE_SLUGS in packages/core).
+  course_sites_domain = "*.${local.base_domain}"
+
   api_url     = "https://${local.api_domain}"
   learner_url = "https://${local.site_domains.learner}"
   teach_url   = "https://${local.site_domains.teach}"

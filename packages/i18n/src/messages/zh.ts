@@ -19,7 +19,7 @@
  * - Elevate, Teach, Support, Stripe and UEN stay as they are.
  * - The learner app: enrol / enrolment 报名 (never 注册) · checkout 结账 · pay 支付 · payment 付款 ·
  *   promo code 优惠码 · receipt 收据 · refund 退款 · original payment method 原付款方式 ·
- *   sign-in code 登录验证码 · create an account 创建账户 · Explore 探索 · My Learning 我的学习 ·
+ *   sign-in code 登录验证码 · create an account 创建账户 · My Learning 我的学习 ·
  *   attempt 作答（次） · pass mark 及格线 · score 得分 · locked 未解锁 · certificate 证书 ·
  *   verify 验证 · Certificate of completion 结业证书 · item types 视频 / 音频 / 图文 / 测验.
  *   Counters: 门课程 · 个课时 · 项内容 · 道题 · 次.

@@ -62,6 +62,8 @@ ssh -p 2222 node@<host>
   (`.devcontainer/devcontainer.json`).
 - **Browser / phone**: `http://<host>:5173` (Teach), `:5174` (Support), `:8081` (Learner),
   `:8025` (Mailpit). The apps find the API on the same hostname, port 4400.
+  A course site has no name of its own on an IP address or a tailnet name, so set
+  `EXPO_PUBLIC_SITE` for the learner app (`local-dev.md`, "Mobile").
 
 Over a private network such as Tailscale, `<host>` is the machine's tailnet name and nothing is
 exposed publicly. The published ports are also reachable from the local network.

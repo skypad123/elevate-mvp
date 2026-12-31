@@ -77,6 +77,19 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   profile's owner changes only through `RecoveryService` (Support, `super_admin`).
 - Text that a person typed (names, titles, notes) goes into an email only through `simpleEmail`,
   which escapes it. Invitations reach addresses that are not Elevate users yet.
+- There is no shared student site: each approved profile has its own course site at
+  `<site_slug>.<learner domain>` (ADR 016). The learner app sends `X-Elevate-Site` (`SITE_HEADER`)
+  with every request, and `c.var.site` is the approved profile it names. A learner route takes
+  `requireSite` and filters by that profile in the same query, or passes what it loaded through
+  `onSite`; another profile's thing answers 404 `not_found`, and no site 404 `site_not_found`.
+  Learner sessions and sign-in links carry the site's `profile_id`. A new learner route needs a
+  case in `apps/api/test/course-sites.test.ts`.
+- A link that a learner gets is built with `profileSiteUrl(deps, profileId)`, never from
+  `LEARNER_URL`. The one exception is a certificate's verify link, which is printed.
+- `profiles.site_slug` is written only by the application, Support's approval and Support's change of
+  address, all in `ProfilesService`. Whether a name is allowed is `siteSlugProblem` in
+  `packages/core/src/domain/site.ts`; a new hostname under the learner domain also goes in
+  `RESERVED_SITE_SLUGS` there.
 - Learner emails: the receipt, certificate, refund and second-payment refund emails, the class
   details-changed email and the class certificate email use `users.locale ?? 'en'`; the sign-in
   code email uses the request's `locale`. See ADR 010. A new string in a learner email is a key in
