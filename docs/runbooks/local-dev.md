@@ -27,9 +27,12 @@ Magic links are delivered to Mailpit (http://localhost:8025). Each email carries
 6-digit code (mobile). The seeded super admin can sign in to Elevate Support.
 
 The seed creates four demo teachers, each as an approved personal profile, and their courses. The
-profiles have no payout account, so their paid courses cannot be bought (checkout answers
-`teacher_not_payable`). To try a purchase, sign in to Teach as a demo teacher and connect Stripe,
-or follow `docs/runbooks/money-loop.md` with a new teacher.
+profiles have no payout account, so checkout on this machine skips the payment and enrols at once:
+the button reads "Enrol without paying (development)". That holds for any teacher who cannot be paid,
+and for every teacher while `STRIPE_SECRET_KEY` is empty; it needs `DEV_ENDPOINTS_ENABLED=true` (as in
+`.env.example`) and `NODE_ENV` left at `development`. Such an enrolment has no payment, so it shows in
+no earnings and gets no receipt. To try a real test purchase, connect Stripe as a demo teacher in
+Teach, or follow `docs/runbooks/money-loop.md` with a new teacher.
 
 It also makes `writer@example.com` a writer on the first demo profile (Mei Lin Tan,
 `meilin@example.com`). Sign in to Teach as the writer and edit one of that profile's live courses:

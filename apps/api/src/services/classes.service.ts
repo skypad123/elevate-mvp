@@ -277,7 +277,7 @@ export class ClassesService {
     const joiningDetailsSet =
       row.delivery === 'remote' && (await new ClassJoiningService(this.deps).isSet(db, id))
     const events = await db.query.attendanceEvents.findMany({ where: { classId: id } })
-    const onSaleNow = onSale(this.deps.env, row, now, counts.meetsMinimum)
+    const onSaleNow = onSale(this.deps, row, now, counts.meetsMinimum)
     const started = row.blocks.some((b) => b.startsAt.getTime() <= now.getTime())
     const attendance = started
       ? null

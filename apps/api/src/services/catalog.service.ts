@@ -247,7 +247,7 @@ export class CatalogService {
     for (const row of rows) {
       const c = coverage.get(row.id)
       if (!c) continue
-      if (onSale(this.deps.env, row, now, c.meetsMinimum) !== true) continue
+      if (onSale(this.deps, row, now, c.meetsMinimum) !== true) continue
       classes.push(toClassForSale(row, seatsLeft(row.seats, await seatsTaken(db, row.id, now)), c))
     }
     classes.sort((a, b) => (a.blocks[0]?.startsAt ?? '').localeCompare(b.blocks[0]?.startsAt ?? ''))

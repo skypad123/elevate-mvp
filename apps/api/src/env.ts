@@ -80,6 +80,12 @@ export type Env = z.infer<typeof envSchema> & {
   repoRoot: string
   isProd: boolean
   isTest: boolean
+  /**
+   * Local development only: checkout enrols without a payment where Stripe is not connected
+   * (`skipsPayment` in `lib/payout.ts`). It needs `NODE_ENV=development` and the dev endpoints
+   * switched on by hand; the deployed image sets `NODE_ENV=production`.
+   */
+  skipUnconnectedPayments: boolean
 }
 
 /** apps/api/src → repo root (same depth when bundled to apps/api/dist). */
@@ -104,5 +110,6 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     repoRoot,
     isProd: env.NODE_ENV === 'production',
     isTest: env.NODE_ENV === 'test',
+    skipUnconnectedPayments: env.NODE_ENV === 'development' && env.DEV_ENDPOINTS_ENABLED,
   }
 }

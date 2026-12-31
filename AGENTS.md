@@ -128,6 +128,9 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   job does, through `SeatRefundsService.send` and `PayoutsService`. Support's "Refund in full"
   (`TransactionsService.refund`) is the one exception and is refused while a seat refund is
   unfinished. Only `PayoutsService` creates a payout or sets `released_run_id` or `payout_id`.
+- `skipsPayment` in `apps/api/src/lib/payout.ts` is the one test for enrolling without a payment. It
+  needs `NODE_ENV=development` with the dev endpoints on, and a teacher Stripe cannot pay; no
+  deployed server can reach it. The enrollment then has no `payments` row.
 - `seatsTaken` in `class-checkout.service.ts` is the only count of a class's seats. Only
   `class-checkout.service.ts` and `seats.service.ts` set an enrollment's `class_id`
   (`class-guards.test.ts`). A transaction that locks a class and an enrollment locks the class

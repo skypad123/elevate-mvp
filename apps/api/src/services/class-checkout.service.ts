@@ -17,9 +17,8 @@ import {
 import { schema as s } from '@elevate/db'
 import { and, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
-import type { Env } from '../env'
 import { errors, HttpError } from '../lib/errors'
-import { isPayable } from '../lib/payout'
+import { isPayable, skipsPayment } from '../lib/payout'
 import type { SessionUser } from '../middleware/auth'
 import type { CheckoutSessionResult } from '../providers/payments/types'
 import { trackEvent } from './audit.service'
@@ -135,9 +134,12 @@ export type ClassForSaleRow = ClassRow & {
   instructor: { name: string | null; email: string }
 }
 
-/** `true` when learners can buy a seat in the class now, or the first reason they cannot. */
+/**
+ * `true` when learners can buy a seat in the class now, or the first reason they cannot. Where
+ * checkout skips payment (`skipsPayment`), what the profile set up for payouts is not asked.
+ */
 export function onSale(
-  env: Pick<Env, 'CLASS_SALES'>,
+  deps: Pick<Deps, 'env' | 'payments'>,
   row: Pick<ClassRow, 'status' | 'cancelledAt'> & {
     blocks: readonly { startsAt: Date; endsAt: Date }[]
     course: { status: string }
@@ -149,20 +151,23 @@ export function onSale(
   planMeetsMinimum: boolean,
 ): true | NotOnSaleReason {
   const account = row.profile.payoutAccount
+  const skipped = skipsPayment(deps, account)
   return classOnSale({
     class: row,
     blocks: row.blocks,
-    profile: row.profile,
-    payoutAccount: account
-      ? {
-          payoutMode: account.payoutMode,
-          leaveRequestedAt: account.leaveRequestedAt,
-          payable: isPayable(account),
-        }
-      : null,
+    profile: skipped ? { classSalesAcceptedAt: now } : row.profile,
+    payoutAccount: skipped
+      ? { payoutMode: 'manual', leaveRequestedAt: null, payable: true }
+      : account
+        ? {
+            payoutMode: account.payoutMode,
+            leaveRequestedAt: account.leaveRequestedAt,
+            payable: isPayable(account),
+          }
+        : null,
     course: row.course,
     planMeetsMinimum,
-    salesEnabled: env.CLASS_SALES,
+    salesEnabled: deps.env.CLASS_SALES,
     now,
   })
 }
@@ -229,7 +234,7 @@ export class ClassCheckoutService {
   }
 
   private assertOnSale(row: ClassForSaleRow, coverage: PlanCoverage): void {
-    const reason = onSale(this.deps.env, row, this.deps.now(), coverage.meetsMinimum)
+    const reason = onSale(this.deps, row, this.deps.now(), coverage.meetsMinimum)
     if (reason !== true) throw notOnSale(reason)
   }
 
@@ -288,12 +293,19 @@ export class ClassCheckoutService {
       )
     }
     // 3. The quote: never free, never under the minimum.
-    const { quote: q, promo } = await this.payments.quoteFor(row.courseId, input.promoCode)
+    const {
+      quote: q,
+      promo,
+      paymentSkipped,
+    } = await this.payments.quoteFor(row.courseId, input.promoCode)
     if (q.isFree) throw requiresPayment()
     assertChargeable(q)
     const promoRow = promo
       ? await db.query.promoCodes.findFirst({ where: { code: promo.code } })
       : null
+    if (paymentSkipped) {
+      return this.seatWithoutPayment(user, row, input, promoRow?.id ?? null)
+    }
     const account = row.profile.payoutAccount
     if (!isPayable(account)) throw notOnSale('account_not_payable')
 
@@ -495,6 +507,75 @@ export class ClassCheckoutService {
     }
     await started()
     return { kind: 'redirect', url: session.url, sessionId: session.id }
+  }
+
+  /**
+   * Development only (`skipsPayment`): the seat at once, with the same lock and seat count as a
+   * reservation, and no payment. Withdrawing from it answers `seat_has_no_payment`.
+   */
+  private async seatWithoutPayment(
+    user: SessionUser,
+    row: ClassForSaleRow,
+    input: ClassCheckoutRequest,
+    promoCodeId: string | null,
+  ): Promise<CheckoutStartResponse> {
+    const now = this.deps.now()
+    const enrollmentId = await this.deps.db.transaction(async (tx) => {
+      const [locked] = await tx
+        .select({ seats: s.classes.seats })
+        .from(s.classes)
+        .where(eq(s.classes.id, row.id))
+        .for('update')
+      const [existing] = await tx
+        .select()
+        .from(s.enrollments)
+        .where(and(eq(s.enrollments.userId, user.id), eq(s.enrollments.classId, row.id)))
+        .for('update')
+      if (existing?.status === 'active') {
+        throw new HttpError(409, 'already_in_class', 'You already have a seat in this class.', {
+          enrollmentId: existing.id,
+        })
+      }
+      const taken = await seatsTaken(tx as unknown as Tx, row.id, now, existing?.id)
+      if (taken >= (locked?.seats ?? row.seats)) {
+        throw new HttpError(409, 'class_full', 'This class is full.')
+      }
+      const seat = {
+        status: 'active' as const,
+        enrolledAt: now,
+        seatReservedUntil: null,
+        refundTermsVersion: input.termsVersion,
+        promoCodeId,
+        stripeCheckoutSessionId: null,
+      }
+      if (promoCodeId) {
+        await tx
+          .update(s.promoCodes)
+          .set({ redeemedCount: sql`${s.promoCodes.redeemedCount} + 1` })
+          .where(eq(s.promoCodes.id, promoCodeId))
+      }
+      if (existing) {
+        await tx.update(s.enrollments).set(seat).where(eq(s.enrollments.id, existing.id))
+        return existing.id
+      }
+      const [created] = await tx
+        .insert(s.enrollments)
+        .values({ userId: user.id, courseId: row.courseId, classId: row.id, ...seat })
+        .returning()
+      if (!created) throw new Error('failed to give a seat')
+      return created.id
+    })
+    await trackEvent(this.deps, {
+      userId: user.id,
+      name: ANALYTICS_EVENTS.checkoutCompleted,
+      properties: {
+        courseId: row.courseId,
+        classId: row.id,
+        paymentSkipped: true,
+        locale: input.locale ?? null,
+      },
+    })
+    return { kind: 'enrolled', enrollmentId }
   }
 
   /** Expires a payment page; a failure is logged, and fulfilment still refuses a lost seat. */

@@ -19,7 +19,7 @@ import type { Deps } from '../deps'
 import { classReceiptEmail } from '../emails/class-sales'
 import { simpleEmail } from '../emails/templates'
 import { errors, HttpError } from '../lib/errors'
-import { isPayable } from '../lib/payout'
+import { isPayable, skipsPayment } from '../lib/payout'
 import type { SessionUser } from '../middleware/auth'
 import type { CheckoutSessionResult } from '../providers/payments/types'
 import { recordAudit, trackEvent } from './audit.service'
@@ -193,6 +193,7 @@ export class PaymentsService {
         thumbnailUrl: await this.media.publicUrl(course.thumbnail),
         teacherName: course.profile.displayName,
       },
+      paymentSkipped: !q.isFree && skipsPayment(this.deps, course.profile.payoutAccount),
     }
   }
 
@@ -212,7 +213,7 @@ export class PaymentsService {
     if (existing?.status === 'active')
       throw errors.conflict('already_enrolled', 'You are already enrolled in this course')
 
-    const { quote: q, promo } = await this.quoteFor(courseId, promoCode)
+    const { quote: q, promo, paymentSkipped } = await this.quoteFor(courseId, promoCode)
     const promoRow = promo
       ? await db.query.promoCodes.findFirst({ where: { code: promo.code } })
       : null
@@ -230,8 +231,9 @@ export class PaymentsService {
     )
       return { kind: 'enrolled', enrollmentId: existing.id }
 
-    // Free enrolment: no Stripe involved.
-    if (q.isFree) {
+    // Free enrolment, or a development machine with nobody to pay: no Stripe involved.
+    if (q.isFree || paymentSkipped) {
+      if (paymentSkipped) assertChargeable(q)
       if (existing && replaced && (await this.closeReplacedSession(replaced, existing.id)))
         return { kind: 'enrolled', enrollmentId: existing.id }
       const enrollmentId = await db.transaction(async (tx) => {
@@ -275,7 +277,12 @@ export class PaymentsService {
       await trackEvent(this.deps, {
         userId: user.id,
         name: ANALYTICS_EVENTS.checkoutCompleted,
-        properties: { courseId, free: true, locale: locale ?? null },
+        properties: {
+          courseId,
+          free: q.isFree,
+          ...(paymentSkipped ? { paymentSkipped } : {}),
+          locale: locale ?? null,
+        },
       })
       return { kind: 'enrolled', enrollmentId }
     }
