@@ -298,9 +298,9 @@ describe('an address with no site', () => {
     expect(t.mailer.sent).toHaveLength(mails)
   })
 
-  it('has no site for a profile that is still in review', async () => {
+  it('has no site for a profile that is still closed', async () => {
     const { profile } = await t.createProfile('waiting@example.com', {
-      status: 'applied',
+      status: 'rejected',
       siteSlug: 'waiting-room',
     })
     const ask = () => t.api('GET', '/api/catalog/site', { site: 'waiting-room' })
@@ -370,8 +370,6 @@ describe('choosing an address', () => {
     displayName: 'Nora Lim',
     headline: 'Watercolour for people who cannot draw',
     bio: 'Nora has painted for twenty years and taught beginners for ten of them, in small groups.',
-    credentials: 'Diploma in fine art, ten years of evening classes.',
-    teachingSampleUrl: 'https://example.com/sample',
   }
   let support: string
   beforeAll(async () => {
@@ -383,29 +381,28 @@ describe('choosing an address', () => {
     const r = await t.api('POST', '/api/teach/apply', { token, body: { ...application, ...body } })
     return { token, r }
   }
-  const decide = (id: string, what: string, body: object = {}) =>
-    t.api('POST', `/api/support/profiles/${id}/${what}`, { token: support, body })
-
-  it('takes the one asked for, and opens the site on approval', async () => {
+  it('takes the one asked for, and the site is up at once', async () => {
     const { token, r } = await apply('nora@example.com', { siteSlug: ' Nora-Paints ' })
     expect(r.status).toBe(200)
-    expect(r.body.profile).toMatchObject({ siteSlug: 'nora-paints', siteUrl: null })
-    const { id } = r.body.profile
-    const listed = await t.api('GET', '/api/support/profiles?q=Nora', { token: support })
-    expect(listed.body.items[0].siteSlug).toBe('nora-paints')
-
-    // a second application cannot take it, and a resubmission without one keeps it
-    const rival = await apply('rival@example.com', { siteSlug: 'nora-paints' })
-    expect(rival.r.status).toBe(409)
-    expect(rival.r.body.error.code).toBe('site_address_taken')
-    const again = await t.api('POST', '/api/teach/apply', { token, body: application })
-    expect(again.body.profile.siteSlug).toBe('nora-paints')
-
-    const approved = await decide(id, 'approve')
-    expect(approved.body.profile.siteUrl).toBe('http://nora-paints.learner.test')
+    expect(r.body.profile).toMatchObject({
+      status: 'approved',
+      siteSlug: 'nora-paints',
+      siteUrl: 'http://nora-paints.learner.test',
+    })
     expect(t.mailer.last()?.text).toContain('http://nora-paints.learner.test')
     const site = await t.api('GET', '/api/catalog/site', { site: 'nora-paints' })
     expect(site.body.site.displayName).toBe('Nora Lim')
+    const listed = await t.api('GET', '/api/support/profiles?q=Nora', { token: support })
+    expect(listed.body.items[0].siteSlug).toBe('nora-paints')
+
+    // another teacher cannot take it
+    const rival = await apply('rival@example.com', { siteSlug: 'nora-paints' })
+    expect(rival.r.status).toBe(409)
+    expect(rival.r.body.error.code).toBe('site_address_taken')
+    // and the form opens a profile once
+    const again = await t.api('POST', '/api/teach/apply', { token, body: application })
+    expect(again.status).toBe(409)
+    expect(again.body.error.code).toBe('profile_exists')
   })
 
   it('refuses names that are not addresses or belong to Elevate', async () => {
@@ -416,32 +413,25 @@ describe('choosing an address', () => {
   })
 
   it('makes one from the name when none was asked for, numbered when it is taken', async () => {
-    const ids: string[] = []
+    const slugs: string[] = []
     for (const n of [1, 2]) {
       const { r } = await apply(`kai-${n}@example.com`, { displayName: 'Kai Ong' })
-      ids.push(r.body.profile.id)
+      slugs.push(r.body.profile.siteSlug)
     }
-    expect((await decide(ids[0] as string, 'approve')).body.profile.siteSlug).toBe('kai-ong')
-    expect((await decide(ids[1] as string, 'approve')).body.profile.siteSlug).toBe('kai-ong-2')
+    expect(slugs).toEqual(['kai-ong', 'kai-ong-2'])
   })
 
-  it('asks Support for one when the name gives none, and lets Support choose', async () => {
+  it('asks the teacher for one when the name gives none', async () => {
     const { r } = await apply('zh-teacher@example.com', { displayName: '陈老师' })
-    const { id } = r.body.profile
-    const refused = await decide(id, 'approve')
-    expect(refused.status).toBe(409)
-    expect(refused.body.error.code).toBe('site_address_needed')
-    const taken = await decide(id, 'approve', { siteSlug: 'fern-tan' })
-    expect(taken.body.error.code).toBe('site_address_taken')
-    const approved = await decide(id, 'approve', { siteSlug: 'chen-laoshi' })
-    expect(approved.body.profile.siteSlug).toBe('chen-laoshi')
-  })
-
-  it('frees the address of a refused application', async () => {
-    const { r } = await apply('squatter@example.com', { siteSlug: 'good-name' })
-    await decide(r.body.profile.id, 'reject', { reason: 'Not enough about the teaching.' })
-    const next = await apply('worthy@example.com', { siteSlug: 'good-name' })
-    expect(next.r.status).toBe(200)
+    expect(r.status).toBe(409)
+    expect(r.body.error.code).toBe('site_address_needed')
+    const user = await t.ensureUser('zh-teacher@example.com')
+    expect(await t.db.query.profiles.findFirst({ where: { ownerUserId: user.id } })).toBeUndefined()
+    const { r: chosen } = await apply('zh-teacher@example.com', {
+      displayName: '陈老师',
+      siteSlug: 'chen-laoshi',
+    })
+    expect(chosen.body.profile.siteSlug).toBe('chen-laoshi')
   })
 
   it('lets only Support move an approved site, on the record', async () => {

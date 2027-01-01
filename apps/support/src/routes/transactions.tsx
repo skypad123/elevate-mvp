@@ -244,7 +244,7 @@ function PayoutLedger() {
           <TR key={row.payoutAccountId}>
             <TD>
               <Link
-                to={`/profiles/${row.profileId}`}
+                to={`/organisations/${row.profileId}`}
                 className="font-semibold text-ink hover:text-brand-fg hover:underline"
               >
                 {row.profileName}

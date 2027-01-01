@@ -41,7 +41,7 @@ function resourceRoutes(target: Fixture): Array<[method: string, path: string, b
     ['PATCH', `/courses/${target.courseId}`, { title: 'Reached from the wrong profile' }],
     ['PUT', `/courses/${target.courseId}/price`, { priceCents: 1 }],
     ['DELETE', `/courses/${target.courseId}`],
-    ['POST', `/courses/${target.courseId}/submit`],
+    ['POST', `/courses/${target.courseId}/publish`],
     ['POST', `/courses/${target.courseId}/lessons`, { title: 'Injected lesson' }],
     ['PUT', `/courses/${target.courseId}/lessons/order`, { ids: [target.lessonB, target.lessonA] }],
     ['PATCH', `/lessons/${target.lessonA}`, { title: 'Reached from the wrong profile' }],

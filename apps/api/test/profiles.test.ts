@@ -4,20 +4,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 let t: TestApp
-let agent: string
 
 const application = {
   displayName: 'Hana Sato',
   headline: 'Ikebana teacher and florist',
   bio: 'Fifteen years arranging flowers for hotels and eight years teaching the Sogetsu school to complete beginners.',
-  credentials: 'Sogetsu teacher certificate, fourth grade. Runs a studio in Tiong Bahru.',
-  teachingSampleUrl: 'https://example.com/ikebana',
 }
 
 beforeAll(async () => {
   t = await createTestApp()
-  await t.grantRole('agent@example.com', 'support_agent')
-  agent = (await t.signIn('agent@example.com', 'support')).token as string
 })
 afterAll(async () => {
   await t.close()
@@ -35,21 +30,25 @@ async function refusal(statement: Promise<unknown>): Promise<string | null> {
 }
 
 describe('profiles', () => {
-  it('gives a person one personal profile, however often they apply', async () => {
+  it('gives a person one personal profile, however often they send the form', async () => {
     const token = (await t.signIn('hana@example.com', 'teach')).token as string
     const first = await t.api('POST', '/api/teach/apply', { token, body: application })
     const second = await t.api('POST', '/api/teach/apply', {
       token,
       body: { ...application, headline: 'Ikebana teacher, florist and author' },
     })
-    expect(second.status).toBe(200)
-    expect(second.body.profile.id).toBe(first.body.profile.id)
-    expect(second.body.profile.headline).toBe('Ikebana teacher, florist and author')
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(409)
+    expect(second.body.error.code).toBe('profile_exists')
 
     const user = await t.ensureUser('hana@example.com')
     const rows = await t.db.query.profiles.findMany({ where: { ownerUserId: user.id } })
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ type: 'personal', status: 'applied' })
+    expect(rows[0]).toMatchObject({
+      type: 'personal',
+      status: 'approved',
+      headline: application.headline,
+    })
 
     // the database enforces it too, not only the service
     const duplicate = await refusal(
@@ -128,33 +127,28 @@ describe('profiles', () => {
     expect(await refusal(t.db.delete(s.users).where(eq(s.users.id, plain.id)))).toBeNull()
   })
 
-  it('reopens a rejected profile on re-application and refuses once it is approved', async () => {
+  it('opens a profile that Support had refused when its owner sends the form again', async () => {
+    const { profile } = await t.createProfile('retry@example.com', { status: 'rejected' })
+    await t.db
+      .update(s.profiles)
+      .set({ reviewNote: 'Please link a longer teaching sample.', siteSlug: null })
+      .where(eq(s.profiles.id, profile.id))
     const token = (await t.signIn('retry@example.com', 'teach')).token as string
-    const applied = await t.api('POST', '/api/teach/apply', { token, body: application })
-    const id: string = applied.body.profile.id
-    await t.api('POST', `/api/support/profiles/${id}/reject`, {
-      token: agent,
-      body: { reason: 'Please link a longer teaching sample.' },
-    })
-    expect(t.mailer.last()?.html ?? t.mailer.last()?.text).toContain(`/p/${id}`)
+    const course = { title: 'Not yet', category: 'craft-making' }
+    const create = () =>
+      t.api('POST', `/api/teach/profiles/${profile.id}/courses`, { token, body: course })
+    expect((await create()).status).toBe(403)
 
-    const again = await t.api('POST', '/api/teach/apply', {
-      token,
-      body: { ...application, teachingSampleUrl: 'https://example.com/longer-sample' },
-    })
-    expect(again.status).toBe(200)
-    expect(again.body.profile).toMatchObject({
-      id,
-      status: 'applied',
+    const opened = await t.api('POST', '/api/teach/apply', { token, body: application })
+    expect(opened.status).toBe(200)
+    // the same profile: a person has one personal profile
+    expect(opened.body.profile).toMatchObject({
+      id: profile.id,
+      status: 'approved',
       reviewNote: null,
-      reviewedAt: null,
-      teachingSampleUrl: 'https://example.com/longer-sample',
+      siteSlug: 'hana-sato-2',
     })
-
-    await t.api('POST', `/api/support/profiles/${id}/approve`, { token: agent, body: {} })
-    const third = await t.api('POST', '/api/teach/apply', { token, body: application })
-    expect(third.status).toBe(409)
-    expect(third.body.error.code).toBe('profile_exists')
+    expect((await create()).status).toBe(200)
   })
 
   it('records a change of display name, with the old and new names', async () => {

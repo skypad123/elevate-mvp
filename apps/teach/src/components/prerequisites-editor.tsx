@@ -5,7 +5,7 @@ import { useSaveTracker } from '../lib/save-tracker'
 import { CourseMap } from './course-map'
 
 /** Per-lesson prerequisite picker next to a live picture of the resulting graph. */
-export function PrerequisitesEditor({ course, locked }: { course: CourseView; locked: boolean }) {
+export function PrerequisitesEditor({ course }: { course: CourseView }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
   if (course.lessons.length < 2) {
@@ -25,7 +25,7 @@ export function PrerequisitesEditor({ course, locked }: { course: CourseView; lo
               <p className="text-eyebrow text-ink-secondary">Lesson {index + 1}</p>
               <h3 className="font-semibold text-ink">{lesson.title}</h3>
             </div>
-            <fieldset className="space-y-1.5" disabled={locked}>
+            <fieldset className="space-y-1.5">
               <legend className="text-note text-ink-tertiary">Unlocks after completing:</legend>
               {course.lessons
                 .filter((other) => other.id !== lesson.id)

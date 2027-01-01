@@ -8,11 +8,8 @@ export const ANALYTICS_EVENTS = {
   quizSubmitted: 'quiz_submitted',
   courseCompleted: 'course_completed',
   certificateIssued: 'certificate_issued',
-  teacherApplied: 'teacher_applied',
-  teacherApproved: 'teacher_approved',
-  courseSubmitted: 'course_submitted',
-  courseApproved: 'course_approved',
-  courseRejected: 'course_rejected',
+  teacherOpened: 'teacher_opened',
+  coursePublished: 'course_published',
   firstPayout: 'first_payout',
   refundIssued: 'refund_issued',
 } as const

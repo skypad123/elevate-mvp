@@ -740,7 +740,7 @@ export class PaymentsService {
       eq(s.payments.payoutAccountId, payoutAccountId),
     )
     if (paidToAccount === 1) {
-      const approvedAt = profile.reviewedAt ?? null
+      const openedAt = profile.reviewedAt ?? profile.appliedAt
       await trackEvent(this.deps, {
         userId: profile.ownerUserId,
         name: ANALYTICS_EVENTS.firstPayout,
@@ -750,9 +750,8 @@ export class PaymentsService {
           courseId: enrollment.courseId,
           amountCents,
           teacherNetCents,
-          secondsSinceApproval: approvedAt
-            ? Math.round((now.getTime() - approvedAt.getTime()) / 1000)
-            : null,
+          // The name is from when Support approved a profile; it counts from when the profile opened.
+          secondsSinceApproval: Math.round((now.getTime() - openedAt.getTime()) / 1000),
         },
       })
     }
@@ -803,7 +802,12 @@ export class PaymentsService {
       course: { title: string }
     }
     paymentValues: typeof s.payments.$inferInsert & { amountCents: number }
-    profile: { ownerUserId: string; displayName: string; reviewedAt: Date | null }
+    profile: {
+      ownerUserId: string
+      displayName: string
+      appliedAt: Date
+      reviewedAt: Date | null
+    }
     /** Stripe's time for the payment, when the provider reports it. */
     stripePaidAt: Date | null
     locale: Locale | null
@@ -916,7 +920,7 @@ export class PaymentsService {
       eq(s.payments.payoutAccountId, payoutAccountId),
     )
     if (paidToAccount === 1) {
-      const approvedAt = input.profile.reviewedAt ?? null
+      const openedAt = input.profile.reviewedAt ?? input.profile.appliedAt
       await trackEvent(this.deps, {
         userId: input.profile.ownerUserId,
         name: ANALYTICS_EVENTS.firstPayout,
@@ -927,9 +931,8 @@ export class PaymentsService {
           classId,
           amountCents,
           teacherNetCents: paymentValues.teacherNetCents,
-          secondsSinceApproval: approvedAt
-            ? Math.round((now.getTime() - approvedAt.getTime()) / 1000)
-            : null,
+          // The name is from when Support approved a profile; it counts from when the profile opened.
+          secondsSinceApproval: Math.round((now.getTime() - openedAt.getTime()) / 1000),
         },
       })
     }

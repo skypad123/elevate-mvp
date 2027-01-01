@@ -15,7 +15,7 @@ import { createTestApp, type TestApp } from './helpers/test-app'
  * - `details`: the course's own details. `course.editDraft`, or `course.editLive` on a live
  *   course; they are not part of a change set.
  * - `membership`: leaving. It needs no capability, only a membership, and has its own test.
- * - `owner`: resubmitting a company's application. `profile.edit` lets the request in, and then
+ * - `owner`: opening a company profile that is closed. `profile.edit` lets the request in, and then
  *   only the owner may do it.
  * - `instructor`: the code, venue-location, overturn and manual-mark routes of a class.
  *   `attendance.take`, and the actor must be the class's assigned instructor. The fixture's class
@@ -25,7 +25,7 @@ import { createTestApp, type TestApp } from './helpers/test-app'
  *   assigned instructor, so staff are refused. The fixture's class is taught by a writer, so here
  *   that is "a writer".
  */
-type Status = 'draft' | 'rejected' | 'pending_review' | 'live'
+type Status = 'draft' | 'live'
 type Fixture = Awaited<ReturnType<TestApp['createCourse']>> & {
   /** A pending writer invitation on the profile. */
   invitationId: string
@@ -101,21 +101,18 @@ const ROUTES: Route[] = [
     body: () => ({ headline: 'A headline that is long enough' }),
   },
   {
-    // 409 for the owner of a personal or an approved profile: there is nothing to resubmit.
+    // 409 for the owner of a personal or an open profile: there is nothing to open.
     method: 'PUT',
     pattern: 'apply/corporate',
     capability: 'owner',
     path: () => '/apply/corporate',
     body: () => ({
       uen: '201812345K',
-      legalName: 'Resubmitted Pte. Ltd.',
+      legalName: 'Reopened Pte. Ltd.',
       entityType: 'private_limited',
-      registryDocumentMediaId: '00000000-0000-4000-8000-000000000000',
-      displayName: 'Resubmitted',
+      displayName: 'Reopened',
       headline: 'A headline that is long enough',
       bio: 'A biography that is comfortably longer than the fifty characters the form asks for.',
-      credentials: 'Credentials of sufficient length.',
-      teachingSampleUrl: 'https://example.com/sample',
     }),
   },
   {
@@ -231,9 +228,9 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
-    pattern: 'courses/:id/submit',
-    capability: 'course.submit',
-    path: (f) => `/courses/${f.courseId}/submit`,
+    pattern: 'courses/:id/publish',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/publish`,
   },
   {
     method: 'POST',
@@ -553,14 +550,14 @@ const ROUTES: Route[] = [
 ]
 
 let t: TestApp
-/** An approved personal profile, owned by owner@example.com, with writer@example.com on it. */
+/** An open personal profile, owned by owner@example.com, with writer@example.com on it. */
 let approved: string
-/** An approved corporate profile, with manager@example.com on it. */
+/** An open corporate profile, with manager@example.com on it. */
 let company: string
-/** A personal profile that is still awaiting approval. */
-let applied: string
+/** A personal profile that is still closed (ADR 017). */
+let closed: string
 
-const STATUSES: Status[] = ['draft', 'rejected', 'pending_review', 'live']
+const STATUSES: Status[] = ['draft', 'live']
 
 /** What the role table says about a route for an actor, on a course in this status. */
 function allowed(actor: Actor, route: Route, status: Status = 'draft'): boolean {
@@ -797,7 +794,7 @@ const STRIPE_LINKS = [
   'POST class-sales/accept',
   'POST class-sales/leave',
 ]
-const PUBLISHING = ['PUT courses/:id/price', 'POST courses/:id/submit', 'DELETE courses/:id']
+const PUBLISHING = ['PUT courses/:id/price', 'POST courses/:id/publish', 'DELETE courses/:id']
 const EARNINGS = [
   'GET earnings',
   'GET earnings/reconcile',
@@ -836,7 +833,7 @@ beforeAll(async () => {
   approved = (await t.createProfile('owner@example.com', { payable: true })).profile.id
   company = (await t.createProfile('boss@example.com', { type: 'corporate', payable: true }))
     .profile.id
-  applied = (await t.createProfile('applicant@example.com', { status: 'applied' })).profile.id
+  closed = (await t.createProfile('closed@example.com', { status: 'rejected' })).profile.id
   await t.addMember(approved, 'writer@example.com', 'writer')
   await t.addMember(company, 'manager@example.com', 'manager')
   await t.grantRole('root@example.com', 'super_admin')
@@ -857,7 +854,7 @@ describe('the role table, route by route', () => {
   })
 
   for (const status of STATUSES) {
-    it(`lets the owner of an approved profile use every route, on a ${status} course`, async () => {
+    it(`lets the owner of an open profile use every route, on a ${status} course`, async () => {
       // The fixture's class is taught by a writer, so the owner may not run it.
       expect(await checkAgainstTable(OWNER, 'owner@example.com', approved, status)).toEqual(
         [...INSTRUCTOR_ROUTES].sort(),
@@ -919,10 +916,10 @@ describe('the role table, route by route', () => {
     })
   }
 
-  it('lets the owner of a profile awaiting approval read and edit the profile, and nothing else', async () => {
-    const actor: Actor = { role: 'owner', profileType: 'personal', profileStatus: 'applied' }
+  it('lets the owner of a closed profile read and edit the profile, and nothing else', async () => {
+    const actor: Actor = { role: 'owner', profileType: 'personal', profileStatus: 'rejected' }
     // The course is written to the database so each route has a real ID to refuse.
-    const refused = await checkAgainstTable(actor, 'applicant@example.com', applied)
+    const refused = await checkAgainstTable(actor, 'closed@example.com', closed)
     const permitted = ROUTES.map(label).filter(
       (route) => !refused.includes(route) && route !== 'DELETE members/me',
     )
@@ -940,10 +937,10 @@ describe('the role table, route by route', () => {
     )
   })
 
-  it('lets a writer on a profile awaiting approval read, and nothing else', async () => {
-    await t.addMember(applied, 'early-writer@example.com', 'writer')
-    const actor: Actor = { role: 'writer', profileType: 'personal', profileStatus: 'applied' }
-    const refused = await checkAgainstTable(actor, 'early-writer@example.com', applied)
+  it('lets a writer on a closed profile read, and nothing else', async () => {
+    await t.addMember(closed, 'early-writer@example.com', 'writer')
+    const actor: Actor = { role: 'writer', profileType: 'personal', profileStatus: 'rejected' }
+    const refused = await checkAgainstTable(actor, 'early-writer@example.com', closed)
     const permitted = ROUTES.map(label).filter(
       (route) => !refused.includes(route) && route !== 'DELETE members/me',
     )

@@ -21,13 +21,35 @@ export function StatCard({
   )
 }
 
+/**
+ * Labels with their values. `spread` sets them out in as many columns as fit, the label over the
+ * value, for a card that runs the width of the page; without it they are two columns in a list.
+ */
 export function DescriptionList({
   items,
+  spread,
   className,
 }: {
   items: Array<{ label: string; value: ReactNode }>
+  spread?: boolean
   className?: string
 }) {
+  if (spread)
+    return (
+      <dl
+        className={cn(
+          'grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-x-8 gap-y-4 text-small',
+          className,
+        )}
+      >
+        {items.map((item) => (
+          <div key={item.label} className="min-w-0">
+            <dt className="text-ink-tertiary">{item.label}</dt>
+            <dd className="mt-0.5 break-words text-ink">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+    )
   return (
     <dl className={cn('grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-small', className)}>
       {items.map((item) => (

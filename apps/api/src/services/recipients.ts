@@ -2,7 +2,7 @@ import type { Deps } from '../deps'
 
 /**
  * The people who run a profile's courses: its owner and, on a corporate profile, its managers.
- * They hear about course reviews and about writer changes waiting for approval. Money notices go
+ * They hear when a course goes live and about writer changes waiting for approval. Money notices go
  * to the owner alone and do not use this.
  */
 export async function ownerAndManagerEmails(deps: Deps, profileId: string): Promise<string[]> {

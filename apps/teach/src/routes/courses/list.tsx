@@ -32,7 +32,7 @@ export function CoursesPage() {
       <PageHeader
         eyebrow="Courses"
         title="Your courses"
-        description="Drafts stay private. Submit a course for review when it is ready; approval is the only path to live."
+        description="Drafts stay private. Publish a course when it is ready, and it is on your course site at once."
         actions={
           canCreate ? (
             <Button icon={Plus} onClick={() => setOpen(true)}>

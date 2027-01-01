@@ -44,7 +44,9 @@ export const courses = snakeCase.table(
     previewSourceStartSeconds: integer(),
     priceCents: integer().notNull().default(0),
     currency: text().notNull().default('sgd'),
-    status: courseStatusEnum().notNull().default('draft'),
+    /** `draft` or `live`: the enum's other two are from before ADR 017 and nothing writes them. */
+    status: courseStatusEnum().$type<'draft' | 'live'>().notNull().default('draft'),
+    /** With `submittedAt`, `reviewedAt` and `reviewedBy`: kept from when Support reviewed courses. */
     rejectionReason: text(),
     /** Scheme fields exist from day one but stay null until SkillsFuture / Culture Pass work. */
     schemeStatus: text(),

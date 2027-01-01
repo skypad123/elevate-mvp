@@ -10,8 +10,8 @@ import { PendingPage } from './pending'
 
 /**
  * `/` has no page of its own. It opens the profile last used in this browser if the user is still
- * on it, else their first approved profile, else their first profile, else the start page (which
- * offers both applications and explains invitations).
+ * on it, else their first open profile, else their first profile, else the start page (which
+ * offers both kinds of profile and explains invitations).
  */
 export function HomeRedirect() {
   const { user, status } = usePortalAuth()
@@ -27,44 +27,33 @@ export function HomeRedirect() {
 }
 
 /**
- * Every page under `/p/:profileId`. Until a profile is ready, whichever page was asked for shows
- * where the profile stands instead of the portal:
- *
- * - a profile that Support has not approved yet shows its application;
- * - an approved company shows its remaining steps (Stripe onboarding, then Elevate's legal-name
- *   check) until its payout account has been active once.
- *
- * Two kinds of page stay reachable meanwhile, because those steps need them: a company's
- * application form, and the pages Stripe sends the owner back to.
+ * Every page under `/p/:profileId`. A profile opens with its form, so this is the portal. One that
+ * is still closed from when Support decided (ADR 017) shows how to open it instead, whichever page
+ * was asked for; a company's form is the one other page it has.
  */
 export function ProfileGate() {
-  const { status, type, profile, profileId } = useCurrentProfile()
+  const { status, type, profileId } = useCurrentProfile()
   const { pathname } = useLocation()
   const sub = pathname.slice(profilePath(profileId).length)
-  const approved = status === 'approved'
-  const company = type === 'corporate'
+  const open = status === 'approved'
 
   // The pages Stripe sends the owner back to only wait and redirect. They sit outside both
-  // layouts, so a profile that becomes ready while one of them waits does not start it again.
-  if (approved && sub.startsWith('/stripe/')) return <Outlet />
+  // layouts, so nothing starts them a second time.
+  if (open && sub.startsWith('/stripe/')) return <Outlet />
   // A class's code screen goes on a projector: no navigation, no names, nothing but the code.
-  if (approved && sub.endsWith('/code')) return <Outlet />
+  if (open && sub.endsWith('/code')) return <Outlet />
 
-  // A company's set-up needs the profile's details; wait for them rather than flash the portal.
-  if (approved && company && !profile) return <FullPageSpinner />
-  const settingUp = company && !!profile && !profile.payout?.activated
-  if (approved && !settingUp) return <TeachLayout />
+  if (open) return <TeachLayout />
 
-  // The owner of a company that is not approved can open its application to correct and resend it.
-  const applying = company && !approved && sub === '/apply'
-  return <OnboardingLayout>{applying ? <Outlet /> : <PendingPage />}</OnboardingLayout>
+  const atForm = type === 'corporate' && sub === '/apply'
+  return <OnboardingLayout>{atForm ? <Outlet /> : <PendingPage />}</OnboardingLayout>
 }
 
-/** Centered single-column layout used before a profile is approved. */
+/** Centered single-column layout for someone with no open profile. */
 export function OnboardingLayout({ children }: { children?: ReactNode }) {
   const { user, signOut } = usePortalAuth()
   const { profileId } = useParams()
-  // Outside `/p/:profileId` (the application forms, the start page) there is no current profile.
+  // Outside `/p/:profileId` (the two forms, the start page) there is no current profile.
   const current = useOptionalProfile()
   const t = useT()
   const staff = current?.actingAsStaff ? current.displayName : undefined
@@ -74,13 +63,13 @@ export function OnboardingLayout({ children }: { children?: ReactNode }) {
         <Logo size="sm" suffix="Teach" />
         <div className="flex flex-wrap items-center gap-2 text-small text-ink-secondary sm:flex-nowrap">
           <span className="hidden truncate sm:inline">{user?.email}</span>
-          {/* Settings is out of reach until a profile is approved; language and theme are not. */}
+          {/* Settings is out of reach until a profile is open; language and theme are not. */}
           <PreferencesButton />
           <Button variant="ghost" size="sm" onClick={signOut}>
             {t('nav.signOut')}
           </Button>
         </div>
-        {/* Someone with another profile is not stuck on this one while it is being set up. */}
+        {/* Someone with another profile is not stuck on this one while it is closed. */}
         <ProfileSwitcher current={profileId} staffLabel={staff} className="w-full sm:w-72" />
       </header>
       <main className="mx-auto w-full max-w-3xl px-4 pb-16">
@@ -92,7 +81,7 @@ export function OnboardingLayout({ children }: { children?: ReactNode }) {
 }
 
 /**
- * For someone signed in who is on no teaching profile: both applications side by side, and what
+ * For someone signed in who is on no teaching profile: both kinds of profile side by side, and what
  * to do with an invitation. A person who has just left their last profile is told so here.
  */
 export function StartPage() {

@@ -4,26 +4,19 @@ import type { supportCompanyEn } from './supportCompany.en'
 // 收款功能, the 收款 row of the payout account on the same page; a company "being paid" is 收款.
 // A {date} reads like 2026年11月12日: a space before it after a Chinese character, none after it.
 export const supportCompanyZh = {
-  'companyCard.title': '公司文件',
-  'companyCard.check.pending.label': '尚未核对',
-  'companyCard.check.pending.description':
-    '批准前，请对照商业档案核对这些信息。一经批准，该公司即记录为已核实。',
-  'companyCard.check.verified.label': '已核实',
-  'companyCard.check.verified.description': '批准申请时已对照商业档案核对。',
-  'companyCard.check.rejected.label': '已拒绝',
-  'companyCard.check.rejected.description': '申请已被拒绝。所有者可以更正后重新提交。',
+  'companyCard.title': '公司',
+  'companyCard.description': '信息由其所有者提供，Elevate 不会与公司注册记录核对。',
   'companyCard.checked': '核对日期',
   'companyCard.checked.by': '{date}，由 {name} 核对',
   'companyCard.rejectionReason': '拒绝原因',
   'companyCard.registryDocument': '商业档案',
-  'companyCard.registryDocument.none': '无存档。只有预置的演示公司才没有商业档案。',
 
   'nameCheck.title': '法定名称核对',
   'nameCheck.description':
-    '仅当 Stripe 账户上的法定名称与此处批准的公司名称一致时，该公司才能收款。',
+    '请核对该公司 Stripe 账户上的法定名称与此公司是否一致。收款无需等待核对，但记录为不一致后会停止收款。',
   'nameCheck.state.match': '名称一致',
   'nameCheck.state.mismatch': '名称不一致',
-  'nameCheck.state.waiting': '待核对',
+  'nameCheck.state.waiting': '未核对',
   'nameCheck.state.notStarted': '未开始',
   'nameCheck.notStarted': '该公司尚未开始 Stripe 开通流程，因此暂无可供核对的 Stripe 名称。',
 
@@ -31,7 +24,7 @@ export const supportCompanyZh = {
   'nameCheck.stripeName.notReturned': 'Stripe 未返回法定名称',
   'nameCheck.stripeName.none': '尚无法定名称',
   'nameCheck.openInStripe': '在 Stripe 中打开',
-  'nameCheck.companyName': '此处批准的公司',
+  'nameCheck.companyName': '此档案中的公司',
 
   'nameCheck.dashboardName': 'Stripe 控制台中显示的法定名称',
   'nameCheck.dashboardName.hint':
@@ -47,9 +40,8 @@ export const supportCompanyZh = {
   'nameCheck.record.checkAgain': '所有者告知 Stripe 账户已更正后，请再次核对。',
   'nameCheck.record.none': '尚无核对记录。',
   'nameCheck.account.active': '账户已启用，因此该公司的课程可供购买。',
-  'nameCheck.account.chargesOff':
-    'Stripe 尚未为此账户启用收款功能。现在记录的一致结果，将在 Stripe 启用后生效。',
-  'nameCheck.account.chargesOn': 'Stripe 已启用收款功能。记录名称一致后，账户即启用。',
+  'nameCheck.account.chargesOff': 'Stripe 尚未为此账户启用收款功能，因此该公司暂时无法收款。',
+  'nameCheck.account.chargesOn': '在记录名称一致之前，该公司的收款会一直停止。',
   'nameCheck.sentences': '{first}{second}',
 
   'nameCheck.action.match': '名称一致',
@@ -58,7 +50,7 @@ export const supportCompanyZh = {
 
   'nameCheck.matchDialog.title': '要记录名称一致吗？',
   'nameCheck.matchDialog.description':
-    'Stripe 启用收款功能后，学员即可向这家公司付款。此次核对将记录在您的名下。',
+    '此次核对将记录在您的名下。如果此前记录为不一致，收款将不再因此停止。',
   'nameCheck.matchDialog.company': '公司',
   'nameCheck.matchDialog.confirm': '记录为一致',
 
@@ -69,7 +61,7 @@ export const supportCompanyZh = {
   'nameCheck.mismatchDialog.confirm': '记录为不一致',
 
   'nameCheck.toast.match': '已记录名称一致',
-  'nameCheck.toast.match.active': '该公司现在可以收款了。',
+  'nameCheck.toast.match.active': '该公司可以收款。',
   'nameCheck.toast.match.waiting': 'Stripe 启用收款功能后，该公司即可开始收款。',
   'nameCheck.toast.mismatch': '已记录名称不一致',
   'nameCheck.toast.mismatch.emailed': '已将您的说明通过邮件发送给所有者。',

@@ -11,6 +11,7 @@ export const siteAddressZh = {
   'siteAddress.problem.characters': '只能使用小写字母、数字和单个连字符，且首尾不能是连字符。',
   'siteAddress.problem.reserved': '此名称由 Elevate 保留，请另选一个。',
   'siteAddress.taken': '此网址已被其他教学档案使用，请另选一个。',
+  'siteAddress.needed': '请为课程网站选择一个网址。',
 
   'siteAddress.card.title': '课程网站',
   'siteAddress.card.description': '学员在这里只会看到此教学档案已上线的课程。',
@@ -20,8 +21,7 @@ export const siteAddressZh = {
   'siteAddress.open': '打开网站',
   'siteAddress.changeNote': '需要更换网址？请联系 Elevate 支持团队。更换后，旧链接将失效。',
 
-  'siteAddress.support.asked': '申请的网址：{address}。教学档案获批后，网站即会开放。',
-  'siteAddress.support.none': '未申请网址。批准教学档案时由您指定。',
+  'siteAddress.support.none': '教学档案未开放，因此没有网站。',
   'siteAddress.support.change': '更换网址',
   'siteAddress.support.change.title': '更换课程网站网址',
   'siteAddress.support.change.warning':

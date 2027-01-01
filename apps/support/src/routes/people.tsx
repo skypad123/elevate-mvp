@@ -1,12 +1,10 @@
 import {
   Avatar,
-  Badge,
   EmptyState,
   formatDate,
   Input,
   PageHeader,
   Skeleton,
-  statusLabel,
   Table,
   Tabs,
   TabsList,
@@ -15,6 +13,7 @@ import {
   TD,
   TH,
   THead,
+  Toolbar,
   TR,
 } from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
@@ -23,11 +22,11 @@ import { Link, useSearchParams } from 'react-router'
 import { type PeopleFilter, usePeople } from '../lib/queries'
 import { useUrlSearch } from '../lib/search'
 
-// Teachers are found through the Profiles page: teaching belongs to a profile, not to a person.
+// Elevate's own staff are in Settings. Teachers are also found through Organisations: teaching
+// belongs to a profile, not to a person.
 const TABS: Array<{ value: string; label: string; filter: PeopleFilter }> = [
-  { value: 'all', label: 'Everyone', filter: {} },
+  { value: 'all', label: 'Everyone', filter: { role: 'non_staff' } },
   { value: 'learners', label: 'Learners', filter: { role: 'learner' } },
-  { value: 'staff', label: 'Staff', filter: { role: 'staff' } },
 ]
 
 export function People() {
@@ -42,9 +41,9 @@ export function People() {
       <PageHeader
         eyebrow="People"
         title="People"
-        description="Look up anyone with an account and manage staff access. Teacher applications are under Profiles."
+        description="Look up anyone who learns or teaches on Elevate. Elevate’s own staff are in Settings."
       />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <Toolbar>
         <Tabs value={tab} onValueChange={(v) => setParams({ tab: v, ...(q ? { q } : {}) })}>
           <TabsList>
             {TABS.map((t) => (
@@ -62,7 +61,7 @@ export function People() {
           onChange={(e) => setQ(e.target.value)}
           wrapperClassName="w-full sm:w-80"
         />
-      </div>
+      </Toolbar>
       {query.isPending ? (
         <div className="space-y-2">
           {['a', 'b', 'c'].map((k) => (
@@ -82,8 +81,7 @@ export function People() {
           <THead>
             <TR>
               <TH>Person</TH>
-              <TH>Roles</TH>
-              <TH>Teaching profiles</TH>
+              <TH>Organisations</TH>
               <TH>Joined</TH>
             </TR>
           </THead>
@@ -106,19 +104,6 @@ export function People() {
                   </div>
                 </TD>
                 <TD>
-                  <div className="flex flex-wrap gap-1">
-                    {p.roles.length === 0 ? (
-                      <Badge>Learner</Badge>
-                    ) : (
-                      p.roles.map((r) => (
-                        <Badge key={r} tone="info">
-                          {statusLabel(r)}
-                        </Badge>
-                      ))
-                    )}
-                  </div>
-                </TD>
-                <TD>
                   {p.profiles.length === 0 ? (
                     <span className="text-ink-tertiary">—</span>
                   ) : (
@@ -127,7 +112,7 @@ export function People() {
                       {p.profiles.map((profile) => (
                         <Link
                           key={profile.id}
-                          to={`/profiles/${profile.id}`}
+                          to={`/organisations/${profile.id}`}
                           className="text-brand-fg hover:underline"
                         >
                           {profile.displayName}

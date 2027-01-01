@@ -35,9 +35,9 @@ export function StripeReturn() {
                 title: t('payments.return.connected.title'),
                 description: t('payments.return.connected.description'),
               }
-            : stripe.businessType === 'company' && stripe.chargesEnabled
+            : stripe.chargesEnabled && stripe.nameMismatch
               ? {
-                  // A company is paid only once Elevate has matched the legal name as well.
+                  // Support has it on record that the name on the account is another company's.
                   tone: 'info',
                   title: t('payments.return.nameCheck.title'),
                   description: t('payments.return.nameCheck.description'),

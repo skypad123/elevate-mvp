@@ -249,13 +249,13 @@ Moving an environment to course sites, before the first deploy that has them:
    record by hand: `terraform output course_sites_dns_record` gives its name and target. At
    Cloudflare, set it to "DNS only", like the records of the three sites.
 3. Deploy. The migration gives every approved profile an address made from its name.
-4. Check that a profile's address (Support → Profiles → the profile → Course site) shows its courses,
+4. Check that a profile's address (Support → Organisations → the organisation → Course site) shows its courses,
    that `teach.<base>` still shows Teach, and that a made-up name shows the "no course site here" page.
    On staging, with Tailscale on; its policy already covers `*.staging.<domain>`.
 
 Rolling back the application: the wildcard can stay, and learners use the learner domain again as
-before. The database still refuses an approved profile with no address, and the previous version
-does not set one, so approving a profile fails until the course sites are deployed again.
+before. The database still refuses an open profile with no address, and the previous version
+does not set one, so approving a profile there fails until the course sites are deployed again.
 
 ## Private staging (Tailscale)
 

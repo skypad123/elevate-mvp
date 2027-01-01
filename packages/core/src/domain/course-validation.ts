@@ -1,7 +1,7 @@
 import { type PrerequisiteEdge, validateDag } from './dag'
 import { DEFAULT_MINIMUM_CHARGE_CENTS } from './money'
 
-export type SubmissionArtefact = {
+export type PublishArtefact = {
   id: string
   type: 'video' | 'audio' | 'text' | 'quiz'
   title: string
@@ -10,26 +10,26 @@ export type SubmissionArtefact = {
   quizQuestionCount?: number
 }
 
-export type SubmissionLesson = {
+export type PublishLesson = {
   id: string
   title: string
-  artefacts: SubmissionArtefact[]
+  artefacts: PublishArtefact[]
 }
 
-export type SubmissionCourse = {
+export type PublishCourse = {
   title: string
   summary: string | null
   category: string | null
   priceCents: number
   hasThumbnail: boolean
   hasDescription: boolean
-  lessons: SubmissionLesson[]
+  lessons: PublishLesson[]
   prerequisites: PrerequisiteEdge[]
   /** The course's profile has an active payout account that can take charges. */
   payable: boolean
 }
 
-export type SubmissionProblem = {
+export type PublishProblem = {
   code:
     | 'title'
     | 'summary'
@@ -49,11 +49,15 @@ export type SubmissionProblem = {
   artefactId?: string
 }
 
-export type SubmissionCheck = { ok: boolean; problems: SubmissionProblem[] }
+export type PublishCheck = { ok: boolean; problems: PublishProblem[] }
 
-/** The same checklist the Teach "Review" tab shows and the API enforces on submit. */
-export function validateCourseForSubmission(course: SubmissionCourse): SubmissionCheck {
-  const problems: SubmissionProblem[] = []
+/**
+ * What a course needs before its teacher can publish it. Nobody at Elevate looks at a course first
+ * (ADR 017), so this is the only thing between a draft and the course site. The Teach "Publish" tab
+ * shows it and the API enforces it.
+ */
+export function validateCourseForPublishing(course: PublishCourse): PublishCheck {
+  const problems: PublishProblem[] = []
   if (course.title.trim().length < 3)
     problems.push({ code: 'title', message: 'Give the course a title (3+ characters).' })
   if (!course.summary || course.summary.trim().length < 20)
@@ -119,7 +123,7 @@ export function validateCourseForSubmission(course: SubmissionCourse): Submissio
   if (!course.payable)
     problems.push({
       code: 'stripe',
-      message: 'Connect your Stripe account before submitting so learners can pay you.',
+      message: 'Connect your Stripe account before publishing so learners can pay you.',
     })
 
   return { ok: problems.length === 0, problems }

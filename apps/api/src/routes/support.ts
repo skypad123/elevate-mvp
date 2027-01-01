@@ -1,5 +1,4 @@
 import {
-  approveProfileSchema,
   clearReviewSchema,
   commissionSchema,
   correctionSchema,
@@ -12,7 +11,6 @@ import {
   recoverOwnerSchema,
   refundRowActionSchema,
   refundSchema,
-  rejectSchema,
   type SupportFeatures,
   setSiteSlugSchema,
   supportClassSearchSchema,
@@ -26,18 +24,18 @@ import { type AppEnv, ensureUser, requireRole, uuidParam } from '../middleware/a
 import { requireClasses } from '../middleware/classes-enabled'
 import { AnalyticsService } from '../services/analytics.service'
 import { AttendanceService } from '../services/attendance.service'
+import { CoursesService } from '../services/courses.service'
 import { LegalEntitiesService } from '../services/legal-entities.service'
 import { PayoutsService } from '../services/payouts.service'
 import { PeopleService } from '../services/people.service'
 import { ProfilesService } from '../services/profiles.service'
 import { RecoveryService } from '../services/recovery.service'
-import { ReviewService } from '../services/review.service'
 import { SeatRefundsService } from '../services/seat-refunds.service'
 import { SeatsService } from '../services/seats.service'
 import { TransactionsService } from '../services/transactions.service'
 
 const courseListQuerySchema = z.object({
-  status: z.enum(['draft', 'pending_review', 'live', 'rejected']).optional(),
+  status: z.enum(['draft', 'live']).optional(),
 })
 const auditQuerySchema = z.object({ cursor: z.string().optional() })
 
@@ -47,7 +45,8 @@ export const supportRoutes = (deps: Deps) => {
   const entities = new LegalEntitiesService(deps)
   const recovery = new RecoveryService(deps)
   const profileId = uuidParam('id', 'Profile')
-  const review = new ReviewService(deps)
+  const courses = new CoursesService(deps)
+  const courseId = uuidParam('id', 'Course')
   const transactions = new TransactionsService(deps)
   const analytics = new AnalyticsService(deps)
   const attendance = new AttendanceService(deps)
@@ -87,7 +86,7 @@ export const supportRoutes = (deps: Deps) => {
           return c.json({ person }, 200)
         },
       )
-      // ── profiles: applications, review and commission ──
+      // ── profiles: the organisations that teach ──
       .get('/profiles', validate('query', profilesQuerySchema), async (c) => {
         const page = await profiles.list(c.req.valid('query'))
         return c.json(page, 200)
@@ -96,28 +95,7 @@ export const supportRoutes = (deps: Deps) => {
         const detail = await profiles.detail(c.req.param('id'))
         return c.json(detail, 200)
       })
-      .post(
-        '/profiles/:id/approve',
-        profileId,
-        validate('json', approveProfileSchema),
-        async (c) => {
-          const profile = await profiles.approve(
-            ensureUser(c.get('user')),
-            c.req.param('id'),
-            c.req.valid('json'),
-          )
-          return c.json({ profile }, 200)
-        },
-      )
-      .post('/profiles/:id/reject', profileId, validate('json', rejectSchema), async (c) => {
-        const profile = await profiles.reject(
-          ensureUser(c.get('user')),
-          c.req.param('id'),
-          c.req.valid('json').reason,
-        )
-        return c.json({ profile }, 200)
-      })
-      // The address of the course site. Any Support staff can change it, like the review.
+      // The address of the course site. Any Support staff can change it.
       .patch(
         '/profiles/:id/site-address',
         profileId,
@@ -146,7 +124,7 @@ export const supportRoutes = (deps: Deps) => {
         },
       )
       // ── a company's payout account: Stripe's legal name against the company's ──
-      // Any Support staff can run this check, like the review. It is audited under their name.
+      // Any Support staff can run this check. It is audited under their name, and no payment waits for it.
       .get('/profiles/:id/payout-account/name-check', profileId, async (c) => {
         const nameCheck = await entities.nameCheck(c.req.param('id'))
         return c.json({ nameCheck }, 200)
@@ -179,29 +157,13 @@ export const supportRoutes = (deps: Deps) => {
           return c.json(await profiles.detail(c.req.param('id')), 200)
         },
       )
-      // ── course review (approval is the only path to live) ──
-      .get('/review-queue', async (c) => {
-        const items = await review.queue()
-        return c.json({ items }, 200)
-      })
+      // ── courses: read only. A teacher publishes their own (ADR 017) ──
       .get('/courses', validate('query', courseListQuerySchema), async (c) => {
-        const items = await review.all(c.req.valid('query').status)
+        const items = await courses.listSummaries(c.req.valid('query'))
         return c.json({ items }, 200)
       })
-      .get('/courses/:id', async (c) => {
-        const course = await review.view(c.req.param('id'))
-        return c.json({ course }, 200)
-      })
-      .post('/courses/:id/approve', async (c) => {
-        const course = await review.approve(ensureUser(c.get('user')), c.req.param('id'))
-        return c.json({ course }, 200)
-      })
-      .post('/courses/:id/reject', validate('json', rejectSchema), async (c) => {
-        const course = await review.reject(
-          ensureUser(c.get('user')),
-          c.req.param('id'),
-          c.req.valid('json').reason,
-        )
+      .get('/courses/:id', courseId, async (c) => {
+        const course = await courses.loadForSupport(c.req.param('id'))
         return c.json({ course }, 200)
       })
       // ── transactions, payouts, audit ──

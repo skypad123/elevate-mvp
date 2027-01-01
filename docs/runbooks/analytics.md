@@ -4,20 +4,20 @@ Events are rows in `analytics_events` (`name`, `user_id`, `properties` jsonb, `c
 written by the API through `trackEvent` and never on the hot path of a response that could fail
 because of them. Names live in `packages/core/src/domain/analytics.ts`.
 
-| Event                                                      | When                                                                 | Properties                                                           |
-| ---------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `sign_in`                                                  | magic link or code verified                                          | `audience`                                                           |
-| `course_viewed`                                            | public course page loaded                                            | `courseId`                                                           |
-| `checkout_started`                                         | Stripe Checkout session created                                      | `courseId`, `amountCents`, `promoCode`                               |
-| `checkout_completed`                                       | fulfilment (webhook or sync)                                         | `courseId`, `amountCents`                                            |
-| `lesson_started`                                           | first activity on an artefact of a lesson (progress or quiz attempt) | `courseId`, `lessonId`                                               |
-| `quiz_submitted`                                           | attempt graded                                                       | `courseId`, `quizId`, `score`, `passed`, `expired`                   |
-| `course_completed`                                         | every lesson done and every quiz passed                              | `courseId`                                                           |
-| `certificate_issued`                                       | PDF generated                                                        | `courseId`, `certificateId`                                          |
-| `teacher_applied` / `teacher_approved`                     | onboarding                                                           | —                                                                    |
-| `course_submitted` / `course_approved` / `course_rejected` | review                                                               | `courseId`                                                           |
-| `first_payout`                                             | a teacher's first successful payment                                 | `courseId`, `amountCents`, `teacherNetCents`, `secondsSinceApproval` |
-| `refund_issued`                                            | Support refund                                                       | `paymentId`, `amountCents`                                           |
+| Event                | When                                                                 | Properties                                                           |
+| -------------------- | -------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `sign_in`            | magic link or code verified                                          | `audience`                                                           |
+| `course_viewed`      | public course page loaded                                            | `courseId`                                                           |
+| `checkout_started`   | Stripe Checkout session created                                      | `courseId`, `amountCents`, `promoCode`                               |
+| `checkout_completed` | fulfilment (webhook or sync)                                         | `courseId`, `amountCents`                                            |
+| `lesson_started`     | first activity on an artefact of a lesson (progress or quiz attempt) | `courseId`, `lessonId`                                               |
+| `quiz_submitted`     | attempt graded                                                       | `courseId`, `quizId`, `score`, `passed`, `expired`                   |
+| `course_completed`   | every lesson done and every quiz passed                              | `courseId`                                                           |
+| `certificate_issued` | PDF generated                                                        | `courseId`, `certificateId`                                          |
+| `teacher_opened`     | a teaching profile opened                                            | —                                                                    |
+| `course_published`   | a teacher published a course                                         | `courseId`                                                           |
+| `first_payout`       | a teacher's first successful payment                                 | `courseId`, `amountCents`, `teacherNetCents`, `secondsSinceApproval` |
+| `refund_issued`      | Support refund                                                       | `paymentId`, `amountCents`                                           |
 
 Every event written through a class seat (`lesson_started`, `quiz_submitted`, `course_completed`,
 `certificate_issued`) also carries `classId` in its properties. The drop-off metric leaves those
@@ -45,7 +45,7 @@ select
   / nullif(count(*) filter (where name = 'checkout_started'), 0) as checkout_conversion
 from analytics_events;
 
--- time to first payout (days from teacher approval to the first successful payment)
+-- time to first payout (days from the profile opening to the first successful payment)
 select percentile_cont(0.5) within group (order by (properties->>'secondsSinceApproval')::float / 86400) as median_days
 from analytics_events where name = 'first_payout';
 ```

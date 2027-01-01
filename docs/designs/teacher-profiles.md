@@ -6,6 +6,9 @@
     test in Open Questions was run afterwards, on 2026-11-12, in a Stripe sandbox: three of its
     four points hold, and a company account could not finish onboarding in test mode (see Open
     Questions). Goal 8 has not been run on staging.
+-   **Since then:** [ADR 017](../adr/017-open-teaching.md) removed Support's approval of profiles,
+    courses and company names. The parts below that describe those steps are history. In
+    the capability and route tables only `course.submit` was changed, to `course.publish`.
 -   **Date:** 2026-11-11
 -   **Related:** reviews in [reviews/teacher-profiles/](reviews/teacher-profiles/); the brief this design came from, [teacher-profiles-brief.md](teacher-profiles-brief.md).
     Changes [ADR 003](../adr/003-payments-destination-charges.md): the destination charge goes to
@@ -442,7 +445,7 @@ request ──► authenticate (unchanged: user rebuilt from the session on ever
 - **Capabilities:**
   - `profile.read`, `profile.edit`
   - `course.create`, `course.editDraft`, `course.editLive`, `course.proposeLiveEdit`
-  - `course.setPrice`, `course.submit`, `course.delete`
+  - `course.setPrice`, `course.publish`, `course.delete`
   - `changeSet.review`, `media.upload`, `earnings.read`
   - `members.read`, `members.manageWriters`, `members.manageManagers`
   - `stripe.links`
@@ -460,7 +463,7 @@ request ──► authenticate (unchanged: user rebuilt from the session on ever
   | `course.editLive`        | yes   | yes     | no     | yes   |
   | `course.proposeLiveEdit` | yes   | yes     | yes    | no    |
   | `course.setPrice`        | yes   | yes     | no     | no    |
-  | `course.submit`          | yes   | yes     | no     | no    |
+  | `course.publish`         | yes   | yes     | no     | no    |
   | `course.delete`          | yes   | yes     | no     | no    |
   | `changeSet.review`       | yes   | yes     | no     | no    |
   | `media.upload`           | yes   | yes     | yes    | yes   |
@@ -1514,7 +1517,7 @@ A second try works. This was the case before this step.
 
     ```text
     CAPABILITIES = [profile.read, profile.edit, course.create, course.editDraft, course.editLive,
-                    course.proposeLiveEdit, course.setPrice, course.submit, course.delete,
+                    course.proposeLiveEdit, course.setPrice, course.publish, course.delete,
                     changeSet.review, media.upload, earnings.read, members.read,
                     members.manageWriters, members.manageManagers, stripe.links]
     ActorRole  = owner | manager | writer | staff
@@ -1634,7 +1637,7 @@ A second try works. This was the case before this step.
     | `PATCH courses/:id` (details)                                                    | `course.editDraft` on `draft` or `rejected`; `course.editLive` on `live`                                                                                                                                                                                                                                                |
     | `PUT courses/:id/price` (new)                                                    | `course.setPrice`                                                                                                                                                                                                                                                                                                       |
     | `DELETE courses/:id`                                                             | `course.delete`                                                                                                                                                                                                                                                                                                         |
-    | `POST courses/:id/submit`                                                        | `course.submit`                                                                                                                                                                                                                                                                                                         |
+    | `POST courses/:id/publish`                                                       | `course.publish`                                                                                                                                                                                                                                                                                                        |
     | lesson, artefact, quiz and prerequisite routes (create, update, reorder, delete) | `course.editDraft` on `draft` or `rejected`; on `live`, `course.editLive` edits the live rows and `course.proposeLiveEdit` edits the change set (step 2)                                                                                                                                                                |
     | `GET class-sales`                                                                | `profile.read`                                                                                                                                                                                                                                                                                                          |
     | `POST class-sales/accept`, `POST class-sales/leave`                              | `stripe.links`, plus recent sign-in                                                                                                                                                                                                                                                                                     |

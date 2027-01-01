@@ -152,7 +152,7 @@ describe('inviting a writer', () => {
     // and is refused on money, publishing, members and Stripe
     const refused: Array<[string, string, unknown?]> = [
       ['PUT', `/courses/${courseId}/price`, { priceCents: 100 }],
-      ['POST', `/courses/${courseId}/submit`],
+      ['POST', `/courses/${courseId}/publish`],
       ['DELETE', `/courses/${courseId}`],
       ['GET', '/earnings'],
       ['GET', '/members'],
@@ -531,11 +531,11 @@ describe('leaving and profiles that are not approved', () => {
     )
   })
 
-  it('refuses every member route on a profile that is awaiting approval', async () => {
-    const { profile: applied } = await t.createProfile('applicant@example.com', {
-      status: 'applied',
+  it('refuses every member route on a closed profile', async () => {
+    const { profile: closed } = await t.createProfile('closed@example.com', {
+      status: 'rejected',
     })
-    const applicant = await signIn('applicant@example.com')
+    const owner = await signIn('closed@example.com')
     const stranger = await t.ensureUser('someone@example.com')
     const calls: Array<[string, string, unknown?]> = [
       ['GET', '/members'],
@@ -544,12 +544,12 @@ describe('leaving and profiles that are not approved', () => {
       ['PATCH', `/members/${stranger.id}`, { role: 'writer' }],
     ]
     for (const [method, path, body] of calls) {
-      const res = await t.api(method, profile(applied.id, path), { token: applicant, body })
+      const res = await t.api(method, profile(closed.id, path), { token: owner, body })
       expect(res.status, `${method} ${path}`).toBe(403)
     }
-    expect(
-      await t.db.query.profileInvitations.findFirst({ where: { profileId: applied.id } }),
-    ).toBe(undefined)
+    expect(await t.db.query.profileInvitations.findFirst({ where: { profileId: closed.id } })).toBe(
+      undefined,
+    )
   })
 })
 

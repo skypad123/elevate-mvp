@@ -19,13 +19,11 @@ export const domainEn = {
   'profileType.personal': 'Personal',
   'profileType.corporate': 'Corporate',
 
-  'status.profile.applied': 'Applied',
-  'status.profile.approved': 'Approved',
-  'status.profile.rejected': 'Rejected',
+  'status.profile.applied': 'Closed',
+  'status.profile.approved': 'Open',
+  'status.profile.rejected': 'Closed',
   'status.course.draft': 'Draft',
-  'status.course.pending_review': 'Pending review',
   'status.course.live': 'Live',
-  'status.course.rejected': 'Rejected',
   'status.payout.onboarding': 'Onboarding',
   'status.payout.active': 'Active',
 

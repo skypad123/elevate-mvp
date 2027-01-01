@@ -8,43 +8,32 @@ import type { HeldClassView, ProfilePayoutView } from './class-sales'
 import { emailSchema, uuidSchema } from './common'
 import { siteSlugSchema } from './site'
 
-/** What every application says about the teaching: the same for a person and for a company. */
-const teachingFields = {
+/** What everyone who opens a profile says about it: the same for a person and for a company. */
+const profileFields = {
   displayName: z.string().trim().min(2).max(80),
   headline: z.string().trim().min(5).max(120),
   bio: z.string().trim().min(50).max(3000),
-  credentials: z.string().trim().min(10).max(3000),
-  teachingSampleUrl: z.string().url().max(2048).optional(),
-  teachingSampleMediaId: uuidSchema.optional(),
-  /** The address asked for. Left out, the one already asked for stays; Support settles it. */
+  /** The address of the course site. Left out, it is made from the name. */
   siteSlug: siteSlugSchema.optional(),
 }
-const NEEDS_SAMPLE = 'Share a teaching sample: upload a video or paste a link'
 
-/** The application for a personal profile: one person teaching under their own name. */
-export const personalApplicationSchema = z
-  .object(teachingFields)
-  .refine((v) => v.teachingSampleUrl || v.teachingSampleMediaId, {
-    message: NEEDS_SAMPLE,
-    path: ['teachingSampleUrl'],
-  })
+/** The form that opens a personal profile: one person teaching under their own name. */
+export const personalApplicationSchema = z.object(profileFields)
 export type PersonalApplication = z.infer<typeof personalApplicationSchema>
 
 export const entityTypeSchema = z.enum(ENTITY_TYPES)
 
 /**
- * The application for a corporate profile: a registered company. Beside the teaching fields it
- * names the company (UEN, legal name, legal form) and carries its registry document, which
- * Support compares them with. The UEN is checked for format only (`domain/uen.ts`).
+ * The form that opens a corporate profile: a registered company. Beside the profile's own fields it
+ * names the company (UEN, legal name, legal form). The UEN is checked for format only
+ * (`domain/uen.ts`), and nobody compares it with the register.
  */
 export const corporateApplicationSchema = z
   .object({
     uen: z.string().max(40).transform(normaliseUen),
     legalName: z.string().trim().min(2).max(200),
     entityType: entityTypeSchema,
-    /** An uploaded `document`: the company's business profile from the registry. */
-    registryDocumentMediaId: uuidSchema,
-    ...teachingFields,
+    ...profileFields,
   })
   .superRefine((v, ctx) => {
     if (!isValidUen(v.uen, v.entityType)) {
@@ -53,9 +42,6 @@ export const corporateApplicationSchema = z
         path: ['uen'],
         message: `That is not the UEN of this kind of company. It looks like ${UEN_EXAMPLE[v.entityType]}.`,
       })
-    }
-    if (!v.teachingSampleUrl && !v.teachingSampleMediaId) {
-      ctx.addIssue({ code: 'custom', path: ['teachingSampleUrl'], message: NEEDS_SAMPLE })
     }
   })
 export type CorporateApplication = z.infer<typeof corporateApplicationSchema>
@@ -199,9 +185,9 @@ export type PayoutAccountStatus = 'onboarding' | 'active'
 export type StripeBusinessType = 'individual' | 'company'
 
 /**
- * A profile's Stripe payout account. `active` means it can be paid. A `company` account is
- * active only once Stripe allows charges and Support has recorded that Stripe's legal name for it
- * matches the company (`nameVerified`); an `individual` account needs no name check.
+ * A profile's Stripe payout account. `active` means it can be paid: Stripe allows charges, and
+ * Support has not recorded that Stripe's legal name for a `company` account is another company's
+ * (`nameMismatch`).
  */
 export type PayoutView = {
   status: PayoutAccountStatus
@@ -209,7 +195,8 @@ export type PayoutView = {
   detailsSubmitted: boolean
   chargesEnabled: boolean
   payoutsEnabled: boolean
-  nameVerified: boolean
+  /** Support recorded that the legal name on a company's account is another company's. */
+  nameMismatch: boolean
   /** The account has been active at some point, even if it is not now. */
   activated: boolean
 }
@@ -222,7 +209,8 @@ export type StripeStatusView = {
   detailsSubmitted: boolean
   chargesEnabled: boolean
   payoutsEnabled: boolean
-  nameVerified: boolean
+  /** Support recorded that the legal name on a company's account is another company's. */
+  nameMismatch: boolean
 }
 
 export type EntityCheckStatus = 'pending' | 'verified' | 'rejected'
@@ -234,8 +222,6 @@ export type LegalEntityView = {
   entityType: EntityType
   checkStatus: EntityCheckStatus
   rejectionReason: string | null
-  /** The uploaded registry document. Its file is for Support, and for the applicant until review. */
-  registryDocumentMediaId: string | null
 }
 
 export type ProfileView = {
@@ -243,9 +229,9 @@ export type ProfileView = {
   type: ProfileType
   status: ProfileStatus
   displayName: string
-  /** The address asked for until approval; after that, the address of the course site. */
+  /** The address of the course site. Null on a profile that was refused before ADR 017. */
   siteSlug: string | null
-  /** Where learners find the profile's courses. Null until the profile is approved. */
+  /** Where learners find the profile's courses. Null while the profile is closed. */
   siteUrl: string | null
   headline: string | null
   bio: string | null
@@ -268,18 +254,19 @@ export type ProfileView = {
   actingAsStaff: boolean
   /** The `CLASSES` server setting: the Teach portal shows Classes only when it is on. */
   classesEnabled: boolean
-  appliedAt: string
-  reviewedAt: string | null
+  /** When the profile opened, or was approved before ADR 017. Null while it is closed. */
+  openedAt: string | null
 }
 
 // ── Course builder views ─────────────────────────────────────────────────────
-import type { SubmissionCheck } from '../domain/course-validation'
+import type { PublishCheck } from '../domain/course-validation'
 import type { ProfileStatus, ProfileType } from '../domain/permissions'
 import type { QuizDefinition } from '../domain/quiz'
 import type { RichTextDoc } from '../domain/richtext'
 import type { MediaAssetView } from './media'
 
-export type CourseStatus = 'draft' | 'pending_review' | 'live' | 'rejected'
+/** Its teacher publishes a draft; nobody reviews it in between (ADR 017). */
+export type CourseStatus = 'draft' | 'live'
 export type ArtefactType = 'video' | 'audio' | 'text' | 'quiz'
 
 export type ArtefactView = {
@@ -346,7 +333,6 @@ export type CourseView = {
   priceCents: number
   currency: string
   status: CourseStatus
-  rejectionReason: string | null
   thumbnail: MediaAssetView | null
   preview: CoursePreviewView
   /** `payable`: the profile has an active payout account that can take charges. */
@@ -359,10 +345,8 @@ export type CourseView = {
   /** The course's open change set, if a writer has edits waiting for approval. */
   changeSet: { id: string; openedBy: string | null; openedAt: string } | null
   lessons: LessonView[]
-  checklist: SubmissionCheck
+  checklist: PublishCheck
   enrolCount: number
-  submittedAt: string | null
-  reviewedAt: string | null
   publishedAt: string | null
   createdAt: string
   updatedAt: string
@@ -384,7 +368,6 @@ export type CourseSummary = {
   ownerEmail: string
   /** A writer's edits to this live course are waiting for approval. */
   pendingChanges: boolean
-  submittedAt: string | null
   updatedAt: string
 }
 

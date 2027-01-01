@@ -2,6 +2,8 @@
 
 **Status:** accepted · 2026-11-12
 
+> **Since [ADR 017](017-open-teaching.md):** a company is paid without Support's legal-name check. A recorded mismatch still stops its sales.
+
 Builds on [ADR 003](003-payments-destination-charges.md) (destination charges) and
 [ADR 006](006-teacher-profiles.md) (teaching profiles). Design:
 [`docs/designs/teacher-profiles.md`](../designs/teacher-profiles.md), sections 4 to 6.

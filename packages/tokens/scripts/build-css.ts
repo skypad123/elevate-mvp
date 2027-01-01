@@ -10,6 +10,7 @@ import {
   breakpoints,
   colorScales,
   fontStacks,
+  layout,
   motion,
   type PortalId,
   portalPalettes,
@@ -125,6 +126,8 @@ ${sizeTheme}
 
   --breakpoint-*: initial;
 ${breakpointTheme}
+
+  --container-reading: ${layout.readingMaxWidth}px;
 
   --ease-elevate: ${motion.easing};
   --animate-rise: rise ${motion.duration.base}ms ${motion.easing} both;

@@ -1,9 +1,9 @@
 # Elevate
 
 A learning platform that connects learners with freelance teachers. Teachers author courses in
-**Elevate Teach**, the internal team approves them in **Elevate Support**, and learners buy and take
-them on the teacher's own course site, `<address>.<learner domain>`, which the learner app serves
-([ADR 016](docs/adr/016-course-sites.md)). Payments run on Stripe Connect; completion earns a
+**Elevate Teach** and publish them on their own, learners buy and take them on the teacher's own course
+site, `<address>.<learner domain>`, which the learner app serves
+([ADR 016](docs/adr/016-course-sites.md)), and the internal team looks after both in **Elevate Support**. Payments run on Stripe Connect; completion earns a
 certificate with a public verification URL.
 
 The product spec is in [`docs/spec.md`](docs/spec.md); architecture decisions are in
@@ -14,7 +14,7 @@ The product spec is in [`docs/spec.md`](docs/spec.md); architecture decisions ar
 ```
 apps/learner    Elevate — Expo SDK 58 (expo-router) · web + iOS + Android
 apps/teach      Elevate Teach — Vite + React 19 + React Router 7 + Tailwind v4
-apps/support    Elevate Support — Vite + React 19 (review queue · people · transactions)
+apps/support    Elevate Support — Vite + React 19 (organisations · people · transactions)
 apps/api        Hono API — Drizzle ORM · Postgres · Stripe Connect · Mux · certificates
 packages/core   zod contracts + pure domain logic (course DAG, fee math, grading, lesson states)
 packages/db     Drizzle schema · migrations · seed
@@ -69,7 +69,7 @@ and day-to-day use.
 ## Status
 
 Rebuild on `rebuild/elevate-mvp`, all nine phases of the plan landed: schema, magic-link auth,
-media pipeline, Stripe Connect scaffold, teacher onboarding, course builder + review queue,
+media pipeline, Stripe Connect scaffold, teacher onboarding, course builder,
 explore/checkout, lesson player + quiz runtime, certificates, earnings, Support transactions,
 insights, and hardening (rate limits, security headers, error boundaries, native bundle exports in
 CI). Runbooks: `docs/runbooks/money-loop.md` (manual acceptance on Stripe test money),
