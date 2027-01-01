@@ -14,7 +14,7 @@ const fontSizes = Object.keys(typeScale).map(kebab)
 const twMerge = extendTailwindMerge({
   extend: {
     // The component sizes (`h-control-md`, `size-avatar-lg`), so that a caller's `h-8` replaces one.
-    theme: { spacing: Object.keys(sizes).map(kebab) },
+    theme: { spacing: Object.keys(sizes).map(kebab), container: ['reading'] },
     classGroups: { 'font-size': [{ text: fontSizes }] },
   },
 })

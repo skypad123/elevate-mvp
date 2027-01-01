@@ -18,13 +18,14 @@ import {
   resolvePreview,
   slugify,
   type UpdateCourse,
-  validateCourseForSubmission,
+  validateCourseForPublishing,
   validateDag,
   withSuffix,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { simpleEmail } from '../emails/templates'
 import { errors } from '../lib/errors'
 import { isPayable } from '../lib/payout'
 import type { ProfileActor } from '../middleware/auth'
@@ -33,9 +34,9 @@ import { ChangeSetsService } from './change-sets.service'
 import { recordPlannedLessonDeleted } from './class-plan.service'
 import { CoursePreviewService, isUsableVideo, videosOf } from './course-preview.service'
 import { MediaService } from './media.service'
+import { ownerAndManagerEmails } from './recipients'
 import type { Tx } from './seat-refunds.service'
-
-const EDITABLE_STATUSES = new Set(['draft', 'rejected', 'live'])
+import { profileSiteUrl } from './sites.service'
 
 /** Any one of these lets an actor change course content; which one applies depends on the course. */
 const CONTENT_CAPABILITIES: Capability[] = [
@@ -179,7 +180,7 @@ export class CoursesService {
 
     const payable = isPayable(course.profile.payoutAccount)
     const thumbnail = course.thumbnail ? await this.media.toView(course.thumbnail) : null
-    const checklist = validateCourseForSubmission({
+    const checklist = validateCourseForPublishing({
       title: course.title,
       summary: course.summary,
       category: course.category,
@@ -214,7 +215,6 @@ export class CoursesService {
       priceCents: course.priceCents,
       currency: course.currency,
       status: course.status,
-      rejectionReason: course.rejectionReason,
       thumbnail,
       preview,
       profile: {
@@ -234,8 +234,6 @@ export class CoursesService {
       lessons,
       checklist,
       enrolCount: course.enrolCount,
-      submittedAt: course.submittedAt?.toISOString() ?? null,
-      reviewedAt: course.reviewedAt?.toISOString() ?? null,
       publishedAt: course.publishedAt?.toISOString() ?? null,
       createdAt: course.createdAt.toISOString(),
       updatedAt: course.updatedAt.toISOString(),
@@ -308,7 +306,6 @@ export class CoursesService {
   /** Lists courses, optionally narrowed to one status and/or one profile. */
   async listSummaries(
     filter: { status?: CourseRow['status']; profileId?: string } = {},
-    orderBy: 'updated' | 'submitted' = 'updated',
   ): Promise<CourseSummary[]> {
     const { db } = this.deps
     const rows = await db.query.courses.findMany({
@@ -327,7 +324,7 @@ export class CoursesService {
         },
         changeSets: { where: { status: 'open' }, columns: { id: true } },
       },
-      orderBy: orderBy === 'submitted' ? { submittedAt: 'asc' } : { updatedAt: 'desc' },
+      orderBy: { updatedAt: 'desc' },
     })
     const out: CourseSummary[] = []
     for (const c of rows) {
@@ -346,7 +343,6 @@ export class CoursesService {
         profileName: c.profile.displayName,
         ownerEmail: c.profile.owner.email,
         pendingChanges: c.changeSets.length > 0,
-        submittedAt: c.submittedAt?.toISOString() ?? null,
         updatedAt: c.updatedAt.toISOString(),
       })
     }
@@ -382,23 +378,12 @@ export class CoursesService {
     if (!CONTENT_CAPABILITIES.some((capability) => can(actor, capability))) throw errors.forbidden()
   }
 
-  /** A course under review is locked for everyone. */
-  private assertUnlocked(course: CourseRow): void {
-    if (!EDITABLE_STATUSES.has(course.status)) {
-      throw errors.conflict(
-        'course_locked',
-        'This course is under review and cannot be edited until the review is complete',
-      )
-    }
-  }
-
   /**
    * The rows this actor's content edit reaches on this course. An actor who may not edit a live
    * course directly, but may propose edits to it, gets the course's change set, opened here if
    * the course has none.
    */
   private async editScope(actor: ProfileActor, course: CourseRow): Promise<Scope> {
-    this.assertUnlocked(course)
     if (course.status !== 'live') {
       if (!can(actor, 'course.editDraft')) throw errors.forbidden()
       return null
@@ -528,7 +513,6 @@ export class CoursesService {
   async update(actor: ProfileActor, courseId: string, patch: UpdateCourse): Promise<CourseView> {
     this.assertCanEditContent(actor)
     const course = await this.profileCourse(actor, courseId)
-    this.assertUnlocked(course)
     if (!can(actor, course.status === 'live' ? 'course.editLive' : 'course.editDraft')) {
       throw errors.forbidden()
     }
@@ -641,7 +625,6 @@ export class CoursesService {
   /** The route requires `course.setPrice`; a price change is always written to the audit log. */
   async setPrice(actor: ProfileActor, courseId: string, priceCents: number): Promise<CourseView> {
     const course = await this.profileCourse(actor, courseId)
-    this.assertUnlocked(course)
     if (priceCents !== course.priceCents) {
       await this.deps.db.update(s.courses).set({ priceCents }).where(eq(s.courses.id, courseId))
       await recordAudit(this.deps, {
@@ -658,8 +641,8 @@ export class CoursesService {
 
   async remove(actor: ProfileActor, courseId: string): Promise<void> {
     const course = await this.profileCourse(actor, courseId)
-    if (course.status === 'live' || course.status === 'pending_review')
-      throw errors.conflict('course_live', 'Live or submitted courses cannot be deleted')
+    if (course.status === 'live')
+      throw errors.conflict('course_live', 'Live courses cannot be deleted')
     const [{ count }] = (await this.deps.db
       .select({ count: sql<number>`count(*)::int` })
       .from(s.enrollments)
@@ -669,35 +652,64 @@ export class CoursesService {
     await this.deps.db.delete(s.courses).where(eq(s.courses.id, courseId))
   }
 
-  async submit(actor: ProfileActor, courseId: string): Promise<CourseView> {
+  /**
+   * Puts a draft on the course site. The teacher does this on their own, and nobody reviews the
+   * course (ADR 017): the checklist is the only condition. There is no way back from live.
+   */
+  async publish(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    const { db, mailer } = this.deps
     const course = await this.profileCourse(actor, courseId)
-    if (course.status === 'pending_review')
-      throw errors.conflict('already_submitted', 'This course is already under review')
-    if (course.status === 'live')
-      throw errors.conflict('already_live', 'This course is already live')
+    const alreadyLive = errors.conflict('already_live', 'This course is already live')
+    if (course.status === 'live') throw alreadyLive
     const view = await this.loadCourseView(courseId)
     if (!view.checklist.ok)
       throw errors.unprocessable(
         'not_ready',
-        'Fix the checklist before submitting',
+        'Fix the checklist before publishing',
         view.checklist.problems,
       )
-    await this.deps.db
+    // Two presses at once: the second finds the course live and sends nothing again.
+    const [published] = await db
       .update(s.courses)
-      .set({ status: 'pending_review', submittedAt: this.deps.now(), rejectionReason: null })
-      .where(eq(s.courses.id, courseId))
-    await trackEvent(this.deps, {
-      userId: actor.userId,
-      name: ANALYTICS_EVENTS.courseSubmitted,
-      properties: { courseId, profileId: actor.profileId },
-    })
+      .set({ status: 'live', publishedAt: course.publishedAt ?? this.deps.now() })
+      .where(and(eq(s.courses.id, courseId), eq(s.courses.status, 'draft')))
+      .returning({ id: s.courses.id })
+    if (!published) throw alreadyLive
     await recordAudit(this.deps, {
       actorId: actor.userId,
-      action: 'course.submit',
+      action: 'course.publish',
       entityType: 'course',
       entityId: courseId,
       profileId: actor.profileId,
     })
+    await trackEvent(this.deps, {
+      userId: actor.userId,
+      name: ANALYTICS_EVENTS.coursePublished,
+      properties: { courseId, profileId: actor.profileId },
+    })
+    // After the audit row, so a crash while waiting on Mux can't leave a publication unrecorded;
+    // before the emails, which are awaited without a catch. `refresh` never throws.
+    const preview = await this.previews.refresh(courseId)
+    const site = await profileSiteUrl(this.deps, course.profileId)
+    // The owner and the managers hear of it, whoever of them pressed the button.
+    for (const to of await ownerAndManagerEmails(this.deps, course.profileId)) {
+      await mailer.send(
+        simpleEmail({
+          to,
+          title: `"${course.title}" is live on Elevate`,
+          paragraphs: [
+            `The course is now on ${view.profile.displayName}'s course site, and learners can enrol.`,
+            'Share the course page to start enrolments. Earnings appear in Elevate Teach as learners pay.',
+            ...(preview === 'made'
+              ? [
+                  "Its course card shows a short silent preview of your course's video when a visitor rests the mouse on it. You can change the preview or turn it off in Elevate Teach, under the course's Details tab.",
+                ]
+              : []),
+          ],
+          cta: { href: `${site}/course/${course.slug}`, label: 'View course page' },
+        }),
+      )
+    }
     return this.loadCourseView(courseId)
   }
 

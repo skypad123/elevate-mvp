@@ -9,7 +9,7 @@ import { useEnrollment } from '@/lib/learning'
 import { usePreferences } from '@/lib/preferences'
 import { useBreakpoint } from '@/lib/responsive'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Button, Card, EmptyState, ProgressBar, Screen, Skeleton, Text } from '@/ui'
+import { Button, Card, EmptyState, ProgressBar, Screen, Skeleton, Split, Text } from '@/ui'
 
 export default function EnrollmentTrail() {
   const { enrollmentId = '' } = useLocalSearchParams<{ enrollmentId: string }>()
@@ -22,7 +22,7 @@ export default function EnrollmentTrail() {
 
   if (enrollment.isPending) {
     return (
-      <Screen maxWidth={880}>
+      <Screen>
         <View style={{ gap: theme.space[4] }}>
           <Skeleton width="40%" height={14} />
           <Skeleton width="80%" height={32} />
@@ -34,7 +34,7 @@ export default function EnrollmentTrail() {
   }
   if (enrollment.isError) {
     return (
-      <Screen maxWidth={880}>
+      <Screen>
         <EmptyState
           tone="danger"
           title={t('learnerLearn.overview.loadError')}
@@ -55,8 +55,59 @@ export default function EnrollmentTrail() {
       params: { enrollmentId, lessonId, ...(artefactId ? { artefact: artefactId } : {}) },
     })
 
+  // What to do next: beside the lessons on a wide page, over them on a narrow one.
+  const next = e.progress.isComplete ? (
+    <Card style={{ gap: theme.space[3], borderColor: theme.colors.brandFg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+        <Award size={22} color={theme.colors.brandFg} />
+        <Text variant="h2">{t('learnerLearn.overview.complete.title')}</Text>
+      </View>
+      <Text tone="secondary">
+        {e.certificateId
+          ? t('learnerLearn.overview.complete.ready')
+          : t('learnerLearn.overview.complete.preparing')}
+      </Text>
+      {e.certificateId ? (
+        <Button
+          label={t('learnerLearn.overview.viewCertificate')}
+          variant="primary"
+          onPress={() => router.push(`/learn/${enrollmentId}/certificate`)}
+        />
+      ) : null}
+    </Card>
+  ) : resume ? (
+    <Card
+      style={{
+        flexDirection: isLg ? 'column' : 'row',
+        alignItems: isLg ? 'stretch' : 'center',
+        gap: theme.space[4],
+        borderColor: theme.colors.accentLine,
+      }}
+    >
+      <View style={{ flex: isLg ? undefined : 1, gap: 2 }}>
+        <Text variant="eyebrow" tone="accent">
+          {t('learnerLearn.overview.upNext')}
+        </Text>
+        <Text variant="h3">{e.lessons.find((l) => l.id === resume.lessonId)?.title}</Text>
+        <Text variant="small" tone="secondary" numberOfLines={1}>
+          {
+            e.lessons
+              .find((l) => l.id === resume.lessonId)
+              ?.artefacts.find((a) => a.id === resume.artefactId)?.title
+          }
+        </Text>
+      </View>
+      <Button
+        label={e.progress.percent > 0 ? t('learnerLearn.resume') : t('learnerLearn.overview.start')}
+        variant="accent"
+        iconRight={ArrowRight}
+        onPress={() => goTo(resume.lessonId, resume.artefactId)}
+      />
+    </Card>
+  ) : null
+
   return (
-    <Screen maxWidth={880}>
+    <Screen>
       <View style={{ gap: theme.space[6] }}>
         <Link href="/learning" asChild>
           <Pressable
@@ -78,7 +129,7 @@ export default function EnrollmentTrail() {
         >
           <View
             style={{
-              width: isLg ? 200 : '100%',
+              width: isLg ? 280 : '100%',
               aspectRatio: 16 / 9,
               borderRadius: theme.radii.card,
               overflow: 'hidden',
@@ -114,86 +165,39 @@ export default function EnrollmentTrail() {
           </View>
         </View>
 
-        {e.progress.isComplete ? (
-          <Card style={{ gap: theme.space[3], borderColor: theme.colors.brandFg }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-              <Award size={22} color={theme.colors.brandFg} />
-              <Text variant="h2">{t('learnerLearn.overview.complete.title')}</Text>
-            </View>
-            <Text tone="secondary">
-              {e.certificateId
-                ? t('learnerLearn.overview.complete.ready')
-                : t('learnerLearn.overview.complete.preparing')}
-            </Text>
-            {e.certificateId ? (
-              <Button
-                label={t('learnerLearn.overview.viewCertificate')}
-                variant="primary"
-                onPress={() => router.push(`/learn/${enrollmentId}/certificate`)}
-              />
-            ) : null}
-          </Card>
-        ) : resume ? (
-          <Card
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space[4],
-              borderColor: theme.colors.accentLine,
-            }}
-          >
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="eyebrow" tone="accent">
-                {t('learnerLearn.overview.upNext')}
-              </Text>
-              <Text variant="h3">{e.lessons.find((l) => l.id === resume.lessonId)?.title}</Text>
-              <Text variant="small" tone="secondary" numberOfLines={1}>
-                {
-                  e.lessons
-                    .find((l) => l.id === resume.lessonId)
-                    ?.artefacts.find((a) => a.id === resume.artefactId)?.title
-                }
-              </Text>
-            </View>
-            <Button
-              label={
-                e.progress.percent > 0 ? t('learnerLearn.resume') : t('learnerLearn.overview.start')
-              }
-              variant="accent"
-              iconRight={ArrowRight}
-              onPress={() => goTo(resume.lessonId, resume.artefactId)}
+        <Split asideFirst aside={next}>
+          <View style={{ gap: theme.space[4] }}>
+            <Text variant="h2">{t('learnerLearn.overview.lessons')}</Text>
+            <Trail
+              wide={isLg}
+              items={e.lessons.map((l) => ({
+                id: l.id,
+                title: l.title,
+                summary: l.summary,
+                status: l.status,
+                meta: [
+                  t(
+                    l.artefacts.length === 1
+                      ? 'learnerLearn.overview.items.one'
+                      : 'learnerLearn.overview.items.other',
+                    { count: l.artefacts.length },
+                  ),
+                  formatMinutes(
+                    l.artefacts.reduce((n, a) => n + (a.durationSeconds ?? 0), 0),
+                    t,
+                  ),
+                  l.status === 'in_progress'
+                    ? t('learnerLearn.percent', { percent: l.percent })
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(t('learnerLearn.meta.separator')),
+                requires: l.status === 'locked' ? l.blockedBy : [],
+              }))}
+              onPress={(item) => goTo(item.id)}
             />
-          </Card>
-        ) : null}
-
-        <View style={{ gap: theme.space[4] }}>
-          <Text variant="h2">{t('learnerLearn.overview.lessons')}</Text>
-          <Trail
-            items={e.lessons.map((l) => ({
-              id: l.id,
-              title: l.title,
-              summary: l.summary,
-              status: l.status,
-              meta: [
-                t(
-                  l.artefacts.length === 1
-                    ? 'learnerLearn.overview.items.one'
-                    : 'learnerLearn.overview.items.other',
-                  { count: l.artefacts.length },
-                ),
-                formatMinutes(
-                  l.artefacts.reduce((n, a) => n + (a.durationSeconds ?? 0), 0),
-                  t,
-                ),
-                l.status === 'in_progress' ? t('learnerLearn.percent', { percent: l.percent }) : '',
-              ]
-                .filter(Boolean)
-                .join(t('learnerLearn.meta.separator')),
-              requires: l.status === 'locked' ? l.blockedBy : [],
-            }))}
-            onPress={(item) => goTo(item.id)}
-          />
-        </View>
+          </View>
+        </Split>
       </View>
     </Screen>
   )

@@ -11,7 +11,7 @@ import { useErrorMessage } from '@/lib/api-error'
 import { useCategories, useCourseList } from '@/lib/catalog'
 import { categoryName } from '@/lib/categories'
 import { usePreferences } from '@/lib/preferences'
-import { useBreakpoint } from '@/lib/responsive'
+import { columnsFor, useBreakpoint } from '@/lib/responsive'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Button, Card, Chip, EmptyState, Grid, Screen, Skeleton, Text } from '@/ui'
 
@@ -20,7 +20,7 @@ export default function Courses() {
   const theme = useTheme()
   const { t } = usePreferences()
   const errorMessage = useErrorMessage()
-  const { isMd, isLg } = useBreakpoint()
+  const { isLg, inner } = useBreakpoint()
   const tabBarInset = useTabBarInset()
   const [query, setQuery] = useState('')
   const [q, setQ] = useState('')
@@ -35,10 +35,31 @@ export default function Courses() {
   }, [query])
 
   const items = courses.data?.pages.flatMap((p) => p.items) ?? []
-  const columns = isLg ? 3 : isMd ? 2 : 1
+  // A teacher with a few courses gets larger cards rather than a row that is mostly empty.
+  const columns = columnsFor(
+    inner,
+    260,
+    theme.space[5],
+    courses.isSuccess ? Math.max(3, items.length) : undefined,
+  )
   const searching = q.length > 0 || !!category
   // A teacher with nothing live yet, which is not a search that found nothing.
   const none = !searching && courses.isSuccess && items.length === 0
+
+  const sortChips = (
+    <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
+      <Chip
+        label={t('learnerExplore.sort.newest')}
+        selected={sort === 'newest'}
+        onPress={() => setSort('newest')}
+      />
+      <Chip
+        label={t('learnerExplore.sort.popular')}
+        selected={sort === 'popular'}
+        onPress={() => setSort('popular')}
+      />
+    </View>
+  )
 
   return (
     <Screen bottomInset={tabBarInset}>
@@ -46,31 +67,43 @@ export default function Courses() {
         {!searching ? <TeacherIntro /> : null}
 
         <View style={{ gap: theme.space[3] }}>
-          <LanguageSwitch />
+          {/* One line on a wide page: the search takes what the sort order and language leave. */}
           <View
             style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: theme.space[3],
-              height: theme.sizes.controlLg,
-              paddingHorizontal: theme.space[4],
-              borderRadius: theme.radii.control,
-              borderWidth: 1,
-              borderColor: theme.colors.borderStrong,
-              backgroundColor: theme.colors.surface,
+              flexDirection: isLg ? 'row' : 'column',
+              alignItems: isLg ? 'center' : 'stretch',
+              gap: isLg ? theme.space[5] : theme.space[3],
             }}
           >
-            <Search size={20} color={theme.colors.inkTertiary} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder={t('learnerExplore.search.placeholder')}
-              placeholderTextColor={theme.colors.inkTertiary}
-              style={[theme.text.body, { flex: 1, color: theme.colors.ink, paddingVertical: 0 }]}
-              returnKeyType="search"
-              maxLength={100}
-              accessibilityLabel={t('learnerExplore.search.label')}
-            />
+            {isLg ? null : <LanguageSwitch />}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space[3],
+                height: theme.sizes.controlLg,
+                ...(isLg ? { flex: 1 } : {}),
+                paddingHorizontal: theme.space[4],
+                borderRadius: theme.radii.control,
+                borderWidth: 1,
+                borderColor: theme.colors.borderStrong,
+                backgroundColor: theme.colors.surface,
+              }}
+            >
+              <Search size={20} color={theme.colors.inkTertiary} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder={t('learnerExplore.search.placeholder')}
+                placeholderTextColor={theme.colors.inkTertiary}
+                style={[theme.text.body, { flex: 1, color: theme.colors.ink, paddingVertical: 0 }]}
+                returnKeyType="search"
+                maxLength={100}
+                accessibilityLabel={t('learnerExplore.search.label')}
+              />
+            </View>
+            {isLg ? sortChips : null}
+            {isLg ? <LanguageSwitch /> : null}
           </View>
           {/* Chips only help when the teacher's courses are of more than one kind. */}
           {(categories.data?.length ?? 0) > 1 ? (
@@ -118,24 +151,13 @@ export default function Courses() {
                       },
                     )}
             </Text>
-            <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
-              <Chip
-                label={t('learnerExplore.sort.newest')}
-                selected={sort === 'newest'}
-                onPress={() => setSort('newest')}
-              />
-              <Chip
-                label={t('learnerExplore.sort.popular')}
-                selected={sort === 'popular'}
-                onPress={() => setSort('popular')}
-              />
-            </View>
+            {isLg ? null : sortChips}
           </View>
         </View>
 
         {courses.isPending ? (
           <Grid columns={columns} gap={theme.space[5]}>
-            {['a', 'b', 'c'].map((k) => (
+            {['a', 'b', 'c', 'd', 'e', 'f'].slice(0, Math.max(3, columns)).map((k) => (
               <Card key={k} padded={false}>
                 <Skeleton height={180} radius={0} />
                 <View style={{ padding: theme.space[4], gap: theme.space[2] }}>

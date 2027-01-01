@@ -23,10 +23,11 @@ import { ApiError, useErrorMessage } from '@/lib/api-error'
 import { fetchClassCheckout, startClassCheckout } from '@/lib/catalog'
 import { formatBlockTime, formatClassInstant } from '@/lib/classes'
 import { usePreferences } from '@/lib/preferences'
+import { useBreakpoint } from '@/lib/responsive'
 import { useSession } from '@/lib/session'
 import { webBaseUrl } from '@/lib/web-url'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Button, Card, EmptyState, Input, Screen, Skeleton, Text } from '@/ui'
+import { Button, Card, EmptyState, Grid, Input, Screen, Skeleton, Split, Text } from '@/ui'
 
 /**
  * The refund terms (docs/terms/class-refund-terms.md), section by section, in the order of that
@@ -224,7 +225,7 @@ export default function ClassCheckout() {
       : null
 
   return (
-    <Screen maxWidth={640}>
+    <Screen>
       <View style={{ gap: theme.space[5] }}>
         <Pressable
           onPress={() =>
@@ -242,79 +243,91 @@ export default function ClassCheckout() {
         {!view || !q ? (
           <Skeleton height={320} radius={theme.radii.card} />
         ) : (
-          <>
-            <ClassSummary view={view} />
+          // The terms stay over the button that accepts them, whatever the width.
+          <Split
+            asideFirst
+            aside={
+              <>
+                <ClassSummary view={view} />
 
-            <Card style={{ gap: theme.space[4] }}>
-              <View style={{ gap: theme.space[2] }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-                  <Tag size={16} color={theme.colors.inkTertiary} />
-                  <Text variant="smallStrong" tone="secondary">
-                    {t('learnerCheckout.promo.label')}
-                  </Text>
-                </View>
-                <View
-                  style={{ flexDirection: 'row', gap: theme.space[2], alignItems: 'flex-start' }}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Input
-                      testID="class-checkout-promo"
-                      value={promo}
-                      onChangeText={setPromo}
-                      placeholder={t('learnerCheckout.promo.placeholder')}
-                      autoCapitalize="characters"
-                      autoCorrect={false}
-                      error={promoError !== null ? wordError(promoError) : null}
-                      onSubmitEditing={applyPromo}
+                <Card style={{ gap: theme.space[4] }}>
+                  <View style={{ gap: theme.space[2] }}>
+                    <View
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
+                    >
+                      <Tag size={16} color={theme.colors.inkTertiary} />
+                      <Text variant="smallStrong" tone="secondary">
+                        {t('learnerCheckout.promo.label')}
+                      </Text>
+                    </View>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        gap: theme.space[2],
+                        alignItems: 'flex-start',
+                      }}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Input
+                          testID="class-checkout-promo"
+                          value={promo}
+                          onChangeText={setPromo}
+                          placeholder={t('learnerCheckout.promo.placeholder')}
+                          autoCapitalize="characters"
+                          autoCorrect={false}
+                          error={promoError !== null ? wordError(promoError) : null}
+                          onSubmitEditing={applyPromo}
+                        />
+                      </View>
+                      <Button
+                        testID="class-checkout-apply"
+                        label={
+                          view.quote.promo
+                            ? t('learnerCheckout.promo.update')
+                            : t('learnerCheckout.promo.apply')
+                        }
+                        variant="secondary"
+                        onPress={applyPromo}
+                        loading={applying}
+                      />
+                    </View>
+                    {view.quote.promo ? (
+                      <Text variant="small" tone="success">
+                        {view.quote.promo.type === 'percent'
+                          ? t('learnerCheckout.promo.appliedPercent', {
+                              code: view.quote.promo.code,
+                              percent: view.quote.promo.value,
+                            })
+                          : t('learnerCheckout.promo.appliedAmount', {
+                              code: view.quote.promo.code,
+                              amount: formatSgd(view.quote.promo.value),
+                            })}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={{ height: 1, backgroundColor: theme.colors.border }} />
+                  <View style={{ gap: theme.space[2] }}>
+                    <Row
+                      label={t('learnerCheckout.class.row.price')}
+                      value={formatSgd(q.listPriceCents)}
+                    />
+                    {q.discountCents > 0 ? (
+                      <Row
+                        label={t('learnerCheckout.row.discount')}
+                        value={`−${formatSgd(q.discountCents)}`}
+                        tone="success"
+                      />
+                    ) : null}
+                    <Row
+                      label={t('learnerCheckout.row.total')}
+                      value={formatSgd(q.amountCents)}
+                      strong
                     />
                   </View>
-                  <Button
-                    testID="class-checkout-apply"
-                    label={
-                      view.quote.promo
-                        ? t('learnerCheckout.promo.update')
-                        : t('learnerCheckout.promo.apply')
-                    }
-                    variant="secondary"
-                    onPress={applyPromo}
-                    loading={applying}
-                  />
-                </View>
-                {view.quote.promo ? (
-                  <Text variant="small" tone="success">
-                    {view.quote.promo.type === 'percent'
-                      ? t('learnerCheckout.promo.appliedPercent', {
-                          code: view.quote.promo.code,
-                          percent: view.quote.promo.value,
-                        })
-                      : t('learnerCheckout.promo.appliedAmount', {
-                          code: view.quote.promo.code,
-                          amount: formatSgd(view.quote.promo.value),
-                        })}
-                  </Text>
-                ) : null}
-              </View>
-              <View style={{ height: 1, backgroundColor: theme.colors.border }} />
-              <View style={{ gap: theme.space[2] }}>
-                <Row
-                  label={t('learnerCheckout.class.row.price')}
-                  value={formatSgd(q.listPriceCents)}
-                />
-                {q.discountCents > 0 ? (
-                  <Row
-                    label={t('learnerCheckout.row.discount')}
-                    value={`−${formatSgd(q.discountCents)}`}
-                    tone="success"
-                  />
-                ) : null}
-                <Row
-                  label={t('learnerCheckout.row.total')}
-                  value={formatSgd(q.amountCents)}
-                  strong
-                />
-              </View>
-            </Card>
-
+                </Card>
+              </>
+            }
+          >
             <RefundTerms view={view} />
 
             <Card style={{ gap: theme.space[3] }}>
@@ -373,7 +386,7 @@ export default function ClassCheckout() {
                 )}
               </Text>
             </Card>
-          </>
+          </Split>
         )}
       </View>
     </Screen>
@@ -469,6 +482,7 @@ function ClassFacts({ item, heading }: { item: ClassForSale; heading: string }) 
 function RefundTerms({ view }: { view: ClassCheckoutView }) {
   const theme = useTheme()
   const { t, locale } = usePreferences()
+  const { is2xl } = useBreakpoint()
   const first = view.class.blocks[0]
   const zoned = { timeZone: view.class.timeZone, locale }
   return (
@@ -486,26 +500,28 @@ function RefundTerms({ view }: { view: ClassCheckoutView }) {
           })}
         </Text>
       ) : null}
-      {TERMS.map((section) => (
-        <View key={section.title} style={{ gap: theme.space[1] }}>
-          <Text variant="smallStrong" tone="secondary">
-            {t(section.title)}
-          </Text>
-          {section.terms.map((key) => {
-            const n = NUMBERED[key]
-            return (
-              <View key={key} style={{ flexDirection: 'row', gap: theme.space[2] }}>
-                <Text variant="small" tone="tertiary" style={{ minWidth: 20 }}>
-                  {n ? `${n}.` : '•'}
-                </Text>
-                <Text variant="small" tone="secondary" style={{ flex: 1 }}>
-                  {t(key)}
-                </Text>
-              </View>
-            )
-          })}
-        </View>
-      ))}
+      <Grid columns={is2xl ? 2 : 1} gap={theme.space[5]}>
+        {TERMS.map((section) => (
+          <View key={section.title} style={{ gap: theme.space[1] }}>
+            <Text variant="smallStrong" tone="secondary">
+              {t(section.title)}
+            </Text>
+            {section.terms.map((key) => {
+              const n = NUMBERED[key]
+              return (
+                <View key={key} style={{ flexDirection: 'row', gap: theme.space[2] }}>
+                  <Text variant="small" tone="tertiary" style={{ minWidth: 20 }}>
+                    {n ? `${n}.` : '•'}
+                  </Text>
+                  <Text variant="small" tone="secondary" style={{ flex: 1 }}>
+                    {t(key)}
+                  </Text>
+                </View>
+              )
+            })}
+          </View>
+        ))}
+      </Grid>
     </Card>
   )
 }

@@ -45,7 +45,7 @@ import { ProfilesService } from '../services/profiles.service'
  *
  * Content routes (course details, lessons, artefacts, quizzes) ask for `profile.read` here and
  * leave the rest to `CoursesService`, because the capability depends on the course's status:
- * `course.editDraft` for a draft or rejected course; for a live one `course.editLive`, or
+ * `course.editDraft` for a draft; for a live one `course.editLive`, or
  * `course.proposeLiveEdit` for edits that wait in a change set.
  *
  * Member routes ask for `members.manageWriters` here, and `MembersService` asks for
@@ -76,7 +76,7 @@ export const teachRoutes = (deps: Deps) => {
         return c.json({ items }, 200)
       })
       .post('/apply', requireUser(), validate('json', personalApplicationSchema), async (c) => {
-        const profile = await profiles.apply(ensureUser(c.get('user')), c.req.valid('json'))
+        const profile = await profiles.open(ensureUser(c.get('user')), c.req.valid('json'))
         return c.json({ profile }, 200)
       })
       // A company applies. Anyone signed in can, whatever other profiles they have.
@@ -85,7 +85,7 @@ export const teachRoutes = (deps: Deps) => {
         requireUser(),
         validate('json', corporateApplicationSchema),
         async (c) => {
-          const profile = await profiles.applyCorporate(
+          const profile = await profiles.openCorporate(
             ensureUser(c.get('user')),
             c.req.valid('json'),
           )
@@ -119,14 +119,14 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ profile }, 200)
         },
       )
-      // Resubmitting a company's application. `profile.edit` lets the request in; the service
-      // lets only the owner through, and only while the profile is not approved.
+      // Opening a company profile that is still closed (ADR 017). `profile.edit` lets the request in;
+      // the service lets only the owner through, and only while the profile is closed.
       .put(
         '/profiles/:profileId/apply/corporate',
         on('profile.edit'),
         validate('json', corporateApplicationSchema),
         async (c) => {
-          const profile = await profiles.reapplyCorporate(
+          const profile = await profiles.reopenCorporate(
             ensureUser(c.get('user')),
             ensureActor(c.get('actor')),
             c.req.valid('json'),
@@ -167,7 +167,7 @@ export const teachRoutes = (deps: Deps) => {
       )
       // ── members and invitations ──
       .get('/profiles/:profileId/members', on('members.read'), async (c) =>
-        c.json(await members.list(ensureActor(c.get('actor'))), 200),
+        c.json(await members.list(ensureActor(c.get('actor')).profileId), 200),
       )
       .post(
         '/profiles/:profileId/invitations',
@@ -332,10 +332,15 @@ export const teachRoutes = (deps: Deps) => {
         await courses.remove(ensureActor(c.get('actor')), c.req.param('id'))
         return c.json({ ok: true }, 200)
       })
-      .post('/profiles/:profileId/courses/:id/submit', on('course.submit'), courseId, async (c) => {
-        const course = await courses.submit(ensureActor(c.get('actor')), c.req.param('id'))
-        return c.json({ course }, 200)
-      })
+      .post(
+        '/profiles/:profileId/courses/:id/publish',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.publish(ensureActor(c.get('actor')), c.req.param('id'))
+          return c.json({ course }, 200)
+        },
+      )
       .post(
         '/profiles/:profileId/courses/:id/lessons',
         on('profile.read'),

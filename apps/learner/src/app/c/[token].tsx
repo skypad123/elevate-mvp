@@ -7,7 +7,7 @@ import { formatDate } from '@/lib/format'
 import { useCertificateVerification } from '@/lib/learning'
 import { usePreferences } from '@/lib/preferences'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Button, EmptyState, Logo, Screen, Skeleton, Text } from '@/ui'
+import { Button, EmptyState, Logo, Screen, Skeleton, Split, Text } from '@/ui'
 
 /** The course is on its teacher's own site, another address than this page's. */
 function openCourse(url: string) {
@@ -81,21 +81,26 @@ export default function VerifyCertificate() {
             )}
           </Text>
         </View>
-        <CertificateCard certificate={certificate} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
-          <CertificateActions certificate={certificate} share={false} />
-          <Button
-            label={t('learnerCertificate.verify.viewCourse')}
-            variant="ghost"
-            onPress={() => openCourse(`${courseUrl}?lang=${locale}`)}
-          />
-        </View>
+        <Split
+          aside={
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
+              <CertificateActions certificate={certificate} share={false} />
+              <Button
+                label={t('learnerCertificate.verify.viewCourse')}
+                variant="ghost"
+                onPress={() => openCourse(`${courseUrl}?lang=${locale}`)}
+              />
+            </View>
+          }
+        >
+          <CertificateCard certificate={certificate} />
+        </Split>
       </View>
     )
   }
 
   return (
-    <Screen maxWidth={760}>
+    <Screen>
       <View style={{ gap: theme.space[6] }}>
         <Logo size="sm" />
         {body}

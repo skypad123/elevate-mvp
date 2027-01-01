@@ -110,14 +110,15 @@ Create two endpoints in Dashboard → Developers → Webhooks, both pointing at
 ## 7. Company accounts and the legal-name check
 
 - A corporate profile's payout account is created with `business_type: company`. It becomes
-  `active` only when Stripe allows charges **and** Support has recorded that the legal name on the
-  Stripe account matches the company Elevate approved. Either can come first.
+  `active` when Stripe allows charges, like a person's account. Support's check does not come
+  first (ADR 017): it is there to stop a company whose names turn out not to match.
 - **The check** is on the profile's page in Support ("Legal-name check"): the name Stripe holds
   beside the company's legal name and UEN. Record "Names match", or "Names do not match" with a
   note; the note is emailed to the owner. When Stripe's API returns no legal name, open the
   account in Stripe ("Open in Stripe"), type the name the dashboard shows, and record the decision.
   The page shows the last decision and its note. If the company later changes its details in
-  Stripe, record "Names no longer match": the account goes back to `onboarding` and selling stops.
+  Stripe, record "Names no longer match". A recorded mismatch puts the account at `onboarding` and
+  selling stops until a match is recorded.
 - **API:** `GET` and `POST /api/support/profiles/:id/payout-account/name-check`, body
   `{ match, source: 'api' | 'dashboard', stripeLegalName?, note? }`. Each decision is audited as
   `payout_account.name_check`.

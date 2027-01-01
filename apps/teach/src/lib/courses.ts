@@ -130,9 +130,9 @@ export function useCourseActions(courseId: string) {
             await scoped.courses[':id'].price.$put({ param: course, json: { priceCents } }),
           )
         }),
-      submitCourse: () =>
-        run('Could not submit', async () =>
-          unwrap(await scoped.courses[':id'].submit.$post({ param: course })),
+      publishCourse: () =>
+        run('Could not publish', async () =>
+          unwrap(await scoped.courses[':id'].publish.$post({ param: course })),
         ),
       addLesson: (title = 'Untitled lesson') =>
         run('Could not add lesson', async () =>

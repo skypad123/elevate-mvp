@@ -176,8 +176,8 @@ export function ChangeSetReview({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-      <div className="space-y-6">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]">
+      <div className="min-w-0 space-y-6">
         {changeSet.conflicts.length > 0 ? (
           <Card as="section" className="space-y-4 border-warning">
             <CardHeader
@@ -262,8 +262,9 @@ export function ChangeSetReview({
         </section>
       </div>
 
-      {/* Sticky beside a long list on wide screens; above the list on narrow ones. */}
-      <div className="order-first space-y-6 lg:sticky lg:top-6 lg:order-none lg:self-start">
+      {/* Sticky beside a long list on wide screens; above the list on narrow ones, which is why
+          this is not a `WithAside`. */}
+      <div className="order-first space-y-6 lg:sticky lg:top-6 lg:order-none">
         <Card as="section" className="space-y-4">
           <CardHeader
             title={t('changes.decide.title')}

@@ -28,7 +28,11 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - `react-router` stays on 7.x (8.x needs a newer React than Expo ships). `typescript` stays `~6.0.3`.
 - Every API handler returns `c.json(body, 200)` with an explicit status so RPC response types narrow.
 - Money is integer cents; the only fee computation lives in `packages/core/src/domain/money.ts`.
-- Course status can reach `live` only through the Support approve route.
+- Nobody at Elevate vets a teaching profile or a course (ADR 017). Sending the form opens the profile
+  (`approved`), and a course reaches `live` only through Teach's publish route (`course.publish`,
+  `CoursesService.publish`), which needs the readiness checklist to pass. Nothing takes it back.
+- In Support a teaching profile is called an organisation. Support's own staff are managed in its
+  Settings, by a `super_admin`; People lists everyone else.
 - Brand colour as text/icon is `text-brand-fg`; as a fill it is `bg-brand` + `text-brand-ink`.
   Never `text-brand`. The green is the learner app's. Teach is all blue and Support all
   yellow-orange (`portalPalettes`): nothing in a portal is green, and red is only for errors and
@@ -38,6 +42,11 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - One typeface: no `font-display`, no capitals for labels, `font-mono` for code and machine ids only.
   Figures line up with `tabular-nums`. Component sizes come from `sizes` in `packages/tokens`
   (`h-control-md`, `size-avatar-lg`). See `docs/adr/015-*`.
+- No page has a maximum width (ADR 015). A portal page is built from `WithAside`, `StatGrid`,
+  `CardGrid`, `Columns`, `FormSection`, `FieldGrid`, `Toolbar` and `DescriptionList spread` in
+  `packages/web-ui`; a learner page from `Split` and `Grid` with `columnsFor`. Running text takes
+  `max-w-reading` (`readingMaxWidth`). A grid starts with `grid-cols-1`, so that a long word or a
+  wide field cannot push it past a phone's edge. `maxWidth` on `Screen` is for one short form or message.
 - New user preference = a field with a `.default()` in `packages/core/src/contracts/preferences.ts`
   plus a row in `PreferenceRows` (web) and the learner Profile card.
 - Translated pages (the whole learner app, navigation, Settings/Preferences/Profile, the Teach
@@ -73,8 +82,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   `MediaService.getProfileAsset(profileId, id)`, so one profile's media cannot go on another's
   course; uploads for a course send `profileId`.
 - A payout account's status is decided only by `ConnectService.applyAccountState` (via
-  `payoutStatus`): a company account needs a recorded legal-name match as well as charges. A
-  profile's owner changes only through `RecoveryService` (Support, `super_admin`).
+  `payoutStatus`): it is active when Stripe allows charges, unless Support has recorded that a
+  company's legal name does not match (`name_mismatch_at`). A profile's owner changes only through `RecoveryService` (Support, `super_admin`).
 - Text that a person typed (names, titles, notes) goes into an email only through `simpleEmail`,
   which escapes it. Invitations reach addresses that are not Elevate users yet.
 - There is no shared student site: each approved profile has its own course site at
@@ -86,8 +95,7 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   case in `apps/api/test/course-sites.test.ts`.
 - A link that a learner gets is built with `profileSiteUrl(deps, profileId)`, never from
   `LEARNER_URL`. The one exception is a certificate's verify link, which is printed.
-- `profiles.site_slug` is written only by the application, Support's approval and Support's change of
-  address, all in `ProfilesService`. Whether a name is allowed is `siteSlugProblem` in
+- `profiles.site_slug` is written only when a profile opens and by Support's change of address, both in `ProfilesService`. Whether a name is allowed is `siteSlugProblem` in
   `packages/core/src/domain/site.ts`; a new hostname under the learner domain also goes in
   `RESERVED_SITE_SLUGS` there.
 - Learner emails: the receipt, certificate, refund and second-payment refund emails, the class

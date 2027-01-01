@@ -14,13 +14,11 @@ export const domainZh = {
   'profileType.personal': '个人',
   'profileType.corporate': '公司',
 
-  'status.profile.applied': '已申请',
-  'status.profile.approved': '已批准',
-  'status.profile.rejected': '已拒绝',
+  'status.profile.applied': '未开放',
+  'status.profile.approved': '已开放',
+  'status.profile.rejected': '未开放',
   'status.course.draft': '草稿',
-  'status.course.pending_review': '待审核',
   'status.course.live': '已上线',
-  'status.course.rejected': '已拒绝',
   'status.payout.onboarding': '开通中',
   'status.payout.active': '已启用',
 

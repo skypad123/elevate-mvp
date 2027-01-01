@@ -31,6 +31,7 @@ import {
   THead,
   TR,
   useToast,
+  WithAside,
 } from '@elevate/web-ui'
 import { ApiError, errorMessage } from '@elevate/web-ui/portal'
 import { ArrowLeft, Ban, Lock, Pencil, Send, Trash2, UserRoundCog } from 'lucide-react'
@@ -379,16 +380,112 @@ function ClassView({ detail }: { detail: ClassDetail }) {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="min-w-0 space-y-6">
-          <section className="space-y-3">
-            <h2 className="text-h3 text-ink">Check-in mix</h2>
-            <p className="text-small text-ink-secondary">
-              Each learner counted once per block, over the blocks whose check-in has opened.
-            </p>
-            <MixCards mix={detail.mix} />
-          </section>
+      <div className="space-y-8">
+        <section className="space-y-3">
+          <h2 className="text-h3 text-ink">Check-in mix</h2>
+          <p className="text-small text-ink-secondary">
+            Each learner counted once per block, over the blocks whose check-in has opened.
+          </p>
+          <MixCards mix={detail.mix} />
+        </section>
 
+        <WithAside
+          aside={
+            <>
+              <Card as="section">
+                <CardHeader title="Plan" />
+                <p className="text-small text-ink">
+                  {coverageLine(detail.plan.lessons, detail.plan.courseLessons)}.
+                </p>
+                <p className="mt-1 text-small text-ink-secondary">{filesLine(detail.plan.files)}</p>
+                <div className="mt-4">
+                  <Button asChild variant="secondary" size="sm">
+                    <Link to={path(`/classes/${detail.id}/plan`)}>
+                      {manages && !cancelled ? 'Plan lessons and files' : 'View plan'}
+                    </Link>
+                  </Button>
+                </div>
+              </Card>
+              {remote ? <JoiningDetailsCard detail={detail} /> : null}
+              <Card as="section">
+                <CardHeader title="Details" />
+                <DescriptionList
+                  items={[
+                    { label: 'Course', value: detail.courseTitle },
+                    { label: 'Delivery', value: DELIVERY_LABEL[detail.delivery] },
+                    ...(detail.delivery === 'in_person'
+                      ? [
+                          {
+                            label: 'Venue',
+                            value:
+                              detail.status === 'published' && detail.venueAddress ? (
+                                <>
+                                  {detail.venueAddress}
+                                  <span className="block text-note text-ink-tertiary">
+                                    Public: the course page shows this address to everyone.
+                                  </span>
+                                </>
+                              ) : (
+                                detail.venueAddress || 'No address yet'
+                              ),
+                          },
+                          {
+                            label: 'Venue position',
+                            value: detail.venue
+                              ? `Set ${formatClassInstant(detail.venue.setAt, zone)}, accurate to ${Math.round(detail.venue.accuracyM)} m`
+                              : 'Not set. The instructor sets it from the roster screen, at the venue.',
+                          },
+                        ]
+                      : []),
+                    {
+                      label: 'Seats',
+                      value: `${detail.enrolledCount} enrolled of ${detail.seats}${
+                        detail.seatsTaken > detail.enrolledCount
+                          ? ` (${detail.seatsTaken} taken, counting learners paying now)`
+                          : ''
+                      }`,
+                    },
+                    ...(detail.status === 'published'
+                      ? [{ label: 'On sale', value: detail.notOnSaleReason ? 'No' : 'Yes' }]
+                      : []),
+                    { label: 'Instructor', value: detail.instructor.displayName },
+                    { label: 'Time zone', value: `${zoneLabel(zone)} (${zone})` },
+                    ...(detail.publishedAt
+                      ? [
+                          {
+                            label: 'Published',
+                            value: formatClassInstant(detail.publishedAt, zone),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+                {manages && !cancelled ? (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={UserRoundCog}
+                      onClick={() => setReassigning(true)}
+                    >
+                      Change instructor
+                    </Button>
+                    {draft ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={Trash2}
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        Delete draft
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </Card>
+            </>
+          }
+        >
           <section className="space-y-3">
             <h2 className="text-h3 text-ink">Blocks</h2>
             <Table>
@@ -440,100 +537,12 @@ function ClassView({ detail }: { detail: ClassDetail }) {
               </TBody>
             </Table>
           </section>
+        </WithAside>
 
-          {readsSeats ? <SeatsSection detail={detail} seats={seats} /> : null}
+        {/* The widest table on the page, so it has the whole row. */}
+        {readsSeats ? <SeatsSection detail={detail} seats={seats} /> : null}
 
-          {can('attendance.review') ? <DisputesSection detail={detail} /> : null}
-        </div>
-
-        <div className="space-y-6">
-          <Card as="section">
-            <CardHeader title="Plan" />
-            <p className="text-small text-ink">
-              {coverageLine(detail.plan.lessons, detail.plan.courseLessons)}.
-            </p>
-            <p className="mt-1 text-small text-ink-secondary">{filesLine(detail.plan.files)}</p>
-            <div className="mt-4">
-              <Button asChild variant="secondary" size="sm">
-                <Link to={path(`/classes/${detail.id}/plan`)}>
-                  {manages && !cancelled ? 'Plan lessons and files' : 'View plan'}
-                </Link>
-              </Button>
-            </div>
-          </Card>
-          {remote ? <JoiningDetailsCard detail={detail} /> : null}
-          <Card as="section">
-            <CardHeader title="Details" />
-            <DescriptionList
-              items={[
-                { label: 'Course', value: detail.courseTitle },
-                { label: 'Delivery', value: DELIVERY_LABEL[detail.delivery] },
-                ...(detail.delivery === 'in_person'
-                  ? [
-                      {
-                        label: 'Venue',
-                        value:
-                          detail.status === 'published' && detail.venueAddress ? (
-                            <>
-                              {detail.venueAddress}
-                              <span className="block text-note text-ink-tertiary">
-                                Public: the course page shows this address to everyone.
-                              </span>
-                            </>
-                          ) : (
-                            detail.venueAddress || 'No address yet'
-                          ),
-                      },
-                      {
-                        label: 'Venue position',
-                        value: detail.venue
-                          ? `Set ${formatClassInstant(detail.venue.setAt, zone)}, accurate to ${Math.round(detail.venue.accuracyM)} m`
-                          : 'Not set. The instructor sets it from the roster screen, at the venue.',
-                      },
-                    ]
-                  : []),
-                {
-                  label: 'Seats',
-                  value: `${detail.enrolledCount} enrolled of ${detail.seats}${
-                    detail.seatsTaken > detail.enrolledCount
-                      ? ` (${detail.seatsTaken} taken, counting learners paying now)`
-                      : ''
-                  }`,
-                },
-                ...(detail.status === 'published'
-                  ? [{ label: 'On sale', value: detail.notOnSaleReason ? 'No' : 'Yes' }]
-                  : []),
-                { label: 'Instructor', value: detail.instructor.displayName },
-                { label: 'Time zone', value: `${zoneLabel(zone)} (${zone})` },
-                ...(detail.publishedAt
-                  ? [{ label: 'Published', value: formatClassInstant(detail.publishedAt, zone) }]
-                  : []),
-              ]}
-            />
-            {manages && !cancelled ? (
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon={UserRoundCog}
-                  onClick={() => setReassigning(true)}
-                >
-                  Change instructor
-                </Button>
-                {draft ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    icon={Trash2}
-                    onClick={() => setConfirmDelete(true)}
-                  >
-                    Delete draft
-                  </Button>
-                ) : null}
-              </div>
-            ) : null}
-          </Card>
-        </div>
+        {can('attendance.review') ? <DisputesSection detail={detail} /> : null}
       </div>
 
       <Dialog
@@ -567,7 +576,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
 
 function MixCards({ mix }: { mix: CheckInMix }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-7">
       <StatCard label="Enrolled" value={mix.enrolled} />
       {(Object.keys(MIX_LABEL) as (keyof typeof MIX_LABEL)[]).map((key) => (
         <StatCard key={key} label={MIX_LABEL[key]} value={mix[key]} />
@@ -739,7 +748,7 @@ function DisputesSection({ detail }: { detail: ClassDetail }) {
       ) : disputes.data.length === 0 ? (
         <p className="text-small text-ink-tertiary">No disputes.</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2 3xl:grid-cols-3">
           {disputes.data.map((d) => (
             <li key={d.disputeEventId}>
               <Card className="space-y-2">

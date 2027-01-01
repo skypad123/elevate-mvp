@@ -523,7 +523,7 @@ describe('onboarding and activation', () => {
     expect(restored?.activatedAt?.getTime()).toBe(account?.activatedAt?.getTime())
   })
 
-  it('keeps a company account onboarding until its name has been checked', async () => {
+  it('opens a company account, which can be paid once Stripe enables charges', async () => {
     const company = await t.createProfile('company-owner@example.com', {
       displayName: 'Kiln Collective Pte Ltd',
       type: 'corporate',
@@ -540,6 +540,6 @@ describe('onboarding and activation', () => {
     )
     await t.stripeWebhook(t.payments.enableAccount(account?.stripeAccountId as string))
     const status = await t.api('GET', path('/stripe/status'), { token })
-    expect(status.body.stripe).toMatchObject({ status: 'onboarding', chargesEnabled: true })
+    expect(status.body.stripe).toMatchObject({ status: 'active', chargesEnabled: true })
   })
 })

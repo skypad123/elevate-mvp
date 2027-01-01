@@ -32,6 +32,7 @@ import {
   THead,
   TR,
   useToast,
+  WithAside,
 } from '@elevate/web-ui'
 import { errorMessage, usePortalAuth } from '@elevate/web-ui/portal'
 import { useQueryClient } from '@tanstack/react-query'
@@ -221,10 +222,45 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
         }
       />
       {cancelling ? <ElevateCancelDialog c={c} onClose={() => setCancelling(false)} /> : null}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <WithAside
+        aside={
+          <Card as="section">
+            <CardHeader
+              title="Venue position"
+              description={
+                c.delivery === 'remote'
+                  ? 'A remote class asks for no location.'
+                  : 'Set from the instructor’s device. Check-ins measure against the venue as it was at that moment.'
+              }
+            />
+            {c.delivery === 'remote' ? null : c.venue ? (
+              <DescriptionList
+                items={[
+                  {
+                    label: 'Position',
+                    value: (
+                      <span className="tabular-nums">
+                        {c.venue.lat.toFixed(5)}, {c.venue.lng.toFixed(5)}
+                      </span>
+                    ),
+                  },
+                  { label: 'Accuracy', value: metres(c.venue.accuracyM) },
+                  { label: 'Radius', value: metres(c.venue.radiusM) },
+                  { label: 'Set', value: time(c.venue.setAt) },
+                ]}
+              />
+            ) : (
+              <p className="text-small text-warning">
+                Not set. The code screen shows no code until the instructor sets it.
+              </p>
+            )}
+          </Card>
+        }
+      >
         <Card as="section">
           <CardHeader title="Class" />
           <DescriptionList
+            spread
             items={[
               { label: 'Profile', value: c.profile.displayName },
               { label: 'Course', value: c.courseTitle },
@@ -245,38 +281,7 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
             ]}
           />
         </Card>
-        <Card as="section">
-          <CardHeader
-            title="Venue position"
-            description={
-              c.delivery === 'remote'
-                ? 'A remote class asks for no location.'
-                : 'Set from the instructor’s device. Check-ins measure against the venue as it was at that moment.'
-            }
-          />
-          {c.delivery === 'remote' ? null : c.venue ? (
-            <DescriptionList
-              items={[
-                {
-                  label: 'Position',
-                  value: (
-                    <span className="tabular-nums">
-                      {c.venue.lat.toFixed(5)}, {c.venue.lng.toFixed(5)}
-                    </span>
-                  ),
-                },
-                { label: 'Accuracy', value: metres(c.venue.accuracyM) },
-                { label: 'Radius', value: metres(c.venue.radiusM) },
-                { label: 'Set', value: time(c.venue.setAt) },
-              ]}
-            />
-          ) : (
-            <p className="text-small text-warning">
-              Not set. The code screen shows no code until the instructor sets it.
-            </p>
-          )}
-        </Card>
-      </div>
+      </WithAside>
 
       <section className="mt-8">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -411,10 +416,11 @@ function BlockBody({ b, time }: { b: SupportClassBlock; time: (iso: string | nul
 
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <Card as="section">
           <CardHeader title="Times" description={`In ${b.class.timeZone}.`} />
           <DescriptionList
+            spread
             items={[
               { label: 'Starts', value: time(b.block.startsAt) },
               { label: 'Ends', value: time(b.block.endsAt) },
@@ -435,6 +441,7 @@ function BlockBody({ b, time }: { b: SupportClassBlock; time: (iso: string | nul
             description="Counted when this page was read. Refresh to count again."
           />
           <DescriptionList
+            spread
             items={REFUSAL_REASONS.map((reason) => ({
               label: refusalLabel[reason],
               value: (

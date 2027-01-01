@@ -11,8 +11,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { ApiError, useErrorMessage } from '@/lib/api-error'
 import { usePreferences } from '@/lib/preferences'
+import { useBreakpoint } from '@/lib/responsive'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Badge, Button, Card, Text } from '@/ui'
+import { Badge, Button, Card, Grid, Text } from '@/ui'
 
 type QuizArtefact = Extract<ArtefactContentView, { type: 'quiz' }>
 type Phase =
@@ -152,6 +153,8 @@ export function QuizRunner({
     void submitRef.current()
   }, [secondsLeft, takingId, busy])
 
+  // Two questions beside each other where each still has the width of a laptop's lesson.
+  const columns = useBreakpoint().is2xl ? 2 : 1
   const total = artefact.quiz?.questions.length ?? 0
   const answered = useMemo(
     () => (phase.kind === 'taking' ? phase.quiz.questions.filter((q) => answers[q.id]).length : 0),
@@ -261,61 +264,63 @@ export function QuizRunner({
             </View>
           ) : null}
         </View>
-        {phase.quiz.questions.map((q, i) => (
-          <Card key={q.id} style={{ gap: theme.space[3] }}>
-            <Text variant="h3">
-              {t('learnerLearn.numbered', { number: i + 1, title: q.prompt })}
-            </Text>
-            <View style={{ gap: theme.space[2] }}>
-              {q.options.map((o) => {
-                const selected = answers[q.id] === o.id
-                return (
-                  <Pressable
-                    key={o.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    onPress={() => setAnswers((a) => ({ ...a, [q.id]: o.id }))}
-                    style={({ pressed }) => ({
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: theme.space[3],
-                      padding: theme.space[3],
-                      borderRadius: theme.radii.control,
-                      borderWidth: 1,
-                      borderColor: selected ? theme.colors.brandFg : theme.colors.border,
-                      backgroundColor: selected ? theme.colors.brandTint : theme.colors.surface,
-                      opacity: pressed ? 0.85 : 1,
-                    })}
-                  >
-                    <View
-                      style={{
-                        width: 18,
-                        height: 18,
-                        borderRadius: 9,
-                        borderWidth: 2,
-                        borderColor: selected ? theme.colors.brandFg : theme.colors.borderStrong,
+        <Grid columns={columns} gap={theme.space[4]}>
+          {phase.quiz.questions.map((q, i) => (
+            <Card key={q.id} style={{ gap: theme.space[3] }}>
+              <Text variant="h3">
+                {t('learnerLearn.numbered', { number: i + 1, title: q.prompt })}
+              </Text>
+              <View style={{ gap: theme.space[2] }}>
+                {q.options.map((o) => {
+                  const selected = answers[q.id] === o.id
+                  return (
+                    <Pressable
+                      key={o.id}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected }}
+                      onPress={() => setAnswers((a) => ({ ...a, [q.id]: o.id }))}
+                      style={({ pressed }) => ({
+                        flexDirection: 'row',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
+                        gap: theme.space[3],
+                        padding: theme.space[3],
+                        borderRadius: theme.radii.control,
+                        borderWidth: 1,
+                        borderColor: selected ? theme.colors.brandFg : theme.colors.border,
+                        backgroundColor: selected ? theme.colors.brandTint : theme.colors.surface,
+                        opacity: pressed ? 0.85 : 1,
+                      })}
                     >
-                      {selected ? (
-                        <View
-                          style={{
-                            width: 8,
-                            height: 8,
-                            borderRadius: 4,
-                            backgroundColor: theme.colors.brandFg,
-                          }}
-                        />
-                      ) : null}
-                    </View>
-                    <Text style={{ flex: 1 }}>{o.text}</Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-          </Card>
-        ))}
+                      <View
+                        style={{
+                          width: 18,
+                          height: 18,
+                          borderRadius: 9,
+                          borderWidth: 2,
+                          borderColor: selected ? theme.colors.brandFg : theme.colors.borderStrong,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {selected ? (
+                          <View
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: 4,
+                              backgroundColor: theme.colors.brandFg,
+                            }}
+                          />
+                        ) : null}
+                      </View>
+                      <Text style={{ flex: 1 }}>{o.text}</Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </Card>
+          ))}
+        </Grid>
         {error ? (
           <Text variant="small" tone="danger">
             {errorMessage(error.error)}
@@ -370,7 +375,7 @@ export function QuizRunner({
           <Text tone="danger">{t('learnerLearn.quiz.noAttemptsLeft')}</Text>
         ) : null}
       </Card>
-      <View style={{ gap: theme.space[3] }}>
+      <Grid columns={columns} gap={theme.space[3]}>
         {result.grade.perQuestion.map((p, i) => {
           const q = artefact.quiz?.questions.find((x) => x.id === p.questionId)
           const chosen = q?.options.find((o) => o.id === p.selectedOptionId)?.text
@@ -411,7 +416,7 @@ export function QuizRunner({
             </Card>
           )
         })}
-      </View>
+      </Grid>
     </View>
   )
 }

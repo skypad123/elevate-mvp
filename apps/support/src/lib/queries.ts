@@ -2,6 +2,7 @@ import type {
   AnalyticsSummary,
   AuditEntry,
   Correction,
+  CourseView,
   ElevateCancelClass,
   EraseCoordinatesResult,
   NameCheckView,
@@ -27,7 +28,7 @@ import { api } from './api'
 
 export type PeopleFilter = {
   q?: string
-  role?: 'learner' | 'staff'
+  role?: 'learner' | 'staff' | 'non_staff'
 }
 
 export const supportKeys = {
@@ -57,6 +58,41 @@ export function usePerson(id: string) {
   })
 }
 
+// ── staff ───────────────────────────────────────────────────────────────────
+/** What someone may do in Support. A super admin can do all that a support agent can. */
+export type Access = 'support_agent' | 'super_admin'
+
+export function accessOf(person: PersonSummary): Access | null {
+  if (person.roles.includes('super_admin')) return 'super_admin'
+  return person.roles.includes('support_agent') ? 'support_agent' : null
+}
+
+/**
+ * Gives `person` exactly this access, or none. The new role is given before the old one is taken,
+ * so a failure between the two calls leaves them with too much for a moment, never locked out.
+ */
+export async function setAccess(person: PersonSummary, to: Access | null) {
+  const set = async (role: Access, grant: boolean) =>
+    unwrap(
+      await api.support.people[':id'].roles.$post({
+        param: { id: person.id },
+        json: { role, grant },
+      }),
+    )
+  if (to && !person.roles.includes(to)) await set(to, true)
+  for (const role of ['super_admin', 'support_agent'] as const)
+    if (role !== to && person.roles.includes(role)) await set(role, false)
+}
+
+/** The account with exactly this email address, or null. */
+export async function findAccount(email: string): Promise<PersonSummary | null> {
+  const wanted = email.trim().toLowerCase()
+  const page = (await unwrap(
+    await api.support.people.$get({ query: { q: wanted, limit: '100' } }),
+  )) as Page<PersonSummary>
+  return page.items.find((person) => person.email.toLowerCase() === wanted) ?? null
+}
+
 /**
  * Deletes every location reading of one learner's check-ins and attempts, for a super admin, with
  * the reason kept in the audit log (docs/runbooks/erase-coordinates.md). Final.
@@ -70,10 +106,9 @@ export async function eraseCoordinates(userId: string, reason: string) {
   )) as EraseCoordinatesResult
 }
 
-// ── teaching profiles ───────────────────────────────────────────────────────
+// ── teaching organisations: the API's profiles ───────────────────────────────────────────────────────
 export type ProfilesFilter = {
   q?: string
-  status?: 'applied' | 'approved' | 'rejected'
   type?: 'personal' | 'corporate'
 }
 
@@ -85,19 +120,21 @@ export const profileKeys = {
 }
 
 export function useProfiles(filter: ProfilesFilter) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: profileKeys.list(filter),
     // Keep the rows on screen while the next search loads, instead of flashing a skeleton.
     placeholderData: keepPreviousData,
-    queryFn: async () => {
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => {
       const query: Record<string, string> = { limit: '50' }
       if (filter.q) query.q = filter.q
-      if (filter.status) query.status = filter.status
       if (filter.type) query.type = filter.type
+      if (pageParam) query.cursor = pageParam
       return (await unwrap(
         await api.support.profiles.$get({ query }),
       )) as Page<SupportProfileSummary>
     },
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
   })
 }
 
@@ -132,26 +169,16 @@ export function useNameCheck(profileId: string, enabled: boolean) {
   })
 }
 
-export const reviewKeys = {
-  queue: ['support', 'review-queue'] as const,
-  course: (id: string) => ['support', 'course', id] as const,
+export const courseKeys = {
+  detail: (id: string) => ['support', 'course', id] as const,
 }
 
-export function useReviewQueue() {
+/** One course with all its content, whoever's it is. Support only reads it. */
+export function useSupportCourse(id: string) {
   return useQuery({
-    queryKey: reviewKeys.queue,
+    queryKey: courseKeys.detail(id),
     queryFn: async () =>
-      (await unwrap(await api.support['review-queue'].$get()))
-        .items as import('@elevate/core').CourseSummary[],
-  })
-}
-
-export function useReviewCourse(id: string) {
-  return useQuery({
-    queryKey: reviewKeys.course(id),
-    queryFn: async () =>
-      (await unwrap(await api.support.courses[':id'].$get({ param: { id } })))
-        .course as import('@elevate/core').CourseView,
+      (await unwrap(await api.support.courses[':id'].$get({ param: { id } }))).course as CourseView,
   })
 }
 

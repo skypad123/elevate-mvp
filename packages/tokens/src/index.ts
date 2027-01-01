@@ -468,6 +468,8 @@ export const breakpoints = {
   md: 768,
   lg: 1024,
   xl: 1280,
+  '2xl': 1536,
+  '3xl': 1920,
 } as const
 
 export const motion = {
@@ -477,8 +479,11 @@ export const motion = {
   rise: 8,
 } as const
 
+/**
+ * Pages have no maximum width: a page fills the window beside the menu and gains columns as it
+ * grows (ADR 015). Only running text and a lone form stop, at `readingMaxWidth`.
+ */
 export const layout = {
-  contentMaxWidth: 1200,
   readingMaxWidth: 680,
   sidebarWidth: 248,
 } as const

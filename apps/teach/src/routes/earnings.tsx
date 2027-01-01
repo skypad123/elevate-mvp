@@ -48,7 +48,7 @@ function Money({ cents, className }: { cents: number; className?: string }) {
 
 function BreakdownStats({ b, commissionBps }: { b: MoneyBreakdown; commissionBps?: number }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
       <StatCard
         label="Net earnings"
         value={formatSgd(b.netCents)}
@@ -110,7 +110,7 @@ const PAYOUT_STATUS: Record<string, { label: string; tone: 'neutral' | 'success'
 function HeldMoney({ e }: { e: EarningsView }) {
   return (
     <div className="mt-8 space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
         <StatCard
           label="Held"
           value={formatSgd(e.heldCents)}
@@ -126,57 +126,59 @@ function HeldMoney({ e }: { e: EarningsView }) {
         ) : null}
       </div>
 
-      <section>
-        <h2 className="mb-3 text-h3 text-ink">Held for classes</h2>
-        {e.heldClasses.length === 0 ? (
-          <p className="text-small text-ink-tertiary">No class money is held.</p>
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Class</TH>
-                <TH className="text-right">Held</TH>
-                <TH>Released</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {e.heldClasses.map((c) => (
-                <TR key={c.classId}>
-                  <TD className="font-semibold">{c.className}</TD>
-                  <TD className="text-right">
-                    <Money cents={c.heldCents} />
-                  </TD>
-                  <TD className="text-ink-secondary">
-                    {c.waitingFor
-                      ? HELD_WAITING[c.waitingFor]
-                      : c.releaseDueAt
-                        ? `From ${formatDate(c.releaseDueAt, dateTime)}`
-                        : 'Once the class has ended'}
-                    {c.waitingFor && c.releaseDueAt ? (
-                      <span className="block text-note text-ink-tertiary">
-                        Not before {formatDate(c.releaseDueAt, dateTime)}
-                      </span>
-                    ) : null}
-                  </TD>
+      <div className="grid grid-cols-1 items-start gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
+        <section>
+          <h2 className="mb-3 text-h3 text-ink">Held for classes</h2>
+          {e.heldClasses.length === 0 ? (
+            <p className="text-small text-ink-tertiary">No class money is held.</p>
+          ) : (
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Class</TH>
+                  <TH className="text-right">Held</TH>
+                  <TH>Released</TH>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </section>
+              </THead>
+              <TBody>
+                {e.heldClasses.map((c) => (
+                  <TR key={c.classId}>
+                    <TD className="font-semibold">{c.className}</TD>
+                    <TD className="text-right">
+                      <Money cents={c.heldCents} />
+                    </TD>
+                    <TD className="text-ink-secondary">
+                      {c.waitingFor
+                        ? HELD_WAITING[c.waitingFor]
+                        : c.releaseDueAt
+                          ? `From ${formatDate(c.releaseDueAt, dateTime)}`
+                          : 'Once the class has ended'}
+                      {c.waitingFor && c.releaseDueAt ? (
+                        <span className="block text-note text-ink-tertiary">
+                          Not before {formatDate(c.releaseDueAt, dateTime)}
+                        </span>
+                      ) : null}
+                    </TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          )}
+        </section>
 
-      <section>
-        <h2 className="mb-3 text-h3 text-ink">Payouts</h2>
-        {e.payouts.length === 0 ? (
-          <p className="text-small text-ink-tertiary">No payouts yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {e.payouts.map((p) => (
-              <PayoutRow key={p.id} payout={p} />
-            ))}
-          </ul>
-        )}
-      </section>
+        <section>
+          <h2 className="mb-3 text-h3 text-ink">Payouts</h2>
+          {e.payouts.length === 0 ? (
+            <p className="text-small text-ink-tertiary">No payouts yet.</p>
+          ) : (
+            <ul className="space-y-2">
+              {e.payouts.map((p) => (
+                <PayoutRow key={p.id} payout={p} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   )
 }
@@ -334,30 +336,32 @@ export function EarningsPage() {
             ? 'Gross, Stripe fees, commission and net per course, derived from Stripe events. Elevate pays you once a day; class money is held until each class is released.'
             : 'Gross, Stripe fees, commission and net per course, derived from Stripe events. Payouts land in your bank on Stripe’s schedule.'
         }
+        actions={
+          <>
+            <span className="text-small text-ink-tertiary">
+              Commission on your courses: {formatBps(e.commissionBps)}
+            </span>
+            {!canManageStripe ? null : e.stripe.connected ? (
+              <Button
+                variant="secondary"
+                icon={ExternalLink}
+                loading={links.busy}
+                onClick={links.openDashboard}
+              >
+                Open Stripe dashboard
+              </Button>
+            ) : (
+              <Button asChild variant="accent">
+                <Link to={path()}>Connect Stripe to get paid</Link>
+              </Button>
+            )}
+          </>
+        }
       />
-      <div className="mb-6 flex flex-wrap items-center gap-3">
-        {!canManageStripe ? null : e.stripe.connected ? (
-          <Button
-            variant="secondary"
-            icon={ExternalLink}
-            loading={links.busy}
-            onClick={links.openDashboard}
-          >
-            Open Stripe dashboard
-          </Button>
-        ) : (
-          <Button asChild variant="accent">
-            <Link to={path()}>Connect Stripe to get paid</Link>
-          </Button>
-        )}
-        <span className="text-small text-ink-tertiary">
-          Commission on your courses: {formatBps(e.commissionBps)}
-        </span>
-      </div>
       <BreakdownStats b={e.totals} commissionBps={e.commissionBps} />
       {heldPayouts ? <HeldMoney e={e} /> : null}
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="mt-8 grid grid-cols-1 items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_25rem] [&>*]:min-w-0">
         <section>
           <div className="mb-3 flex items-end justify-between gap-3">
             <h2 className="text-h3 text-ink">By course</h2>

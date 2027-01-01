@@ -48,6 +48,6 @@ export const portalAuthEn = {
   'portalAuth.verify.back': 'Back to start',
 
   // One line under the portal's name on the first step, saying what the portal is for
-  'portalAuth.blurb.teach': 'Author courses, submit them for review and get paid through Stripe.',
-  'portalAuth.blurb.support': 'Internal tools: review courses, approve teachers, manage payments.',
+  'portalAuth.blurb.teach': 'Build courses, publish them and get paid through Stripe.',
+  'portalAuth.blurb.support': 'Internal tools: look up organisations, people and payments.',
 } as const

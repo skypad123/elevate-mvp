@@ -1,6 +1,5 @@
 import {
   ANALYTICS_EVENTS,
-  type ApproveProfile,
   type CorporateApplication,
   type Page,
   type PersonalApplication,
@@ -27,6 +26,7 @@ import { CoursesService } from './courses.service'
 import { EarningsService } from './earnings.service'
 import { LegalEntitiesService, legalEntityView } from './legal-entities.service'
 import { MediaService } from './media.service'
+import { MembersService } from './members.service'
 
 type ProfileRow = typeof s.profiles.$inferSelect
 type PayoutAccountRow = typeof s.payoutAccounts.$inferSelect
@@ -41,17 +41,8 @@ type ProfileWithRelations = ProfileRow & {
   legalEntity: LegalEntityRow | null
 }
 
-/** The teaching part of an application: the same fields for a person and for a company. */
-type TeachingFields = Pick<
-  PersonalApplication,
-  | 'displayName'
-  | 'headline'
-  | 'bio'
-  | 'credentials'
-  | 'teachingSampleUrl'
-  | 'teachingSampleMediaId'
-  | 'siteSlug'
->
+/** What the form says about the profile itself: the same for a person and for a company. */
+type ProfileFields = Pick<PersonalApplication, 'displayName' | 'headline' | 'bio' | 'siteSlug'>
 
 export type ProfilesQuery = {
   q?: string
@@ -59,6 +50,13 @@ export type ProfilesQuery = {
   type?: ProfileRow['type']
   cursor?: string
   limit: number
+}
+
+/** When learners could first find the profile: when Support approved it, or when its form was sent. */
+export function openedAt(
+  profile: Pick<ProfileRow, 'status' | 'appliedAt' | 'reviewedAt'>,
+): Date | null {
+  return profile.status === 'approved' ? (profile.reviewedAt ?? profile.appliedAt) : null
 }
 
 function encodeCursor(appliedAt: Date, id: string): string {
@@ -93,6 +91,7 @@ function payoutAccountView(
     activatedAt: account.activatedAt?.toISOString() ?? null,
     nameVerifiedAt: account.nameVerifiedAt?.toISOString() ?? null,
     nameVerifiedBy,
+    nameMismatchAt: account.nameMismatchAt?.toISOString() ?? null,
   }
 }
 
@@ -113,17 +112,22 @@ export async function profileAvatarUrl(
   return profile.type === 'personal' ? profile.owner.avatarUrl : null
 }
 
-/** Teaching profiles: applications, the profile itself, and Support's review of it. */
+/**
+ * Teaching profiles: opening one, the profile itself, and what Support sees and sets. Nobody reviews
+ * a profile before it opens (ADR 017).
+ */
 export class ProfilesService {
   private readonly media: MediaService
   private readonly courses: CoursesService
   private readonly earnings: EarningsService
   private readonly entities: LegalEntitiesService
+  private readonly members: MembersService
   constructor(private readonly deps: Deps) {
     this.media = new MediaService(deps)
     this.courses = new CoursesService(deps)
     this.earnings = new EarningsService(deps)
     this.entities = new LegalEntitiesService(deps)
+    this.members = new MembersService(deps)
   }
 
   private async load(profileId: string): Promise<ProfileWithRelations> {
@@ -168,7 +172,7 @@ export class ProfilesService {
             detailsSubmitted: account.detailsSubmitted,
             chargesEnabled: account.chargesEnabled,
             payoutsEnabled: account.payoutsEnabled,
-            nameVerified: !!account.nameVerifiedAt,
+            nameMismatch: !!account.nameMismatchAt,
             activated: !!account.activatedAt,
           }
         : null,
@@ -176,8 +180,7 @@ export class ProfilesService {
       owner: { id: profile.owner.id, email: profile.owner.email, name: profile.owner.name },
       actingAsStaff,
       classesEnabled: this.deps.env.CLASSES,
-      appliedAt: profile.appliedAt.toISOString(),
-      reviewedAt: profile.reviewedAt?.toISOString() ?? null,
+      openedAt: openedAt(profile)?.toISOString() ?? null,
     }
   }
 
@@ -193,79 +196,91 @@ export class ProfilesService {
   }
 
   /**
-   * Creates the user's personal profile, or resubmits it while it is still `applied` or
-   * `rejected`. An approved personal profile cannot be applied for again.
+   * Opens the user's personal profile: its site is up and it can teach from here on. A profile that
+   * is still closed from when Support decided (ADR 017) is opened by sending its form again.
    */
-  async apply(user: SessionUser, input: PersonalApplication): Promise<ProfileView> {
-    const { db, env, mailer } = this.deps
+  async open(user: SessionUser, input: PersonalApplication): Promise<ProfileView> {
+    const { db, env } = this.deps
     const existing = await db.query.profiles.findFirst({
       where: { ownerUserId: user.id, type: 'personal' },
     })
     if (existing?.status === 'approved')
-      throw errors.conflict('profile_exists', 'You already have an approved teaching profile')
-    const values = await this.applicationValues(user, input, existing?.id)
-    let profileId: string
-    if (existing) {
-      await db.update(s.profiles).set(values).where(eq(s.profiles.id, existing.id))
-      profileId = existing.id
-    } else {
-      const [created] = await db
-        .insert(s.profiles)
-        .values({
-          type: 'personal',
-          ownerUserId: user.id,
-          commissionBps: env.DEFAULT_COMMISSION_BPS,
-          ...values,
-        })
-        .returning()
-      if (!created) throw new Error('failed to save application')
-      profileId = created.id
-    }
+      throw errors.conflict('profile_exists', 'You already have a teaching profile')
+    const values = await this.openValues(input, existing ?? null)
+    const [saved] = existing
+      ? await db.update(s.profiles).set(values).where(eq(s.profiles.id, existing.id)).returning()
+      : await db
+          .insert(s.profiles)
+          .values({
+            type: 'personal',
+            ownerUserId: user.id,
+            commissionBps: env.DEFAULT_COMMISSION_BPS,
+            ...values,
+          })
+          .returning()
+    if (!saved) throw new Error('failed to save the profile')
 
     if (!user.name)
       await db.update(s.users).set({ name: input.displayName }).where(eq(s.users.id, user.id))
-
-    await trackEvent(this.deps, {
-      userId: user.id,
-      name: ANALYTICS_EVENTS.teacherApplied,
-      properties: { reapply: !!existing, profileId },
-    })
-    await mailer.send(
-      simpleEmail({
-        to: user.email,
-        title: 'We received your Elevate Teach application',
-        paragraphs: [
-          `Thanks, ${input.displayName}. Our team reviews every application by hand, usually within two working days.`,
-          'We will email you as soon as there is a decision. You can edit your application from Elevate Teach until then.',
-        ],
-        cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'View application' },
-      }),
-    )
-    return this.toView(await this.load(profileId), false)
+    return this.opened(user, saved.id)
   }
 
-  /** What an application writes to the profile: the teaching fields, and "waiting for review". */
-  private async applicationValues(user: SessionUser, input: TeachingFields, profileId?: string) {
-    if (input.teachingSampleMediaId) {
-      const asset = await this.media.getOwnedReadyAsset(user, input.teachingSampleMediaId)
-      if (asset.kind !== 'video' && asset.kind !== 'document')
-        throw errors.badRequest('wrong_kind', 'Teaching samples must be a video or a PDF')
-    }
-    if (input.siteSlug) await this.assertSiteSlugFree(input.siteSlug, profileId)
+  /** What the form writes to the profile: its own fields, its site's address, and that it is open. */
+  private async openValues(input: ProfileFields, existing: ProfileRow | null) {
     return {
-      ...(input.siteSlug ? { siteSlug: input.siteSlug } : {}),
+      siteSlug: await this.siteSlugFor(
+        input.displayName,
+        input.siteSlug ?? existing?.siteSlug ?? null,
+        existing?.id,
+      ),
       displayName: input.displayName,
       headline: input.headline,
       bio: input.bio,
-      credentials: input.credentials,
-      teachingSampleUrl: input.teachingSampleUrl ?? null,
-      teachingSampleMediaId: input.teachingSampleMediaId ?? null,
-      status: 'applied' as const,
+      status: 'approved' as const,
       reviewNote: null,
       reviewedAt: null,
       reviewedBy: null,
       appliedAt: this.deps.now(),
     }
+  }
+
+  /** What follows once a profile is open: the record of it, and the welcome email to its owner. */
+  private async opened(user: SessionUser, profileId: string): Promise<ProfileView> {
+    const { env, mailer } = this.deps
+    const view = await this.toView(await this.load(profileId), false)
+    await recordAudit(this.deps, {
+      actorId: user.id,
+      action: 'profile.open',
+      entityType: 'profile',
+      entityId: profileId,
+      profileId,
+      metadata: {
+        siteSlug: view.siteSlug,
+        ...(view.legalEntity
+          ? { uen: view.legalEntity.uen, legalName: view.legalEntity.legalName }
+          : {}),
+      },
+    })
+    await trackEvent(this.deps, {
+      userId: user.id,
+      name: ANALYTICS_EVENTS.teacherOpened,
+      properties: { profileId, type: view.type },
+    })
+    await mailer.send(
+      simpleEmail({
+        to: user.email,
+        title: 'Welcome to Elevate Teach',
+        paragraphs: [
+          `${view.displayName} is open on Elevate. Your course site is ${view.siteUrl}. Learners will find your live courses there, and only yours.`,
+          view.legalEntity
+            ? `Next: build your first course, and connect a Stripe account in the name of ${view.legalEntity.legalName} so learners can pay the company.`
+            : 'Next: build your first course, and connect your Stripe account so learners can pay you.',
+          'You publish a course yourself when it is ready. Nobody at Elevate reviews it first.',
+        ],
+        cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'Open Elevate Teach' },
+      }),
+    )
+    return view
   }
 
   /** The database holds each address once; this says so in words before it refuses. */
@@ -279,22 +294,21 @@ export class ProfilesService {
   }
 
   /**
-   * The address a profile is approved with: the one Support typed, else the one it asked for,
-   * else its name, numbered when another profile has it. A name that gives no address (one
-   * written only in Chinese) needs Support to type one.
+   * The address a profile opens with: the one asked for, else its name, numbered when another
+   * profile has it. A name that gives no address (one written only in Chinese) needs one typed.
    */
-  private async siteSlugForApproval(profile: ProfileRow, typed?: string): Promise<string> {
-    const chosen = typed ?? profile.siteSlug
+  private async siteSlugFor(
+    displayName: string,
+    chosen: string | null,
+    profileId?: string,
+  ): Promise<string> {
     if (chosen) {
-      await this.assertSiteSlugFree(chosen, profile.id)
+      await this.assertSiteSlugFree(chosen, profileId)
       return chosen
     }
-    const base = suggestSiteSlug(profile.displayName)
-    if (!base)
-      throw errors.conflict(
-        'site_address_needed',
-        'Choose an address for this profile’s course site before you approve it',
-      )
+    const base = suggestSiteSlug(displayName)
+    const needed = errors.conflict('site_address_needed', 'Choose an address for your course site')
+    if (!base) throw needed
     for (let n = 1; n < 100; n++) {
       const siteSlug = withSuffix(base.slice(0, 36), n)
       if (siteSlugProblem(siteSlug)) continue
@@ -304,49 +318,25 @@ export class ProfilesService {
       })
       if (!holder) return siteSlug
     }
-    throw errors.conflict('site_address_needed', 'Choose an address for this profile’s course site')
-  }
-
-  private async sendCorporateReceived(
-    user: SessionUser,
-    profileId: string,
-    input: CorporateApplication,
-  ): Promise<void> {
-    const { env, mailer } = this.deps
-    await mailer.send(
-      simpleEmail({
-        to: user.email,
-        title: `We received the Elevate Teach application for ${input.legalName}`,
-        paragraphs: [
-          `Thanks. Our team reviews every application by hand, usually within two working days. For a company we also compare the UEN (${input.uen}) and the legal name with the registry document you uploaded.`,
-          'We will email you as soon as there is a decision. After approval you connect the company’s Stripe account, and we check that its legal name matches before courses can be bought.',
-        ],
-        cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'View application' },
-      }),
-    )
+    throw needed
   }
 
   /**
-   * A company applies: the profile (`corporate`, `applied`) and its legal entity (`pending`) are
-   * created together, with the registry document linked. A UEN that any profile already holds,
-   * whatever that profile's status, is refused.
+   * Opens a company's profile: the profile (`corporate`) and its legal entity are created together.
+   * The company is as its owner states it: the UEN's format is checked and nothing else, so
+   * `legal_entities.check_status` stays `pending`. A UEN that any profile already holds, whatever
+   * that profile's status, is refused.
    */
-  async applyCorporate(user: SessionUser, input: CorporateApplication): Promise<ProfileView> {
+  async openCorporate(user: SessionUser, input: CorporateApplication): Promise<ProfileView> {
     const { db, env } = this.deps
-    const values = await this.applicationValues(user, input)
+    const values = await this.openValues(input, null)
     await this.entities.assertUenFree(input.uen)
-    await this.entities.assertRegistryDocument(user, input.registryDocumentMediaId)
 
     const profileId = await db.transaction(async (tx) => {
-      // Two applications with one UEN at the same moment: the unique index lets one through.
+      // Two forms with one UEN at the same moment: the unique index lets one through.
       const [entity] = await tx
         .insert(s.legalEntities)
-        .values({
-          uen: input.uen,
-          legalName: input.legalName,
-          entityType: input.entityType,
-          registryDocumentMediaId: input.registryDocumentMediaId,
-        })
+        .values({ uen: input.uen, legalName: input.legalName, entityType: input.entityType })
         .onConflictDoNothing()
         .returning()
       if (!entity) {
@@ -365,33 +355,25 @@ export class ProfilesService {
           ...values,
         })
         .returning()
-      if (!profile) throw new Error('failed to save application')
+      if (!profile) throw new Error('failed to save the profile')
       return profile.id
     })
-
-    await trackEvent(this.deps, {
-      userId: user.id,
-      name: ANALYTICS_EVENTS.teacherApplied,
-      properties: { reapply: false, profileId, type: 'corporate' },
-    })
-    await this.sendCorporateReceived(user, profileId, input)
-    return this.toView(await this.load(profileId), false)
+    return this.opened(user, profileId)
   }
 
   /**
-   * The owner of a corporate profile that is not approved resubmits its application. The profile
-   * and its legal entity are updated in place and go back to `applied` and `pending`, so the
-   * application returns to the review queue. The UEN can change only to one no other profile
-   * holds. An earlier rejection reason stays in the audit log.
+   * The owner of a corporate profile that is still closed from when Support decided (ADR 017) opens
+   * it. The profile and its legal entity are updated in place. The UEN can change only to one no
+   * other profile holds. An earlier rejection reason stays in the audit log.
    */
-  async reapplyCorporate(
+  async reopenCorporate(
     user: SessionUser,
     actor: ProfileActor,
     input: CorporateApplication,
   ): Promise<ProfileView> {
     const { db } = this.deps
     if (actor.role !== 'owner') {
-      throw errors.forbidden('Only the owner of this profile can resubmit its application')
+      throw errors.forbidden('Only the owner of this profile can open it')
     }
     const profile = await this.load(actor.profileId)
     const entity = profile.legalEntity
@@ -399,13 +381,10 @@ export class ProfilesService {
       throw errors.conflict('not_corporate', 'This is not a company profile')
     }
     if (profile.status === 'approved') {
-      throw errors.conflict('already_approved', 'This company profile is already approved')
+      throw errors.conflict('already_open', 'This company profile is already open')
     }
-    const values = await this.applicationValues(user, input, profile.id)
+    const values = await this.openValues(input, profile)
     await this.entities.assertUenFree(input.uen, entity.id)
-    if (input.registryDocumentMediaId !== entity.registryDocumentMediaId) {
-      await this.entities.assertRegistryDocument(user, input.registryDocumentMediaId)
-    }
 
     await db.transaction(async (tx) => {
       await tx
@@ -414,7 +393,6 @@ export class ProfilesService {
           uen: input.uen,
           legalName: input.legalName,
           entityType: input.entityType,
-          registryDocumentMediaId: input.registryDocumentMediaId,
           checkStatus: 'pending',
           checkedBy: null,
           checkedAt: null,
@@ -423,14 +401,7 @@ export class ProfilesService {
         .where(eq(s.legalEntities.id, entity.id))
       await tx.update(s.profiles).set(values).where(eq(s.profiles.id, profile.id))
     })
-
-    await trackEvent(this.deps, {
-      userId: user.id,
-      name: ANALYTICS_EVENTS.teacherApplied,
-      properties: { reapply: true, profileId: profile.id, type: 'corporate' },
-    })
-    await this.sendCorporateReceived(user, profile.id, input)
-    return this.getProfile(actor)
+    return this.opened(user, profile.id)
   }
 
   async updateProfile(
@@ -519,7 +490,13 @@ export class ProfilesService {
         ...(query.type ? { type: query.type } : {}),
         RAW: (profile) => and(...conditionsFor(profile)) ?? EmptyFilter,
       },
-      with: { owner: true, payoutAccount: true, legalEntity: true },
+      with: {
+        owner: true,
+        payoutAccount: true,
+        legalEntity: true,
+        courses: { columns: { status: true, enrolCount: true } },
+        memberships: { columns: { userId: true } },
+      },
       orderBy: { appliedAt: 'desc', id: 'desc' },
       limit: query.limit + 1,
     })
@@ -537,7 +514,11 @@ export class ProfilesService {
         payable: isPayable(p.payoutAccount),
         uen: p.legalEntity?.uen ?? null,
         legalName: p.legalEntity?.legalName ?? null,
-        appliedAt: p.appliedAt.toISOString(),
+        courseCount: p.courses.length,
+        liveCourseCount: p.courses.filter((c) => c.status === 'live').length,
+        enrolCount: p.courses.reduce((n, c) => n + c.enrolCount, 0),
+        memberCount: p.memberships.length,
+        openedAt: openedAt(p)?.toISOString() ?? null,
       }),
     )
     const last = rows.length > query.limit ? rows[query.limit - 1] : null
@@ -560,138 +541,13 @@ export class ProfilesService {
       legalEntity: profile.legalEntity
         ? await this.entities.supportView(profile.legalEntity)
         : null,
+      members: await this.members.list(profileId),
       earnings: await this.earnings.totalsForProfile(profileId),
     }
   }
 
-  async approve(
-    staff: SessionUser,
-    profileId: string,
-    { note, siteSlug: typed }: ApproveProfile = {},
-  ): Promise<ProfileView> {
-    const { db, env, mailer } = this.deps
-    const profile = await this.load(profileId)
-    if (profile.status === 'approved')
-      throw errors.conflict('already_approved', 'This profile is already approved')
-    const siteSlug = await this.siteSlugForApproval(profile, typed)
-    const site = siteUrl(env.LEARNER_URL, siteSlug)
-    const now = this.deps.now()
-    const entity = profile.legalEntity
-    // One review covers the teaching and, for a company, the company: approving the profile
-    // records that its UEN and legal name were checked against the registry document.
-    await db.transaction(async (tx) => {
-      await tx
-        .update(s.profiles)
-        .set({
-          status: 'approved',
-          siteSlug,
-          reviewNote: note ?? null,
-          reviewedAt: now,
-          reviewedBy: staff.id,
-        })
-        .where(eq(s.profiles.id, profileId))
-      if (entity) {
-        await tx
-          .update(s.legalEntities)
-          .set({
-            checkStatus: 'verified',
-            checkedBy: staff.id,
-            checkedAt: now,
-            rejectionReason: null,
-          })
-          .where(eq(s.legalEntities.id, entity.id))
-      }
-    })
-    await recordAudit(this.deps, {
-      actorId: staff.id,
-      action: 'profile.approve',
-      entityType: 'profile',
-      entityId: profileId,
-      profileId,
-      metadata: {
-        note: note ?? null,
-        siteSlug,
-        ...(entity ? { uen: entity.uen, legalName: entity.legalName } : {}),
-      },
-    })
-    await trackEvent(this.deps, {
-      userId: profile.ownerUserId,
-      name: ANALYTICS_EVENTS.teacherApproved,
-      properties: { profileId },
-    })
-    await mailer.send(
-      simpleEmail({
-        to: profile.owner.email,
-        title: 'Welcome to Elevate Teach',
-        paragraphs: [
-          `Your application is approved, ${profile.displayName}.`,
-          entity
-            ? `Next: connect a Stripe account in the name of ${entity.legalName}, the company we approved. When Stripe has finished, we check that the legal name on that account matches the company, and then you can build courses and learners can pay for them.`
-            : 'Next: connect your Stripe account so learners can pay you, then build your first course. Courses go live after a quick review by our team.',
-          `Your course site is ${site}. Learners will find your live courses there, and only yours.`,
-        ],
-        cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'Open Elevate Teach' },
-      }),
-    )
-    return this.toView(await this.load(profileId), false)
-  }
-
-  async reject(staff: SessionUser, profileId: string, reason: string): Promise<ProfileView> {
-    const { db, env, mailer } = this.deps
-    const profile = await this.load(profileId)
-    if (profile.status === 'approved')
-      throw errors.conflict('already_approved', 'An approved profile cannot be rejected')
-    const now = this.deps.now()
-    const entity = profile.legalEntity
-    await db.transaction(async (tx) => {
-      await tx
-        .update(s.profiles)
-        // A refused application holds no address, so nobody can keep a name by applying for it.
-        .set({
-          status: 'rejected',
-          siteSlug: null,
-          reviewNote: reason,
-          reviewedAt: now,
-          reviewedBy: staff.id,
-        })
-        .where(eq(s.profiles.id, profileId))
-      if (entity) {
-        await tx
-          .update(s.legalEntities)
-          .set({
-            checkStatus: 'rejected',
-            checkedBy: staff.id,
-            checkedAt: now,
-            rejectionReason: reason,
-          })
-          .where(eq(s.legalEntities.id, entity.id))
-      }
-    })
-    await recordAudit(this.deps, {
-      actorId: staff.id,
-      action: 'profile.reject',
-      entityType: 'profile',
-      entityId: profileId,
-      profileId,
-      metadata: { reason },
-    })
-    await mailer.send(
-      simpleEmail({
-        to: profile.owner.email,
-        title: 'About your Elevate Teach application',
-        paragraphs: [
-          `Thanks for applying, ${profile.displayName}. We are not able to approve the application as submitted.`,
-          `Reviewer note: ${reason}`,
-          'You are welcome to update your application and resubmit.',
-        ],
-        cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'Update application' },
-      }),
-    )
-    return this.toView(await this.load(profileId), false)
-  }
-
   /**
-   * Moves an approved profile's course site to another address. Only Support does this, because
+   * Moves a profile's course site to another address. Only Support does this, because
    * the old address stops working at once: links already sent, printed or shared are dead, and
    * its learners sign in again at the new one. Their enrollments stay as they are.
    */

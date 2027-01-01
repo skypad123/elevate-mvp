@@ -8,12 +8,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
 import { Input } from '../components/Input'
-import { Logo } from '../components/Logo'
 import { Eyebrow } from '../components/PageHeader'
-import { PreferencesButton } from '../preferences/PreferencesCard'
 import { usePreferences } from '../preferences/PreferencesProvider'
 import { type PortalApi, unwrap } from './api'
 import { usePortalAuth } from './auth'
+import { SplitPage } from './SplitPage'
 import { useSignInErrorMessage } from './sign-in-errors'
 
 /** What went wrong, worded at render so it follows a language switch. */
@@ -93,98 +92,92 @@ export function SignInPage({
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-canvas px-4 py-12">
-      <div className="w-full max-w-[460px] space-y-6 animate-rise">
-        <div className="flex items-center justify-between gap-3">
-          <Logo size="lg" suffix={portalName.slice('Elevate '.length) as LogoSuffix} />
-          {/* Signed out, so Settings can't be reached: pick a language before asking for a code. */}
-          <PreferencesButton />
-        </div>
-        {sentTo ? (
-          <Card as="section" className="space-y-5">
-            <div className="space-y-2">
-              <p className="flex items-center gap-2 text-eyebrow text-brand-fg">
-                <MailCheck className="size-4" /> {t('portalAuth.code.eyebrow')}
-              </p>
-              <h1 className="text-h2 text-ink">{t('portalAuth.code.title')}</h1>
-              <p className="text-body text-ink-secondary">
-                {fillSlots(t('portalAuth.code.sentTo'), {
-                  email: <strong className="font-semibold text-ink">{sentTo}</strong>,
-                })}
-              </p>
-            </div>
-            <form onSubmit={verify} className="space-y-4">
-              <Input
-                label={t('portalAuth.code.label')}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder={t('portalAuth.code.placeholder')}
-                className="text-price tracking-[0.3em]"
-                error={error}
-                autoFocus
-              />
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                loading={busy}
-                disabled={code.length !== 6}
-              >
-                {t('portalAuth.code.verify')}
-              </Button>
-            </form>
-            <div className="flex items-center justify-between">
-              <Button variant="ghost" size="sm" onClick={() => setSentTo(null)}>
-                {t('portalAuth.code.differentEmail')}
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => request()} disabled={busy}>
-                {t('portalAuth.code.resend')}
-              </Button>
-            </div>
-          </Card>
-        ) : (
-          <Card as="section" className="space-y-5">
-            <div className="space-y-2">
-              <Eyebrow>{t('portalAuth.signIn.eyebrow')}</Eyebrow>
-              <h1 className="text-h2 text-ink">{portalName}</h1>
-              <p className="text-body text-ink-secondary">{t(blurbKey)}</p>
-            </div>
-            <form onSubmit={request} className="space-y-4">
-              <Input
-                label={t('portalAuth.signIn.emailLabel')}
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder={t('portalAuth.signIn.emailPlaceholder')}
-                error={error}
-                autoFocus
-              />
-              <Button
-                type="submit"
-                variant="accent"
-                size="lg"
-                className="w-full"
-                loading={busy}
-                iconRight={ArrowRight}
-              >
-                {t('portalAuth.signIn.request')}
-              </Button>
-            </form>
-            <p className="text-small text-ink-tertiary">
-              {fillSlots(t('portalAuth.signIn.noPasswords'), {
-                back: (
-                  <Link to="/" className="text-brand-fg underline-offset-2 hover:underline">
-                    {t('common.back')}
-                  </Link>
-                ),
+    <SplitPage portal={portalName.slice('Elevate '.length) as LogoSuffix} tagline={t(blurbKey)}>
+      {sentTo ? (
+        <Card as="section" className="space-y-5">
+          <div className="space-y-2">
+            <p className="flex items-center gap-2 text-eyebrow text-brand-fg">
+              <MailCheck className="size-4" /> {t('portalAuth.code.eyebrow')}
+            </p>
+            <h1 className="text-h2 text-ink">{t('portalAuth.code.title')}</h1>
+            <p className="text-body text-ink-secondary">
+              {fillSlots(t('portalAuth.code.sentTo'), {
+                email: <strong className="font-semibold text-ink">{sentTo}</strong>,
               })}
             </p>
-          </Card>
-        )}
-      </div>
-    </div>
+          </div>
+          <form onSubmit={verify} className="space-y-4">
+            <Input
+              label={t('portalAuth.code.label')}
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder={t('portalAuth.code.placeholder')}
+              className="text-price tracking-[0.3em]"
+              error={error}
+              autoFocus
+            />
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full"
+              loading={busy}
+              disabled={code.length !== 6}
+            >
+              {t('portalAuth.code.verify')}
+            </Button>
+          </form>
+          <div className="flex items-center justify-between">
+            <Button variant="ghost" size="sm" onClick={() => setSentTo(null)}>
+              {t('portalAuth.code.differentEmail')}
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => request()} disabled={busy}>
+              {t('portalAuth.code.resend')}
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <Card as="section" className="space-y-5">
+          <div className="space-y-2">
+            <Eyebrow>{t('portalAuth.signIn.eyebrow')}</Eyebrow>
+            <h1 className="text-h2 text-ink">{portalName}</h1>
+            {/* On a wide window the coloured half says this. */}
+            <p className="text-body text-ink-secondary lg:hidden">{t(blurbKey)}</p>
+          </div>
+          <form onSubmit={request} className="space-y-4">
+            <Input
+              label={t('portalAuth.signIn.emailLabel')}
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={t('portalAuth.signIn.emailPlaceholder')}
+              error={error}
+              autoFocus
+            />
+            <Button
+              type="submit"
+              variant="accent"
+              size="lg"
+              className="w-full"
+              loading={busy}
+              iconRight={ArrowRight}
+            >
+              {t('portalAuth.signIn.request')}
+            </Button>
+          </form>
+          <p className="text-small text-ink-tertiary">
+            {fillSlots(t('portalAuth.signIn.noPasswords'), {
+              back: (
+                <Link to="/" className="text-brand-fg underline-offset-2 hover:underline">
+                  {t('common.back')}
+                </Link>
+              ),
+            })}
+          </p>
+        </Card>
+      )}
+    </SplitPage>
   )
 }

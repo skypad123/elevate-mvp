@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "1e63a042-f22e-4450-947b-e5187cebb1aa",
+  "prevIds": [
+    "68fada95-f0ca-4bb8-87d7-0c3849c63063"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "payout_accounts",
+        "name_mismatch_at"
+      ],
+      "writes": [
+        "s|col|public.payout_accounts.name_mismatch_at",
+        "n|col|public.payout_accounts.name_mismatch_at",
+        "e|col|public.payout_accounts.name_mismatch_at"
+      ],
+      "reads": [
+        "n|tbl|public.payout_accounts",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "payout_accounts",
+        "name": "name_mismatch_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -35,6 +35,12 @@ function bind(app: TestApp, profileId: string, owner: string) {
       const title = `Preview fixture ${++n} q${Math.random().toString(36).slice(2, 7)}`
       return { ...(await app.createCourse(profileId, { title, ...options })), title }
     },
+    /** A draft that its checklist lets through. */
+    async ready(options: { videos?: 1 | 2 } = {}) {
+      const c = await helpers.course(options)
+      await app.makePublishable(c)
+      return c
+    },
     /** A live course with its clip already made. */
     async live(options: { videos?: 1 | 2; videoSeconds?: number } = {}) {
       const c = await helpers.course({ status: 'live', videos: options.videos ?? 1, ...options })
@@ -95,17 +101,14 @@ let t: TestApp
 let profileId: string
 let owner: string
 let writer: string
-let agent: string
 let h: ReturnType<typeof bind>
 
 beforeAll(async () => {
   t = await createTestApp()
   profileId = (await t.createProfile('owner@example.com', { payable: true })).profile.id
   await t.addMember(profileId, 'writer@example.com', 'writer')
-  await t.grantRole('agent@example.com', 'support_agent')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   writer = (await t.signIn('writer@example.com', 'teach')).token as string
-  agent = (await t.signIn('agent@example.com', 'support')).token as string
   h = bind(t, profileId, owner)
 })
 afterAll(async () => {
@@ -113,16 +116,16 @@ afterAll(async () => {
 })
 beforeEach(() => reset(t))
 
-const approve = (courseId: string) =>
-  t.api('POST', `/api/support/courses/${courseId}/approve`, { token: agent })
+const publish = (courseId: string) =>
+  t.api('POST', h.teach(`/courses/${courseId}/publish`), { token: owner })
 const PREVIEW_PARAGRAPH = 'short silent preview'
-const approvalMail = (title: string) =>
+const publishedMail = (title: string) =>
   t.mailer.sent.filter((m) => m.subject.includes(title) && m.subject.includes('is live'))
 
 describe('making the clip', () => {
-  it('Support approval makes the clip, and the email says so', async () => {
-    const c = await h.course({ status: 'pending_review', videos: 1 })
-    expect((await approve(c.courseId)).status).toBe(200)
+  it('publishing makes the clip, and the email says so', async () => {
+    const c = await h.ready({ videos: 1 })
+    expect((await publish(c.courseId)).status).toBe(200)
     expect(h.calls()).toEqual([
       {
         assetId: c.videos[0]?.mediaId,
@@ -138,28 +141,28 @@ describe('making the clip', () => {
     expect(served.status).toBe(200)
     expect(served.headers.get('content-type')).toBe('image/webp')
     expect(served.headers.get('cache-control')).toContain('immutable')
-    const mails = approvalMail(c.title)
+    const mails = publishedMail(c.title)
     expect(mails.length).toBeGreaterThan(0)
     expect(mails.every((m) => m.text.includes(PREVIEW_PARAGRAPH))).toBe(true)
   })
 
   it('makes no clip for a course with no video', async () => {
-    const c = await h.course({ status: 'pending_review' })
-    expect((await approve(c.courseId)).status).toBe(200)
+    const c = await h.ready()
+    expect((await publish(c.courseId)).status).toBe(200)
     expect(h.calls()).toHaveLength(0)
     expect(await h.previewUrl(c)).toBeNull()
-    expect(approvalMail(c.title).some((m) => m.text.includes(PREVIEW_PARAGRAPH))).toBe(false)
+    expect(publishedMail(c.title).some((m) => m.text.includes(PREVIEW_PARAGRAPH))).toBe(false)
   })
 
   for (const mode of ['null', 'throw'] as const) {
     it(`does not block anything when the driver returns ${mode}`, async () => {
-      // Support's approval.
+      // Publishing.
       t.video.previewMode = mode
-      const pending = await h.course({ status: 'pending_review', videos: 1 })
-      const approved = await approve(pending.courseId)
-      expect(approved.status).toBe(200)
-      expect(approved.body.course.status).toBe('live')
-      expect((await h.row(pending.courseId)).previewKey).toBeNull()
+      const draft = await h.ready({ videos: 1 })
+      const published = await publish(draft.courseId)
+      expect(published.status).toBe(200)
+      expect(published.body.course.status).toBe('live')
+      expect((await h.row(draft.courseId)).previewKey).toBeNull()
 
       // A save that changes the start keeps the old clip and says it is not up to date.
       t.video.previewMode = 'ok'
@@ -266,12 +269,12 @@ describe('making the clip', () => {
   })
 })
 
-describe('the placement in an approval', () => {
+describe('the placement in a publication', () => {
   it('stores the clip before the emails, so a failed email leaves the clip', async () => {
-    const c = await h.course({ status: 'pending_review', videos: 1 })
+    const c = await h.ready({ videos: 1 })
     const spy = vi.spyOn(t.mailer, 'send').mockRejectedValueOnce(new Error('mail down'))
     try {
-      expect((await approve(c.courseId)).status).toBe(500)
+      expect((await publish(c.courseId)).status).toBe(500)
     } finally {
       spy.mockRestore()
     }
@@ -280,7 +283,7 @@ describe('the placement in an approval', () => {
     const audits = await t.db
       .select()
       .from(s.auditLog)
-      .where(and(eq(s.auditLog.entityId, c.courseId), eq(s.auditLog.action, 'course.approve')))
+      .where(and(eq(s.auditLog.entityId, c.courseId), eq(s.auditLog.action, 'course.publish')))
     expect(audits).toHaveLength(1)
     expect(row.previewKey).toBeTruthy()
     expect(t.storage.objects.has(row.previewKey as string)).toBe(true)
@@ -288,9 +291,9 @@ describe('the placement in an approval', () => {
 
   it('leaves the preview paragraph out when no clip was made', async () => {
     t.video.previewMode = 'null'
-    const c = await h.course({ status: 'pending_review', videos: 1 })
-    expect((await approve(c.courseId)).status).toBe(200)
-    const mails = approvalMail(c.title)
+    const c = await h.ready({ videos: 1 })
+    expect((await publish(c.courseId)).status).toBe(200)
+    const mails = publishedMail(c.title)
     expect(mails.length).toBeGreaterThan(0)
     expect(mails.some((m) => m.text.includes(PREVIEW_PARAGRAPH))).toBe(false)
   })
@@ -787,7 +790,6 @@ describe('with COURSE_PREVIEWS off', () => {
     p = await createTestApp({ COURSE_PREVIEWS: 'false' })
     const id = (await p.createProfile('paused@example.com', { payable: true })).profile.id
     await p.addMember(id, 'paused-writer@example.com', 'writer')
-    await p.grantRole('paused-agent@example.com', 'support_agent')
     pOwner = (await p.signIn('paused@example.com', 'teach')).token as string
     pWriter = (await p.signIn('paused-writer@example.com', 'teach')).token as string
     ph = bind(p, id, pOwner)
@@ -805,12 +807,12 @@ describe('with COURSE_PREVIEWS off', () => {
     return { ...c, key: (await ph.row(c.courseId)).previewKey as string }
   }
 
-  it('approval makes no clip, and a stored key gives no address', async () => {
-    const agent = (await p.signIn('paused-agent@example.com', 'support')).token as string
-    const c = await ph.course({ status: 'pending_review', videos: 1 })
-    expect(
-      (await p.api('POST', `/api/support/courses/${c.courseId}/approve`, { token: agent })).status,
-    ).toBe(200)
+  it('publishing makes no clip, and a stored key gives no address', async () => {
+    const c = await ph.ready({ videos: 1 })
+    const published = await p.api('POST', ph.teach(`/courses/${c.courseId}/publish`), {
+      token: pOwner,
+    })
+    expect(published.status).toBe(200)
     expect(p.video.previewCalls).toHaveLength(0)
     expect((await ph.preview(c.courseId)).state).toBe('paused')
 

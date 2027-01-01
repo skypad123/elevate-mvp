@@ -1,42 +1,46 @@
-/** Support's list of teaching profiles. */
+/** Support's list of the organisations that teach on Elevate: the teaching profiles, each one person's or one company's. */
 export const supportProfilesEn = {
   // Page header
-  'profiles.eyebrow': 'Profiles',
-  'profiles.title': 'Teaching profiles',
+  'profiles.eyebrow': 'Organisations',
+  'profiles.title': 'Teaching organisations',
   'profiles.description':
-    'Review applications, approve or reject them, and look up any profile that sells courses.',
+    'Everyone who teaches on Elevate, a person or a company, with their course site, courses and payments. They open and publish on their own.',
 
-  // Tabs that filter the list: applications waiting for review, approved profiles, rejected
-  // applications, and every profile
-  'profiles.tab.applications': 'Applications',
-  'profiles.tab.teachers': 'Teachers',
-  'profiles.tab.rejected': 'Rejected',
-  'profiles.tab.all': 'All profiles',
+  // Tabs that filter the list: every organisation, the companies, the people
+  'profiles.tab.all': 'All',
+  'profiles.tab.companies': 'Companies',
+  'profiles.tab.people': 'People',
 
-  // Placeholder of the search box
-  'profiles.search.placeholder': 'Search profile, owner, UEN or legal name',
+  // The search box: its placeholder, and what a screen reader calls it
+  'profiles.search.placeholder': 'Search name, owner, UEN or legal name',
+  'profiles.search.label': 'Search organisations',
 
-  // Shown in place of the table
-  // Title when the list could not be loaded; the error itself is shown under it
-  'profiles.loadError': 'Could not load profiles',
+  // Shown in place of the table. Title when the list could not be loaded; the error itself is shown under it
+  'profiles.loadError': 'Could not load organisations',
   // Title when there is nothing to list, and the line under it: after a search, and without one
-  'profiles.empty.title': 'No profiles here',
-  'profiles.empty.search': 'No profile matches that search.',
+  'profiles.empty.title': 'No organisations here',
+  'profiles.empty.search': 'No organisation matches that search.',
   'profiles.empty.list': 'This list is empty for now.',
+  // Button under the table: shows the next rows
+  'profiles.loadMore': 'Load more',
 
-  // Table headers. Owner, Status and Commission use shared keys
-  'profiles.column.profile': 'Profile',
-  // Personal or corporate
-  'profiles.column.type': 'Type',
-  // Whether learners can pay the profile yet
+  // Table headers. Owner and Commission use shared keys
+  'profiles.column.profile': 'Organisation',
+  // The address of its course site
+  'profiles.column.site': 'Course site',
+  'profiles.column.courses': 'Live courses',
+  // Under that header: {live} of its {total} courses are live
+  'profiles.courses': '{live} of {total}',
+  // How many times learners have enrolled, over all its courses
+  'profiles.column.enrolled': 'Enrolments',
+  // How many managers and writers it has beside its owner
+  'profiles.column.members': 'Members',
+  // Whether learners can pay it yet
   'profiles.column.payments': 'Payments',
-  // Above a column of dates: when the profile applied. Not the status "Applied"
-  'profiles.column.applied': 'Applied',
+  // Above a column of dates: when it opened
+  'profiles.column.opened': 'Opened',
 
-  // Badges in the Payments column: the profile can take payments, or cannot yet
+  // Badges in the Payments column: it can take payments, or cannot yet
   'profiles.payable.yes': 'Can be paid',
   'profiles.payable.no': 'Not yet',
-
-  // What a screen reader calls the search box
-  'profiles.search.label': 'Search profiles',
 } as const

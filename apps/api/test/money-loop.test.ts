@@ -52,35 +52,19 @@ afterAll(async () => {
 })
 
 describe('money loop', () => {
-  it('1. a teacher applies and Support approves the application', async () => {
-    const applied = await t.api('POST', '/api/teach/apply', {
+  it('1. a teacher opens a profile, and it is open at once', async () => {
+    const opened = await t.api('POST', '/api/teach/apply', {
       token: teacher,
       body: {
         displayName: 'Noor Hassan',
         headline: 'Batik artist and workshop lead',
         bio: 'Fifteen years of hand-drawn batik in Kampong Glam, and eight years teaching weekend workshops for complete beginners.',
-        credentials:
-          'NAFA Diploma in Fine Art. Featured in the Singapore Design Week batik showcase.',
-        teachingSampleUrl: 'https://example.com/batik-sample',
       },
     })
-    expect(applied.status).toBe(200)
-    expect(applied.body.profile.status).toBe('applied')
-    profileId = applied.body.profile.id
-    // an applicant can see the (empty) course list but cannot create a course yet
-    const newCourse = { title: 'Not yet', category: 'craft-making' }
+    expect(opened.status).toBe(200)
+    expect(opened.body.profile.status).toBe('approved')
+    profileId = opened.body.profile.id
     expect((await t.api('GET', teach('/courses'), { token: teacher })).body.items).toEqual([])
-    expect(
-      (await t.api('POST', teach('/courses'), { token: teacher, body: newCourse })).status,
-    ).toBe(403)
-
-    const approved = await t.api('POST', `/api/support/profiles/${profileId}/approve`, {
-      token: agent,
-      body: {},
-    })
-    expect(approved.status).toBe(200)
-    expect(approved.body.profile.status).toBe('approved')
-    expect((await t.api('GET', teach('/courses'), { token: teacher })).status).toBe(200)
   })
 
   it('2. the teacher connects a Stripe account and charges get enabled by webhook', async () => {
@@ -96,7 +80,7 @@ describe('money loop', () => {
     expect(status.body.stripe).toMatchObject({ chargesEnabled: true, payoutsEnabled: true })
   })
 
-  it('3. the teacher builds a gated two-lesson course with a quiz and submits it', async () => {
+  it('3. the teacher builds a gated two-lesson course with a quiz', async () => {
     const created = await t.api('POST', teach('/courses'), {
       token: teacher,
       body: { title: 'Hand-drawn Batik: Wax, Dye, Finish', category: 'craft-making' },
@@ -193,22 +177,14 @@ describe('money loop', () => {
     expect(priced.status).toBe(200)
     const ready = await t.api('GET', teach(`/courses/${courseId}`), { token: teacher })
     expect(ready.body.course.checklist.ok).toBe(true)
-    const submitted = await t.api('POST', teach(`/courses/${courseId}/submit`), {
-      token: teacher,
-    })
-    expect(submitted.body.course.status).toBe('pending_review')
-    // not on the public catalogue until Support approves
+    // not on the course site until the teacher publishes it
     expect((await t.api('GET', `/api/catalog/courses/${courseSlug}`)).status).toBe(404)
   })
 
-  it('4. Support approves the course from the review queue and it goes live', async () => {
-    const queue = await t.api('GET', '/api/support/review-queue', { token: agent })
-    expect(queue.body.items.map((c: { id: string }) => c.id)).toContain(courseId)
-    const approved = await t.api('POST', `/api/support/courses/${courseId}/approve`, {
-      token: agent,
-    })
-    expect(approved.status).toBe(200)
-    expect(approved.body.course.status).toBe('live')
+  it('4. the teacher publishes the course and it goes live', async () => {
+    const published = await t.api('POST', teach(`/courses/${courseId}/publish`), { token: teacher })
+    expect(published.status).toBe(200)
+    expect(published.body.course.status).toBe('live')
     const pub = await t.api('GET', `/api/catalog/courses/${courseSlug}`)
     expect(pub.status).toBe(200)
     expect(pub.body.course.priceCents).toBe(7900)

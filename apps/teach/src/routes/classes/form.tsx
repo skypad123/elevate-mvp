@@ -9,9 +9,10 @@ import {
 } from '@elevate/core'
 import {
   Button,
-  Card,
   Dialog,
   EmptyState,
+  FieldGrid,
+  FormSection,
   focusFirstInvalid,
   Input,
   NativeSelect,
@@ -369,45 +370,47 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
         }
       />
       <form ref={formRef} onSubmit={submit} className="space-y-6" noValidate>
-        <Card as="section" className="space-y-4">
-          <h2 className="text-h3 text-ink">Details</h2>
-          <NativeSelect
-            label="Course"
-            value={values.courseId}
-            onChange={(e) => set('courseId', e.target.value)}
-            disabled={published}
-            hint={
-              published
-                ? 'The course of a published class cannot change.'
-                : initial && initial.plan.lessons > 0
-                  ? initial.plan.lessons === 1
-                    ? 'Only courses on sale are listed. This class’s plan has 1 lesson. If you change the course, saving takes it out of the plan; class files stay.'
-                    : `Only courses on sale are listed. This class’s plan has ${initial.plan.lessons} lessons. If you change the course, saving takes them out of the plan; class files stay.`
-                  : 'Only courses on sale are listed.'
-            }
-            error={errors.courseId}
-            required
-          >
-            <option value="" disabled>
-              {courses.isPending ? 'Loading courses…' : 'Choose a course'}
-            </option>
-            {courseOptions.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-                {c.status === 'live' ? '' : ' (not on sale)'}
+        <FormSection
+          title="Details"
+          description="What the class teaches, who runs it, and how many learners it takes."
+        >
+          <FieldGrid>
+            <NativeSelect
+              label="Course"
+              value={values.courseId}
+              onChange={(e) => set('courseId', e.target.value)}
+              disabled={published}
+              hint={
+                published
+                  ? 'The course of a published class cannot change.'
+                  : initial && initial.plan.lessons > 0
+                    ? initial.plan.lessons === 1
+                      ? 'Only courses on sale are listed. This class’s plan has 1 lesson. If you change the course, saving takes it out of the plan; class files stay.'
+                      : `Only courses on sale are listed. This class’s plan has ${initial.plan.lessons} lessons. If you change the course, saving takes them out of the plan; class files stay.`
+                    : 'Only courses on sale are listed.'
+              }
+              error={errors.courseId}
+              required
+            >
+              <option value="" disabled>
+                {courses.isPending ? 'Loading courses…' : 'Choose a course'}
               </option>
-            ))}
-          </NativeSelect>
-          <Input
-            label="Name"
-            hint='Shown to the instructor and the learners, for example "March weekend class".'
-            value={values.name}
-            onChange={(e) => set('name', e.target.value)}
-            maxLength={120}
-            error={errors.name}
-            required
-          />
-          <div className="grid gap-4 sm:grid-cols-2">
+              {courseOptions.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                  {c.status === 'live' ? '' : ' (not on sale)'}
+                </option>
+              ))}
+            </NativeSelect>
+            <Input
+              label="Name"
+              hint='Shown to the instructor and the learners, for example "March weekend class".'
+              value={values.name}
+              onChange={(e) => set('name', e.target.value)}
+              maxLength={120}
+              error={errors.name}
+              required
+            />
             <NativeSelect
               label="Delivery"
               value={values.delivery}
@@ -433,49 +436,45 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
               error={errors.seats}
               required
             />
-          </div>
-          {values.delivery === 'in_person' ? (
-            <Input
-              label="Venue address"
-              hint={
-                published
-                  ? 'Changing the address emails every learner with a seat the old address and the new one. A published class must keep an address.'
-                  : "Needed before publishing. The venue's position is set later, on the roster screen, from the instructor's device."
-              }
-              value={values.venueAddress}
-              onChange={(e) => set('venueAddress', e.target.value)}
-              maxLength={300}
-              error={errors.venueAddress}
-            />
-          ) : null}
-          <NativeSelect
-            label="Instructor"
-            value={instructorUserId}
-            onChange={(e) => set('instructorUserId', e.target.value)}
-            hint="Only the instructor runs the blocks and corrects attendance."
-            error={errors.instructorUserId}
-            required
-          >
-            {instructorOptions.length === 0 ? (
-              <option value="">Loading…</option>
-            ) : (
-              instructorOptions.map((o) => (
-                <option key={o.userId} value={o.userId}>
-                  {o.label}
-                </option>
-              ))
-            )}
-          </NativeSelect>
-        </Card>
+            {values.delivery === 'in_person' ? (
+              <Input
+                label="Venue address"
+                hint={
+                  published
+                    ? 'Changing the address emails every learner with a seat the old address and the new one. A published class must keep an address.'
+                    : "Needed before publishing. The venue's position is set later, on the roster screen, from the instructor's device."
+                }
+                value={values.venueAddress}
+                onChange={(e) => set('venueAddress', e.target.value)}
+                maxLength={300}
+                error={errors.venueAddress}
+              />
+            ) : null}
+            <NativeSelect
+              label="Instructor"
+              value={instructorUserId}
+              onChange={(e) => set('instructorUserId', e.target.value)}
+              hint="Only the instructor runs the blocks and corrects attendance."
+              error={errors.instructorUserId}
+              required
+            >
+              {instructorOptions.length === 0 ? (
+                <option value="">Loading…</option>
+              ) : (
+                instructorOptions.map((o) => (
+                  <option key={o.userId} value={o.userId}>
+                    {o.label}
+                  </option>
+                ))
+              )}
+            </NativeSelect>
+          </FieldGrid>
+        </FormSection>
 
-        <Card as="section" className="space-y-4">
-          <div>
-            <h2 className="text-h3 text-ink">Schedule</h2>
-            <p className="mt-1 text-small text-ink-secondary">
-              Each block is one sitting. Check-in opens 30 minutes before a block starts and closes
-              30 minutes after it ends.
-            </p>
-          </div>
+        <FormSection
+          title="Schedule"
+          description="Each block is one sitting. Check-in opens 30 minutes before a block starts and closes 30 minutes after it ends."
+        >
           {errors.schedule ? (
             <p role="alert" className="text-small text-danger">
               {errors.schedule}
@@ -531,7 +530,7 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
               error={errors.removalReason}
             />
           ) : null}
-        </Card>
+        </FormSection>
 
         <div className="flex justify-end gap-2">
           <Button asChild variant="ghost">

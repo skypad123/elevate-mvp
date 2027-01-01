@@ -176,8 +176,8 @@ function PlanView({
     const reason = refused.get(lesson.id)
     return (
       <li key={lesson.id} className="py-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="min-w-0 flex-1 text-body text-ink">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 xl:flex-col xl:items-stretch">
+          <span className="min-w-40 flex-1 text-body text-ink xl:flex-none">
             {lesson.title}
             {current.has(lesson.id) ? (
               <Badge tone="warning" className="ml-2 align-middle">
@@ -190,7 +190,7 @@ function PlanView({
             value={value}
             onChange={(e) => choose(lesson, e.target.value)}
             disabled={locked || busy}
-            wrapperClassName="w-full sm:w-80"
+            wrapperClassName="w-full sm:w-80 xl:w-full"
           >
             {sets.map((set) => (
               <option key={set.key} value={set.key} disabled={!allowed.includes(set.key)}>
@@ -233,7 +233,8 @@ function PlanView({
         </div>
       ) : null}
 
-      <div className="space-y-6">
+      {/* A board: the sets stand beside each other, so a lesson can be seen moving between them. */}
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2 3xl:grid-cols-3 [&>*]:min-w-0">
         {sets.map((set) => {
           const lessons = groups.get(set.key) ?? []
           return (

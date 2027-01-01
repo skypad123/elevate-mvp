@@ -17,6 +17,7 @@ import {
   THead,
   TR,
   useToast,
+  WithAside,
 } from '@elevate/web-ui'
 import { fieldErrors } from '@elevate/web-ui/portal'
 import { fillSlots, useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
@@ -154,151 +155,148 @@ export function MembersPage() {
         title={t('members.title')}
         description={t('members.description')}
       />
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
-          <section className="space-y-3">
-            <h2 className="text-h3 text-ink">{t('members.list.title')}</h2>
-            {members.isPending ? (
-              <Skeleton className="h-40 w-full" />
-            ) : members.isError ? (
-              <EmptyState
-                tone="danger"
-                title={t('members.list.loadFailed')}
-                body={errorMessage(members.error)}
+      <WithAside
+        aside={
+          <>
+            {can('members.manageWriters') ? (
+              <InviteCard
+                // A manager can invite writers only; a personal profile has no managers at all.
+                roles={canChangeRoles ? ['writer', 'manager'] : ['writer']}
+                onInvite={actions.invite}
               />
             ) : (
-              <ResponsiveRows
-                headers={{
-                  main: t('members.list.person'),
-                  role: t('common.role'),
-                  detail: t('members.list.added'),
-                }}
-                actionsLabel={t('common.actions')}
-                rows={[
-                  {
-                    key: 'owner',
-                    main: (
-                      <Person
-                        name={profile?.owner.name ?? null}
-                        email={profile?.owner.email ?? ''}
-                      />
-                    ),
-                    role: <Badge tone="brand">{t('profileRole.owner')}</Badge>,
-                    detail: <span className="text-ink-tertiary">—</span>,
-                    actions: null,
-                  },
-                  ...members.data.members.map((m) => ({
-                    key: m.userId,
-                    main: <Person name={m.name} email={m.email} />,
-                    role: (
-                      <span className="inline-flex flex-wrap items-center gap-2">
-                        <Badge>{t(`profileRole.${m.role}`)}</Badge>
-                        {/* Roles change only where there are two: on a company, by the owner. */}
-                        {canChangeRoles ? (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={busy === m.userId}
-                            aria-label={t('members.list.roleOf', { name: m.name ?? m.email })}
-                            onClick={() =>
-                              setPending({
-                                kind: 'role',
-                                member: m,
-                                role: m.role === 'manager' ? 'writer' : 'manager',
-                              })
-                            }
-                          >
-                            {t('members.list.changeRole')}
-                          </Button>
-                        ) : null}
-                      </span>
-                    ),
-                    detail: (
-                      <span className="text-ink-secondary">
-                        {formatDate(m.addedAt)}
-                        {m.addedBy ? (
-                          <span className="block text-note text-ink-tertiary">
-                            {t('members.list.addedBy', { name: m.addedBy })}
-                          </span>
-                        ) : null}
-                      </span>
-                    ),
-                    actions: canManage(m.role) ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy === m.userId}
-                        onClick={() => setPending({ kind: 'remove', member: m })}
-                      >
-                        {t('common.remove')}
-                      </Button>
-                    ) : null,
-                  })),
-                ]}
-              />
+              <Card as="section">
+                <CardHeader
+                  title={t('members.readOnly.title')}
+                  description={t('members.readOnly.description')}
+                />
+              </Card>
             )}
-            {members.data && members.data.members.length === 0 ? (
-              <p className="text-small text-ink-tertiary">{t('members.list.empty')}</p>
-            ) : null}
-          </section>
-
-          {members.data && members.data.invitations.length > 0 ? (
-            <section className="space-y-3">
-              <h2 className="text-h3 text-ink">{t('members.invitations.title')}</h2>
-              <ResponsiveRows
-                headers={{
-                  main: t('members.invitations.sentTo'),
-                  role: t('common.role'),
-                  detail: t('common.status'),
-                }}
-                actionsLabel={t('common.actions')}
-                rows={members.data.invitations.map((invitation) => ({
-                  key: invitation.id,
-                  ...invitationCells({
-                    invitation,
-                    busy: busy === invitation.id,
-                    canManage: canManage(invitation.role),
-                    canConfirm: can('members.manageManagers'),
-                    onResend: () =>
-                      void run(
-                        invitation.id,
-                        () => actions.resend(invitation.id),
-                        t('members.toast.resent', { email: invitation.email }),
-                      ),
-                    onRevoke: () => setPending({ kind: 'revoke', invitation }),
-                    onConfirm: () => setPending({ kind: 'confirm', invitation }),
-                    t,
-                    formatDate,
-                  }),
-                }))}
-              />
-            </section>
-          ) : null}
-        </div>
-
-        <div className="space-y-6">
-          {can('members.manageWriters') ? (
-            <InviteCard
-              // A manager can invite writers only; a personal profile has no managers at all.
-              roles={canChangeRoles ? ['writer', 'manager'] : ['writer']}
-              onInvite={actions.invite}
+            <Card as="section" className="space-y-3">
+              <CardHeader title={t('members.roles.title')} />
+              <RoleNote profileRole="owner" />
+              {type === 'corporate' ? <RoleNote profileRole="manager" /> : null}
+              <RoleNote profileRole="writer" />
+            </Card>
+          </>
+        }
+      >
+        <section className="space-y-3">
+          <h2 className="text-h3 text-ink">{t('members.list.title')}</h2>
+          {members.isPending ? (
+            <Skeleton className="h-40 w-full" />
+          ) : members.isError ? (
+            <EmptyState
+              tone="danger"
+              title={t('members.list.loadFailed')}
+              body={errorMessage(members.error)}
             />
           ) : (
-            <Card as="section">
-              <CardHeader
-                title={t('members.readOnly.title')}
-                description={t('members.readOnly.description')}
-              />
-            </Card>
+            <ResponsiveRows
+              headers={{
+                main: t('members.list.person'),
+                role: t('common.role'),
+                detail: t('members.list.added'),
+              }}
+              actionsLabel={t('common.actions')}
+              rows={[
+                {
+                  key: 'owner',
+                  main: (
+                    <Person name={profile?.owner.name ?? null} email={profile?.owner.email ?? ''} />
+                  ),
+                  role: <Badge tone="brand">{t('profileRole.owner')}</Badge>,
+                  detail: <span className="text-ink-tertiary">—</span>,
+                  actions: null,
+                },
+                ...members.data.members.map((m) => ({
+                  key: m.userId,
+                  main: <Person name={m.name} email={m.email} />,
+                  role: (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <Badge>{t(`profileRole.${m.role}`)}</Badge>
+                      {/* Roles change only where there are two: on a company, by the owner. */}
+                      {canChangeRoles ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy === m.userId}
+                          aria-label={t('members.list.roleOf', { name: m.name ?? m.email })}
+                          onClick={() =>
+                            setPending({
+                              kind: 'role',
+                              member: m,
+                              role: m.role === 'manager' ? 'writer' : 'manager',
+                            })
+                          }
+                        >
+                          {t('members.list.changeRole')}
+                        </Button>
+                      ) : null}
+                    </span>
+                  ),
+                  detail: (
+                    <span className="text-ink-secondary">
+                      {formatDate(m.addedAt)}
+                      {m.addedBy ? (
+                        <span className="block text-note text-ink-tertiary">
+                          {t('members.list.addedBy', { name: m.addedBy })}
+                        </span>
+                      ) : null}
+                    </span>
+                  ),
+                  actions: canManage(m.role) ? (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy === m.userId}
+                      onClick={() => setPending({ kind: 'remove', member: m })}
+                    >
+                      {t('common.remove')}
+                    </Button>
+                  ) : null,
+                })),
+              ]}
+            />
           )}
-          <Card as="section" className="space-y-3">
-            <CardHeader title={t('members.roles.title')} />
-            <RoleNote profileRole="owner" />
-            {type === 'corporate' ? <RoleNote profileRole="manager" /> : null}
-            <RoleNote profileRole="writer" />
-          </Card>
-        </div>
-      </div>
+          {members.data && members.data.members.length === 0 ? (
+            <p className="text-small text-ink-tertiary">{t('members.list.empty')}</p>
+          ) : null}
+        </section>
+
+        {members.data && members.data.invitations.length > 0 ? (
+          <section className="space-y-3">
+            <h2 className="text-h3 text-ink">{t('members.invitations.title')}</h2>
+            <ResponsiveRows
+              headers={{
+                main: t('members.invitations.sentTo'),
+                role: t('common.role'),
+                detail: t('common.status'),
+              }}
+              actionsLabel={t('common.actions')}
+              rows={members.data.invitations.map((invitation) => ({
+                key: invitation.id,
+                ...invitationCells({
+                  invitation,
+                  busy: busy === invitation.id,
+                  canManage: canManage(invitation.role),
+                  canConfirm: can('members.manageManagers'),
+                  onResend: () =>
+                    void run(
+                      invitation.id,
+                      () => actions.resend(invitation.id),
+                      t('members.toast.resent', { email: invitation.email }),
+                    ),
+                  onRevoke: () => setPending({ kind: 'revoke', invitation }),
+                  onConfirm: () => setPending({ kind: 'confirm', invitation }),
+                  t,
+                  formatDate,
+                }),
+              }))}
+            />
+          </section>
+        ) : null}
+      </WithAside>
 
       <Dialog
         open={!!dialog}

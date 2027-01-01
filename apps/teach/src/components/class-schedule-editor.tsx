@@ -168,7 +168,7 @@ export function ClassScheduleEditor({
       {rows.length === 0 ? (
         <p className="text-small text-ink-tertiary">No blocks yet. Add the first day.</p>
       ) : null}
-      <ol className="space-y-3">
+      <ol className="grid grid-cols-1 items-start gap-3 3xl:grid-cols-[repeat(auto-fill,minmax(50rem,1fr))]">
         {rows.map((row, index) => {
           const problem = problems.get(row.key)
           const locked = disabled || row.frozen

@@ -9,24 +9,23 @@ import { siteSlugSchema } from './site'
 import type {
   CourseSummary,
   LegalEntityView,
+  MembersView,
   MoneyBreakdown,
   PayoutAccountStatus,
   ProfileView,
 } from './teach'
 
-export const rejectSchema = z.object({ reason: z.string().trim().min(10).max(2000) })
-export const reviewNoteSchema = z.object({ note: z.string().trim().max(2000).optional() })
-/** `siteSlug` left out approves the address the profile asked for, or one made from its name. */
-export const approveProfileSchema = reviewNoteSchema.extend({ siteSlug: siteSlugSchema.optional() })
-export type ApproveProfile = z.infer<typeof approveProfileSchema>
 export const setSiteSlugSchema = z.object({ siteSlug: siteSlugSchema })
 export const commissionSchema = z.object({ commissionBps: z.number().int().min(0).max(5000) })
 export const refundSchema = z.object({ reason: z.string().trim().min(3).max(500) })
 export const grantRoleSchema = z.object({ role: roleSchema, grant: z.boolean() })
 export const peopleQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
-  /** `learner`: owns no profile and is not staff. Teachers are found through the profiles list. */
-  role: z.enum(['learner', 'staff']).optional(),
+  /**
+   * `learner`: owns no profile and is not staff. `staff`: Support's Settings. `non_staff`: everyone
+   * else, which is who People lists. Teachers are found through the organisations.
+   */
+  role: z.enum(['learner', 'staff', 'non_staff']).optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 })
@@ -58,7 +57,7 @@ export type SupportProfileSummary = {
   type: ProfileType
   status: ProfileStatus
   displayName: string
-  /** The address of its course site; before approval, the one asked for. */
+  /** The address of its course site. Null on a closed profile that never had one. */
   siteSlug: string | null
   ownerId: string
   ownerEmail: string
@@ -69,7 +68,14 @@ export type SupportProfileSummary = {
   /** Corporate profiles only: the company's UEN and legal name. */
   uen: string | null
   legalName: string | null
-  appliedAt: string
+  courseCount: number
+  liveCourseCount: number
+  /** Enrolments over all its courses; a learner on two courses counts twice. */
+  enrolCount: number
+  /** Its managers and writers; the owner is not among them. */
+  memberCount: number
+  /** Null while it is closed. */
+  openedAt: string | null
 }
 
 export type SupportPayoutAccount = {
@@ -84,9 +90,11 @@ export type SupportPayoutAccount = {
   /** Company accounts: when Support recorded that the legal name matches, and who did. */
   nameVerifiedAt: string | null
   nameVerifiedBy: string | null
+  /** Company accounts: when Support recorded that it does not match, which stops payments. */
+  nameMismatchAt: string | null
 }
 
-/** The company behind a corporate profile, with what Support needs to check it. */
+/** The company behind a corporate profile, as its owner stated it. */
 export type SupportLegalEntity = LegalEntityView & {
   id: string
   checkedBy: string | null
@@ -100,13 +108,16 @@ export type SupportProfileDetail = {
   payoutAccounts: SupportPayoutAccount[]
   /** Corporate profiles only. */
   legalEntity: SupportLegalEntity | null
+  /** Its managers and writers, and the invitations still waiting on someone. */
+  members: MembersView
   /** Totals over every payment made to the profile's payout account. */
   earnings: MoneyBreakdown
 }
 
 /**
  * The legal-name check on a company's payout account: the name Stripe holds for the account
- * beside the name Support verified against the registry document. When Stripe returns no name,
+ * beside the name the company gave. It is a check afterwards: a company can be paid without it, and
+ * a recorded mismatch stops payments. When Stripe returns no name,
  * Support reads it in the Stripe dashboard instead (`dashboardUrl`).
  */
 export type NameCheckView = {
@@ -120,6 +131,7 @@ export type NameCheckView = {
   chargesEnabled: boolean
   nameVerifiedAt: string | null
   nameVerifiedBy: string | null
+  nameMismatchAt: string | null
   /** The decision recorded most recently, read from the audit log; `null` before the first. */
   lastDecision: NameCheckRecord | null
 }

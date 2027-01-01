@@ -2,9 +2,18 @@ import {
   COURSE_PREVIEW,
   type CourseView,
   formatPreviewStart,
-  type SubmissionProblem,
+  type PublishProblem,
 } from '@elevate/core'
-import { Badge, Button, Card, CardHeader, useToast } from '@elevate/web-ui'
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  statusLabel,
+  statusTone,
+  useToast,
+  WithAside,
+} from '@elevate/web-ui'
 import { CheckCircle2, ExternalLink, Send, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -12,9 +21,9 @@ import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
 
-type Tab = 'curriculum' | 'map' | 'details' | 'review'
+type Tab = 'curriculum' | 'map' | 'details' | 'publish'
 
-const TAB_FOR_CODE: Record<SubmissionProblem['code'], Tab | 'settings'> = {
+const TAB_FOR_CODE: Record<PublishProblem['code'], Tab | 'settings'> = {
   title: 'details',
   summary: 'details',
   category: 'details',
@@ -30,7 +39,7 @@ const TAB_FOR_CODE: Record<SubmissionProblem['code'], Tab | 'settings'> = {
   stripe: 'settings',
 }
 
-export function ReviewPanel({
+export function PublishPanel({
   course,
   onGoTo,
 }: {
@@ -53,14 +62,14 @@ export function ReviewPanel({
     ) / 60,
   )
 
-  async function submit() {
+  async function publish() {
     setBusy(true)
     try {
-      await track(actions.submitCourse())
+      await track(actions.publishCourse())
       toast({
         tone: 'success',
-        title: 'Submitted for review',
-        description: 'We will email you when a reviewer has looked at it.',
+        title: 'Your course is live',
+        description: 'Learners can find it on your course site now.',
       })
     } catch {
       // toasted by actions
@@ -70,15 +79,70 @@ export function ReviewPanel({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+    <WithAside
+      aside={
+        <Card as="section" className="space-y-4">
+          <CardHeader
+            title="Status"
+            action={<Badge tone={statusTone[course.status]}>{statusLabel(course.status)}</Badge>}
+          />
+          <p className="text-small text-ink-secondary">
+            {course.lessons.length} lesson{course.lessons.length === 1 ? '' : 's'} · {totalItems}{' '}
+            item{totalItems === 1 ? '' : 's'}
+            {totalMinutes ? ` · about ${totalMinutes} min` : ''}
+          </p>
+          {previewLine ? (
+            <div className="space-y-2">
+              <p className="text-small text-ink-secondary">{previewLine}</p>
+              <Button variant="ghost" size="sm" onClick={() => onGoTo('details')}>
+                Change
+              </Button>
+            </div>
+          ) : null}
+          {course.status === 'live' ? (
+            <a
+              href={`${profile?.siteUrl ?? ''}/course/${course.slug}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 text-small font-semibold text-brand-fg hover:underline"
+            >
+              View the live course page <ExternalLink className="size-3.5" />
+            </a>
+          ) : can('course.publish') ? (
+            <div className="space-y-2">
+              <Button
+                variant="accent"
+                size="lg"
+                className="w-full"
+                icon={Send}
+                loading={busy}
+                disabled={!checklist.ok}
+                onClick={publish}
+              >
+                Publish
+              </Button>
+              <p className="text-note text-ink-tertiary">
+                It goes on your course site at once. You can edit a live course, but you cannot take
+                it down.
+              </p>
+            </div>
+          ) : (
+            <p className="text-small text-ink-secondary">
+              Publishing a course is for the owner or a manager.
+            </p>
+          )}
+        </Card>
+      }
+    >
       <Card as="section">
         <CardHeader
           title="Readiness checklist"
-          description="Everything here must pass before you can submit."
+          description="Everything here must pass before you can publish."
         />
         {checklist.ok ? (
           <p className="flex items-center gap-2 text-body text-success">
-            <CheckCircle2 className="size-5" /> Ready to submit.
+            <CheckCircle2 className="size-5" />{' '}
+            {course.status === 'live' ? 'Everything passes.' : 'Ready to publish.'}
           </p>
         ) : (
           <ul className="space-y-2">
@@ -113,87 +177,16 @@ export function ReviewPanel({
           </ul>
         )}
       </Card>
-      <div className="space-y-6">
-        <Card as="section" className="space-y-4">
-          <CardHeader
-            title="Status"
-            action={
-              <Badge
-                tone={
-                  course.status === 'live'
-                    ? 'success'
-                    : course.status === 'pending_review'
-                      ? 'warning'
-                      : course.status === 'rejected'
-                        ? 'danger'
-                        : 'neutral'
-                }
-              >
-                {course.status.replace('_', ' ')}
-              </Badge>
-            }
-          />
-          <p className="text-small text-ink-secondary">
-            {course.lessons.length} lesson{course.lessons.length === 1 ? '' : 's'} · {totalItems}{' '}
-            item{totalItems === 1 ? '' : 's'}
-            {totalMinutes ? ` · about ${totalMinutes} min` : ''}
-          </p>
-          {previewLine ? (
-            <div className="space-y-2">
-              <p className="text-small text-ink-secondary">{previewLine}</p>
-              <Button variant="ghost" size="sm" onClick={() => onGoTo('details')}>
-                Change
-              </Button>
-            </div>
-          ) : null}
-          {course.status === 'rejected' && course.rejectionReason ? (
-            <blockquote className="rounded-card border-l-4 border-warning bg-warning-tint p-3 text-small text-ink">
-              {course.rejectionReason}
-            </blockquote>
-          ) : null}
-          {course.status === 'pending_review' ? (
-            <p className="text-small text-ink-secondary">
-              A reviewer is looking at this course. Editing is locked until they respond.
-            </p>
-          ) : course.status === 'live' ? (
-            <a
-              href={`${profile?.siteUrl ?? ''}/course/${course.slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 text-small font-semibold text-brand-fg hover:underline"
-            >
-              View the live course page <ExternalLink className="size-3.5" />
-            </a>
-          ) : can('course.submit') ? (
-            <Button
-              variant="accent"
-              size="lg"
-              className="w-full"
-              icon={Send}
-              loading={busy}
-              disabled={!checklist.ok}
-              onClick={submit}
-            >
-              Submit for review
-            </Button>
-          ) : (
-            <p className="text-small text-ink-secondary">
-              Submitting a course for review is for the owner or a manager.
-            </p>
-          )}
-        </Card>
-      </div>
-    </div>
+    </WithAside>
   )
 }
 
 /**
- * What the course card's hover preview will show, before the course is submitted: a draft or a
- * rejected course only. It reads `enabled` and `resolved`, not `state`, so it is the same while
+ * What the course card's hover preview will show, before the course is published. It reads `enabled` and `resolved`, not `state`, so it is the same while
  * Elevate has previews switched off. No line when no clip would be made.
  */
 function cardPreviewLine(course: CourseView): string | null {
-  if (course.status !== 'draft' && course.status !== 'rejected') return null
+  if (course.status !== 'draft') return null
   const { preview } = course
   if (!preview.enabled) return 'Card preview: off.'
   const resolved = preview.resolved

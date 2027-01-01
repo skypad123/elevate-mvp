@@ -57,7 +57,7 @@ export function CourseMap({ lessons }: { lessons: LessonView[] }) {
   }, [lessons])
 
   return (
-    <div className="h-[420px] overflow-hidden rounded-card border border-border bg-surface-muted">
+    <div className="h-[420px] lg:h-[max(420px,calc(100vh-14rem))] overflow-hidden rounded-card border border-border bg-surface-muted">
       <ReactFlow
         nodes={nodes}
         edges={edges}

@@ -25,7 +25,7 @@ const EXPECTED: Record<
   'course.editLive': [true, true, false, true],
   'course.proposeLiveEdit': [true, true, true, false],
   'course.setPrice': [true, true, false, false],
-  'course.submit': [true, true, false, false],
+  'course.publish': [true, true, false, false],
   'course.delete': [true, true, false, false],
   'changeSet.review': [true, true, false, false],
   'media.upload': [true, true, true, true],
@@ -56,7 +56,7 @@ describe('can', () => {
 
   for (const profileType of TYPES) {
     for (const [index, role] of ROLES.entries()) {
-      it(`matches the table for ${role} on an approved ${profileType} profile`, () => {
+      it(`matches the table for ${role} on an open ${profileType} profile`, () => {
         for (const capability of CAPABILITIES) {
           // A manager on a personal profile is covered by its own test below.
           const expected =
@@ -83,13 +83,13 @@ describe('can', () => {
     }
   })
 
-  it('lets the owner and members at most read and edit a profile that is not approved', () => {
+  it('lets the owner and members at most read and edit a profile that is closed', () => {
     for (const profileStatus of ['applied', 'rejected'] as const) {
       for (const profileType of TYPES) {
         for (const [index, role] of (['owner', 'manager', 'writer'] as const).entries()) {
           for (const capability of CAPABILITIES) {
             const readOrEdit = capability === 'profile.read' || capability === 'profile.edit'
-            // Never more than the role has on an approved profile: a writer still cannot edit
+            // Never more than the role has on an open profile: a writer still cannot edit
             // the profile, and a manager on a personal profile still has nothing.
             const onApproved =
               role === 'manager' && profileType === 'personal' ? false : EXPECTED[capability][index]
@@ -103,7 +103,7 @@ describe('can', () => {
     }
   })
 
-  it('gives a writer on a profile that is not approved read access only', () => {
+  it('gives a writer on a profile that is closed read access only', () => {
     for (const profileStatus of ['applied', 'rejected'] as const) {
       const writer = actor('writer', 'personal', { profileStatus })
       expect(CAPABILITIES.filter((capability) => can(writer, capability))).toEqual(['profile.read'])
@@ -120,7 +120,7 @@ describe('can', () => {
     }
   })
 
-  it('grants no class or attendance capability before approval, except to staff', () => {
+  it('grants no class or attendance capability on a closed profile, except to staff', () => {
     const classCapabilities = CAPABILITIES.filter(
       (capability) => capability.startsWith('class.') || capability.startsWith('attendance.'),
     )
@@ -144,7 +144,7 @@ describe('can', () => {
       'course.create',
       'course.proposeLiveEdit',
       'course.setPrice',
-      'course.submit',
+      'course.publish',
       'course.delete',
       'changeSet.review',
       'members.manageWriters',

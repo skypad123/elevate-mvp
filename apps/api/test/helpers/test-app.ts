@@ -296,8 +296,6 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
         chargesEnabled: true,
         payoutsEnabled: true,
         activatedAt: clock,
-        // A company account is active only once Support has matched its legal name.
-        nameVerifiedAt: account.businessType === 'company' ? clock : null,
       })
       .where(eq(s.payoutAccounts.id, account.id))
       .returning()
@@ -306,8 +304,8 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
   }
 
   /**
-   * A profile owned by `email`, written straight to the database (approved and personal unless
-   * told otherwise). `payable` also gives it an active payout account.
+   * A profile owned by `email`, written straight to the database (open and personal unless told
+   * otherwise; the closed states are what Support's review left before ADR 017). `payable` also gives it an active payout account.
    */
   async function createProfile(
     email: string,
@@ -324,8 +322,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     const status = options.status ?? 'approved'
     const type = options.type ?? 'personal'
     const displayName = options.displayName ?? 'Test Teacher'
-    // A corporate profile is a registered company: it comes with its legal entity, in the state
-    // Support's review would have left it in.
+    // A corporate profile is a registered company: it comes with its legal entity.
     let legalEntityId: string | null = null
     if (type === 'corporate') {
       const [entity] = await db
@@ -334,9 +331,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
           uen: `2019${String(++companyCounter).padStart(5, '0')}K`,
           legalName: `${displayName} Pte. Ltd.`,
           entityType: 'private_limited',
-          checkStatus:
-            status === 'approved' ? 'verified' : status === 'rejected' ? 'rejected' : 'pending',
-          checkedAt: status === 'applied' ? null : clock,
+          checkStatus: status === 'rejected' ? 'rejected' : 'pending',
         })
         .returning()
       if (!entity) throw new Error('failed to create legal entity')
@@ -352,7 +347,6 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
         siteSlug:
           options.siteSlug ?? (status === 'approved' ? `fixture-site-${++siteCounter}` : null),
         status,
-        reviewedAt: status === 'applied' ? null : clock,
       })
       .returning()
     if (!profile) throw new Error('failed to create profile')
@@ -451,7 +445,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     profileId: string,
     options: {
       title?: string
-      status?: 'draft' | 'pending_review' | 'live' | 'rejected'
+      status?: 'draft' | 'live'
       priceCents?: number
       videos?: 0 | 1 | 2
       videoSeconds?: number
@@ -532,6 +526,52 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       quizArtefactId: quizArtefact.id,
       quizId: quiz.id,
     }
+  }
+
+  /** Gives a fixture course what its checklist still asks for, so that its teacher can publish it. */
+  async function makePublishable(course: { courseId: string; quizId: string }) {
+    const row = await db.query.courses.findFirst({ where: { id: course.courseId } })
+    if (!row) throw new Error('no such course')
+    const [cover] = await db
+      .insert(s.mediaAssets)
+      .values({
+        profileId: row.profileId,
+        kind: 'image',
+        provider: 'local',
+        status: 'ready',
+        storageKey: `public/fixture-cover-${row.id}.png`,
+        filename: 'cover.png',
+        mimeType: 'image/png',
+      })
+      .returning()
+    await db
+      .update(s.courses)
+      .set({
+        summary: 'A fixture course that is ready to go on its course site.',
+        descriptionJson: {
+          type: 'doc',
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: 'What you will learn.' }] },
+          ],
+        },
+        thumbnailMediaId: cover?.id,
+      })
+      .where(eq(s.courses.id, row.id))
+    await db
+      .update(s.quizzes)
+      .set({
+        questionsJson: [
+          {
+            id: 'q1',
+            prompt: 'Ready?',
+            options: [
+              { id: 'a', text: 'Yes', correct: true },
+              { id: 'b', text: 'No', correct: false },
+            ],
+          },
+        ],
+      })
+      .where(eq(s.quizzes.id, course.quizId))
   }
 
   let classCounter = 0
@@ -870,6 +910,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     ensureUser,
     grantRole,
     createProfile,
+    makePublishable,
     createCourse,
     createVideoMedia,
     createDocumentMedia,

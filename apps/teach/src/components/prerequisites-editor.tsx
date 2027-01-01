@@ -5,7 +5,7 @@ import { useSaveTracker } from '../lib/save-tracker'
 import { CourseMap } from './course-map'
 
 /** Per-lesson prerequisite picker next to a live picture of the resulting graph. */
-export function PrerequisitesEditor({ course, locked }: { course: CourseView; locked: boolean }) {
+export function PrerequisitesEditor({ course }: { course: CourseView }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
   if (course.lessons.length < 2) {
@@ -17,7 +17,7 @@ export function PrerequisitesEditor({ course, locked }: { course: CourseView; lo
     )
   }
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] 2xl:grid-cols-[28rem_minmax(0,1fr)]">
       <div className="space-y-3">
         {course.lessons.map((lesson, index) => (
           <Card key={lesson.id} as="section" className="space-y-3">
@@ -25,7 +25,7 @@ export function PrerequisitesEditor({ course, locked }: { course: CourseView; lo
               <p className="text-eyebrow text-ink-secondary">Lesson {index + 1}</p>
               <h3 className="font-semibold text-ink">{lesson.title}</h3>
             </div>
-            <fieldset className="space-y-1.5" disabled={locked}>
+            <fieldset className="space-y-1.5">
               <legend className="text-note text-ink-tertiary">Unlocks after completing:</legend>
               {course.lessons
                 .filter((other) => other.id !== lesson.id)
@@ -58,7 +58,7 @@ export function PrerequisitesEditor({ course, locked }: { course: CourseView; lo
           </Card>
         ))}
       </div>
-      <Card as="section">
+      <Card as="section" className="lg:sticky lg:top-6">
         <CardHeader
           title="Course map"
           description="Arrows point from a prerequisite to the lesson it unlocks. Loops are rejected when you tick them."

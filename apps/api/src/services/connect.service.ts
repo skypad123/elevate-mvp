@@ -18,7 +18,7 @@ const NOT_CONNECTED: StripeStatusView = {
   detailsSubmitted: false,
   chargesEnabled: false,
   payoutsEnabled: false,
-  nameVerified: false,
+  nameMismatch: false,
 }
 
 function statusView(account: PayoutAccountRow): StripeStatusView {
@@ -29,27 +29,23 @@ function statusView(account: PayoutAccountRow): StripeStatusView {
     detailsSubmitted: account.detailsSubmitted,
     chargesEnabled: account.chargesEnabled,
     payoutsEnabled: account.payoutsEnabled,
-    nameVerified: !!account.nameVerifiedAt,
+    nameMismatch: !!account.nameMismatchAt,
   }
 }
 
 /**
- * Whether a payout account can be paid, from what Stripe says and what Support has checked.
- *
- * - An individual account is `active` while Stripe allows charges.
- * - A company account is `active` while Stripe allows charges and Support has recorded that the
- *   legal name Stripe holds matches the company Elevate approved.
+ * Whether a payout account can be paid: it is `active` while Stripe allows charges, and nobody at
+ * Elevate has to approve it first (ADR 017). A company account stops being active while Support has
+ * it on record that the legal name Stripe holds is another company's.
  *
  * Anything else is `onboarding`. It is a pure function of the two inputs, so the order in which
- * they arrive does not matter, and an account goes back to `onboarding` if either is withdrawn.
+ * they arrive does not matter.
  */
 export function payoutStatus(account: {
-  businessType: PayoutAccountRow['businessType']
   chargesEnabled: boolean
-  nameVerifiedAt: Date | null
+  nameMismatchAt: Date | null
 }): PayoutAccountRow['status'] {
-  const nameOk = account.businessType === 'individual' || account.nameVerifiedAt !== null
-  return account.chargesEnabled && nameOk ? 'active' : 'onboarding'
+  return account.chargesEnabled && account.nameMismatchAt === null ? 'active' : 'onboarding'
 }
 
 /** Stripe Connect for a profile's payout account: creation, onboarding links, status sync. */
@@ -166,20 +162,19 @@ export class ConnectService {
   /**
    * The one place an account's Stripe flags are stored and its status decided (`payoutStatus`).
    * The webhook, the status poll and Support's name check all end here, so none of them can
-   * activate an account the others would not, and a company account cannot become payable early
-   * by any path. `activatedAt` keeps the first time the account became active.
+   * activate an account the others would not, and a recorded mismatch holds against all of them. `activatedAt` keeps the first time the account became active.
    */
   async applyAccountState(
     account: PayoutAccountRow,
     flags: AccountFlags,
-    nameCheck?: { verifiedBy: string | null; verifiedAt: Date | null },
+    nameCheck?: { match: boolean; by: string; at: Date },
   ): Promise<PayoutAccountRow> {
-    const nameVerifiedAt = nameCheck ? nameCheck.verifiedAt : account.nameVerifiedAt
-    const status = payoutStatus({
-      businessType: account.businessType,
-      chargesEnabled: flags.chargesEnabled,
-      nameVerifiedAt,
-    })
+    const nameMismatchAt = nameCheck
+      ? nameCheck.match
+        ? null
+        : nameCheck.at
+      : account.nameMismatchAt
+    const status = payoutStatus({ chargesEnabled: flags.chargesEnabled, nameMismatchAt })
     const [updated] = await this.deps.db
       .update(s.payoutAccounts)
       .set({
@@ -188,7 +183,11 @@ export class ConnectService {
         payoutsEnabled: flags.payoutsEnabled,
         status,
         ...(nameCheck
-          ? { nameVerifiedBy: nameCheck.verifiedBy, nameVerifiedAt: nameCheck.verifiedAt }
+          ? {
+              nameMismatchAt,
+              nameVerifiedBy: nameCheck.match ? nameCheck.by : null,
+              nameVerifiedAt: nameCheck.match ? nameCheck.at : null,
+            }
           : {}),
         ...(status === 'active' && !account.activatedAt ? { activatedAt: this.deps.now() } : {}),
       })

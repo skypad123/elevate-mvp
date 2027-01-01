@@ -1,6 +1,6 @@
 import { Link, usePathname } from 'expo-router'
 import { LogOut } from 'lucide-react-native'
-import { Pressable, View } from 'react-native'
+import { Pressable, ScrollView, View } from 'react-native'
 import { useNavItems } from '@/components/nav-items'
 import { SiteBrand } from '@/components/SiteBrand'
 import { useT } from '@/lib/preferences'
@@ -16,7 +16,8 @@ export const SIDE_NAV_WIDTH = 248
 /**
  * A signed-in learner's menu, beside every page on a wide screen and built like the one in Teach
  * and Support: the branding at the top, the pages, and who is signed in at the foot. A signed-out
- * visitor gets `VisitorHeader` instead.
+ * visitor gets `VisitorHeader` instead. Only the pages scroll when the window is too short for them,
+ * so signing out is always in view.
  */
 export function SideNav() {
   const theme = useTheme()
@@ -47,7 +48,10 @@ export function SideNav() {
           <SiteBrand />
         </Pressable>
       </Link>
-      <View style={{ flex: 1, gap: theme.space[1], paddingHorizontal: theme.space[3] }}>
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ gap: theme.space[1], paddingHorizontal: theme.space[3] }}
+      >
         {items.map((item) => {
           const active = item.match(pathname)
           return (
@@ -77,7 +81,7 @@ export function SideNav() {
             </Link>
           )
         })}
-      </View>
+      </ScrollView>
       <View
         style={{
           flexDirection: 'row',

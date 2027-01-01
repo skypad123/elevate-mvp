@@ -25,10 +25,13 @@ export function Trail({
   items,
   onPress,
   activeId,
+  wide = false,
 }: {
   items: TrailItem[]
   onPress?: (item: TrailItem) => void
   activeId?: string | null
+  /** What a lesson holds stands at the end of its line, for a list with a wide page to itself. */
+  wide?: boolean
 }) {
   const theme = useTheme()
   const { t } = usePreferences()
@@ -93,24 +96,35 @@ export function Trail({
                 />
               ) : null}
             </View>
-            <View style={{ flex: 1, paddingBottom: last ? 0 : theme.space[6], gap: 4 }}>
-              <Text
-                variant="h3"
-                tone={activeId === item.id ? 'brand' : status === 'locked' ? 'tertiary' : 'ink'}
-              >
-                {item.title}
-              </Text>
-              {item.summary ? (
-                <Text variant="small" tone="secondary">
-                  {item.summary}
+            <View
+              style={{
+                flex: 1,
+                flexDirection: wide ? 'row' : 'column',
+                justifyContent: 'space-between',
+                paddingBottom: last ? 0 : theme.space[6],
+                gap: wide ? theme.space[6] : 4,
+              }}
+            >
+              <View style={{ gap: 4, flexShrink: 1, maxWidth: theme.layout.readingMaxWidth }}>
+                <Text
+                  variant="h3"
+                  tone={activeId === item.id ? 'brand' : status === 'locked' ? 'tertiary' : 'ink'}
+                >
+                  {item.title}
                 </Text>
-              ) : null}
+                {item.summary ? (
+                  <Text variant="small" tone="secondary">
+                    {item.summary}
+                  </Text>
+                ) : null}
+              </View>
               <View
                 style={{
                   flexDirection: 'row',
                   flexWrap: 'wrap',
                   gap: theme.space[2],
                   alignItems: 'center',
+                  ...(wide ? { alignSelf: 'flex-start', minHeight: 32 } : {}),
                 }}
               >
                 {item.meta ? (

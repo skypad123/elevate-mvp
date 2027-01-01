@@ -1,11 +1,11 @@
-/** Support's page for one teaching profile. */
+/** Support's page for one organisation: a teaching profile. */
 export const supportProfileEn = {
   // Title shown in place of the page when it could not be loaded; the error itself is under it
   'profileDetail.loadError': 'Could not load this profile',
 
   // Page header
-  // Link back to the list of teaching profiles
-  'profileDetail.back': 'Profiles',
+  // Link back to the list of organisations
+  'profileDetail.back': 'Organisations',
   // Above the profile's name, by the type of profile
   'profileDetail.eyebrow.personal': 'Personal profile',
   'profileDetail.eyebrow.corporate': 'Corporate profile',
@@ -13,9 +13,6 @@ export const supportProfileEn = {
   'profileDetail.ownedBy': 'Owned by {email}',
   // Button: opens the profile in the Teach portal, in a new tab
   'profileDetail.openInTeach': 'Open in Teach',
-  // Buttons: each opens its dialog, where the same word confirms
-  'profileDetail.reject': 'Reject',
-  'profileDetail.approve': 'Approve',
 
   // Four figures under the header, each a label above a number or a date
   'profileDetail.stat.courses': 'Courses',
@@ -27,34 +24,38 @@ export const supportProfileEn = {
   // An amount of money, and what has been taken off it
   'profileDetail.stat.netEarnings': 'Net earnings',
   'profileDetail.stat.netEarnings.hint': 'After Stripe fees, commission and refunds',
-  // Above a date: when the profile applied. Not the status "Applied"
-  'profileDetail.stat.applied': 'Applied',
+  // Above a date: when the profile opened
+  'profileDetail.stat.applied': 'Opened',
 
-  // The Application card
-  'profileDetail.application.title': 'Application',
-  // Under the title: before the application was reviewed, and after. {applied} and {reviewed}
-  // are dates
-  'profileDetail.application.applied': 'Applied {applied}',
-  'profileDetail.application.appliedReviewed': 'Applied {applied} · reviewed {reviewed}',
-  // Labels of what the applicant wrote. Headline and Bio use shared keys
+  // The card of what learners read about the organisation. Headline and Bio use shared keys
+  'profileDetail.application.title': 'About',
+  // The next two rows, and the Teaching sample card, are for profiles from when Support still
+  // decided who could teach (ADR 017), and only when there is something in them
   'profileDetail.application.credentials': 'Credentials',
-  // Label of what Support wrote at the review: the note with an approval, or the reason for a
-  // rejection
-  'profileDetail.application.reviewNote': 'Review note',
+  'profileDetail.application.reviewNote': 'Note from the review',
 
-  // The Teaching sample card: a video or a link the applicant sent to show how they teach
+  // A video or a link the teacher sent to show how they teach
   'profileDetail.sample.title': 'Teaching sample',
-  'profileDetail.sample.none': 'No sample provided.',
 
   // The Courses card
   'profileDetail.courses.title': 'Courses',
-  'profileDetail.courses.description': 'Open a course to read it as a reviewer.',
+  'profileDetail.courses.description':
+    'Open a course to read all of it. Only the organisation can change or publish it.',
   'profileDetail.courses.empty': 'This profile has no courses yet.',
   // Table headers. Status uses a shared key
   'profileDetail.courses.column.course': 'Course',
   'profileDetail.courses.column.price': 'Price',
   // Above a column of numbers: how many learners have enrolled
   'profileDetail.courses.column.enrolled': 'Enrolled',
+  // The Members card: the managers and writers beside the owner. {date} is a date
+  'profileDetail.members.title': 'Members',
+  'profileDetail.members.description':
+    'Managers and writers who work on its courses. The organisation invites and removes them.',
+  'profileDetail.members.empty': 'Nobody beside the owner.',
+  'profileDetail.members.column.person': 'Person',
+  'profileDetail.members.column.added': 'Added',
+  // In the Added column, for someone who has not accepted an invitation yet
+  'profileDetail.members.invited': 'Invited {date}',
 
   // The Owner card. Name and Email use shared keys
   'profileDetail.owner.title': 'Owner',
@@ -87,9 +88,10 @@ export const supportProfileEn = {
   'profileDetail.payout.enabled': 'Enabled',
   'profileDetail.payout.notEnabled': 'Not enabled',
   // The value of Legal name, on a company's account: Support recorded on {date} that the legal
-  // name Stripe holds is the company's, or has not checked it yet
+  // name Stripe holds is the company's or is not, or has not checked it
   'profileDetail.payout.legalName.matched': 'Matched {date}',
-  'profileDetail.payout.legalName.notChecked': 'Not matched yet: see the legal-name check',
+  'profileDetail.payout.legalName.mismatch': 'Does not match, recorded {date}',
+  'profileDetail.payout.legalName.notChecked': 'Not checked',
   // Label of the date the account became active: while it is active, and while it is not
   'profileDetail.payout.activeSince': 'Active since',
   'profileDetail.payout.firstActive': 'First active',
@@ -106,41 +108,14 @@ export const supportProfileEn = {
   // Toast once a new rate is saved
   'profileDetail.commission.updated': 'Commission updated',
 
-  // The dialog that approves the profile
-  'profileDetail.approve.title': 'Approve this profile?',
-  // Under the title, for a personal profile and for a company's. {legalName} and {uen} are the
-  // company's legal name and its UEN; its business profile is the registry document it uploaded
-  'profileDetail.approve.description.personal':
-    'Its owner can connect Stripe and build courses straight away. They get an email.',
-  'profileDetail.approve.description.corporate':
-    'Approving records that you checked {legalName} (UEN {uen}) against its business profile. Its owner can then connect the company’s Stripe account, and gets an email.',
-  // Label of a text field
-  'profileDetail.approve.note': 'Internal note (optional)',
-  // Toast once the profile is approved
-  'profileDetail.approve.done': 'Profile approved',
-
-  // The dialog that rejects the application
-  'profileDetail.reject.title': 'Reject this application',
-  'profileDetail.reject.description':
-    'The reason is emailed to the owner. They can update the application and resubmit.',
-  // Label of a text field
-  'profileDetail.reject.reason': 'Reason (sent to the owner)',
-  // Toast once the application is rejected
-  'profileDetail.reject.done': 'Application rejected',
-
   // One line under the title: what has to happen next for this profile
-  'profileDetail.next.applied': 'Next step: review the application, then approve or reject it.',
   'profileDetail.next.rejected':
-    'Rejected. The owner can correct the application and send it again.',
+    'Closed. Support turned it down before organisations could open on their own; its owner can open it in Teach.',
   'profileDetail.next.noStripe':
-    'Next step: the owner connects Stripe. Courses cannot be bought until then.',
+    'Learners cannot buy its courses yet: the owner has not connected Stripe.',
   'profileDetail.next.chargesOff': 'Waiting for Stripe to enable charges on the account.',
-  'profileDetail.next.nameCheck': 'Next step: the legal-name check below.',
-  // The approve button on a profile that was rejected earlier
-  'profileDetail.approveAnyway': 'Approve anyway',
-  // Under the rejection reason. {count} is the number of characters typed so far.
-  'profileDetail.reject.reason.hint':
-    'At least 10 characters ({count} so far). The owner receives this by email.',
+  'profileDetail.next.nameCheck':
+    'Learners cannot pay: the legal name on the Stripe account is on record as another company’s. See the legal-name check below.',
   'profileDetail.commission.invalid': 'Enter a rate from 0 to 50%.',
   // {rate} and {current} are percentages such as 15%
   'profileDetail.commission.confirm.title': 'Change the commission to {rate}?',

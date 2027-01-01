@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Card,
+  CardGrid,
   Dialog,
   EmptyState,
   Input,
@@ -32,7 +33,7 @@ export function CoursesPage() {
       <PageHeader
         eyebrow="Courses"
         title="Your courses"
-        description="Drafts stay private. Submit a course for review when it is ready; approval is the only path to live."
+        description="Drafts stay private. Publish a course when it is ready, and it is on your course site at once."
         actions={
           canCreate ? (
             <Button icon={Plus} onClick={() => setOpen(true)}>
@@ -42,11 +43,11 @@ export function CoursesPage() {
         }
       />
       {courses.isPending ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {['a', 'b', 'c'].map((k) => (
+        <CardGrid>
+          {['a', 'b', 'c', 'd', 'e'].map((k) => (
             <Skeleton key={k} className="h-56 rounded-card" />
           ))}
-        </div>
+        </CardGrid>
       ) : courses.isError ? (
         <EmptyState
           tone="danger"
@@ -67,7 +68,7 @@ export function CoursesPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <CardGrid>
           {courses.data.map((c) => (
             <Link
               key={c.id}
@@ -105,7 +106,7 @@ export function CoursesPage() {
               </Card>
             </Link>
           ))}
-        </div>
+        </CardGrid>
       )}
       <NewCourseDialog open={open} onOpenChange={setOpen} />
     </>

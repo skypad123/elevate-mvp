@@ -73,6 +73,7 @@ export function ClassesPage() {
             <TR>
               <TH>Class</TH>
               <TH>Course</TH>
+              <TH className="hidden xl:table-cell">Delivery</TH>
               <TH>Dates</TH>
               <TH>Instructor</TH>
               <TH>Status</TH>
@@ -89,11 +90,14 @@ export function ClassesPage() {
                   >
                     {c.name}
                   </Link>
-                  <span className="block text-note text-ink-tertiary">
+                  <span className="block text-note text-ink-tertiary xl:hidden">
                     {DELIVERY_LABEL[c.delivery]}
                   </span>
                 </TD>
                 <TD className="text-ink-secondary">{c.courseTitle}</TD>
+                <TD className="hidden text-ink-secondary xl:table-cell">
+                  {DELIVERY_LABEL[c.delivery]}
+                </TD>
                 <TD className="whitespace-nowrap text-ink-secondary">
                   {formatClassDates(c.firstBlockStartsAt, c.lastBlockEndsAt, c.timeZone)}
                 </TD>

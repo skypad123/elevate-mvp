@@ -26,7 +26,7 @@ To run the toolchain in a Linux container instead, and to work on it from anothe
 Magic links are delivered to Mailpit (http://localhost:8025). Each email carries a link (web) and a
 6-digit code (mobile). The seeded super admin can sign in to Elevate Support.
 
-The seed creates four demo teachers, each as an approved personal profile, and their courses. The
+The seed creates four demo teachers, each as an open personal profile, and their courses. The
 profiles have no payout account, so checkout on this machine skips the payment and enrols at once:
 the button reads "Enrol without paying (development)". That holds for any teacher who cannot be paid,
 and for every teacher while `STRIPE_SECRET_KEY` is empty; it needs `DEV_ENDPOINTS_ENABLED=true` (as in
@@ -40,11 +40,10 @@ the edits wait as changes, and the owner approves or discards them from the cour
 changes" button. To add another member, invite an address from the profile's Members page; the
 invitation email lands in Mailpit like any other.
 
-It also creates one approved company, Kiln & Co Studio (UEN `201912345K`), owned by
+It also creates one company, Kiln & Co Studio (UEN `201912345K`), owned by
 `founder@example.com` with `manager@example.com` as a manager. It has no payout account and no
-courses. To try the whole company journey, apply from Teach's "Create a company profile" entry
-with a new address, then approve it and run the legal-name check in Support
-(`docs/runbooks/stripe.md`, section 7).
+courses. To try the whole company journey, open one from Teach's "Create a company profile" entry
+with a new address. Support's legal-name check is in `docs/runbooks/stripe.md`, section 7.
 
 ## Ports
 

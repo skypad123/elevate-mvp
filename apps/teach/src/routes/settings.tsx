@@ -15,6 +15,7 @@ import {
   Skeleton,
   Textarea,
   useToast,
+  WithAside,
 } from '@elevate/web-ui'
 import { ApiError, fieldErrors, unwrap, usePortalAuth } from '@elevate/web-ui/portal'
 import {
@@ -615,15 +616,38 @@ export function SettingsPage() {
         title={t('settings.teach.title')}
         description={t('settings.teach.description')}
       />
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
-          <form onSubmit={save}>
-            <Card as="section" className="space-y-5">
-              {canEdit ? null : (
-                <p className="rounded-control bg-surface-muted px-3 py-2 text-small text-ink-secondary">
-                  {t('settings.teach.readOnly')}
-                </p>
-              )}
+      <WithAside
+        aside={
+          <>
+            <CourseSiteCard />
+            <PreferencesCard />
+            <StripeCard />
+            <MembershipCard />
+            <Card as="section">
+              <CardHeader title={t('account.title')} />
+              <DescriptionList
+                items={[
+                  { label: t('account.signedInAs'), value: user?.email },
+                  { label: t('account.owner'), value: profile?.owner.email },
+                  {
+                    label: t('account.commission'),
+                    value: profile ? formatBps(profile.commissionBps) : '—',
+                  },
+                  { label: t('account.approved'), value: formatDate(profile?.openedAt) },
+                ]}
+              />
+            </Card>
+          </>
+        }
+      >
+        <form onSubmit={save}>
+          <Card as="section" className="space-y-5">
+            {canEdit ? null : (
+              <p className="rounded-control bg-surface-muted px-3 py-2 text-small text-ink-secondary">
+                {t('settings.teach.readOnly')}
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
               <Input
                 label={t('profileField.displayName')}
                 value={form.displayName}
@@ -640,24 +664,26 @@ export function SettingsPage() {
                 disabled={!canEdit}
                 required
               />
-              <Textarea
-                label={t('profileField.bio')}
-                rows={7}
-                value={form.bio}
-                onChange={(e) => setForm({ ...form, bio: e.target.value })}
-                error={errors.bio}
-                disabled={!canEdit}
-                required
-              />
-              {canEdit ? (
-                <div className="flex justify-end">
-                  <Button type="submit" loading={busy}>
-                    {t('settings.teach.save')}
-                  </Button>
-                </div>
-              ) : null}
-            </Card>
-          </form>
+            </div>
+            <Textarea
+              label={t('profileField.bio')}
+              rows={7}
+              value={form.bio}
+              onChange={(e) => setForm({ ...form, bio: e.target.value })}
+              error={errors.bio}
+              disabled={!canEdit}
+              required
+            />
+            {canEdit ? (
+              <div className="flex justify-end">
+                <Button type="submit" loading={busy}>
+                  {t('settings.teach.save')}
+                </Button>
+              </div>
+            ) : null}
+          </Card>
+        </form>
+        <div className="grid grid-cols-1 items-start gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
           <Card as="section" className="space-y-4">
             <CardHeader
               title={t('settings.teach.picture')}
@@ -686,29 +712,9 @@ export function SettingsPage() {
             />
           </Card>
           <CourseSiteBrandingCard onSave={(logoMediaId) => patch({ logoMediaId })} />
-          <ClassSalesCard />
         </div>
-        <div className="space-y-6">
-          <CourseSiteCard />
-          <PreferencesCard />
-          <StripeCard />
-          <MembershipCard />
-          <Card as="section">
-            <CardHeader title={t('account.title')} />
-            <DescriptionList
-              items={[
-                { label: t('account.signedInAs'), value: user?.email },
-                { label: t('account.owner'), value: profile?.owner.email },
-                {
-                  label: t('account.commission'),
-                  value: profile ? formatBps(profile.commissionBps) : '—',
-                },
-                { label: t('account.approved'), value: formatDate(profile?.reviewedAt) },
-              ]}
-            />
-          </Card>
-        </div>
-      </div>
+        <ClassSalesCard />
+      </WithAside>
     </>
   )
 }

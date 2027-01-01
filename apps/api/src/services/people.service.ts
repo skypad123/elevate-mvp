@@ -21,7 +21,7 @@ import { profileSummary } from './auth.service'
 
 export type PeopleQuery = {
   q?: string
-  role?: 'learner' | 'staff'
+  role?: 'learner' | 'staff' | 'non_staff'
   cursor?: string
   limit: number
 }
@@ -107,30 +107,16 @@ export class PeopleService {
               ? and(eq(s.profiles.ownerUserId, users.id), extra)
               : eq(s.profiles.ownerUserId, users.id),
           )
-      const staffExists = exists(
-        db
-          .select({ one: sql`1` })
-          .from(s.userRoles)
-          .where(
-            and(eq(s.userRoles.userId, users.id), inArray(s.userRoles.role, [...STAFF_ROLES])),
-          ),
-      )
+      const staffRole = db
+        .select({ one: sql`1` })
+        .from(s.userRoles)
+        .where(and(eq(s.userRoles.userId, users.id), inArray(s.userRoles.role, [...STAFF_ROLES])))
 
-      if (query.role === 'staff') conditions.push(staffExists)
+      if (query.role === 'staff') conditions.push(exists(staffRole))
+      if (query.role === 'learner' || query.role === 'non_staff')
+        conditions.push(notExists(staffRole))
       // A learner owns no profile and is not staff.
-      if (query.role === 'learner') {
-        conditions.push(notExists(ownsProfile()))
-        conditions.push(
-          notExists(
-            db
-              .select({ one: sql`1` })
-              .from(s.userRoles)
-              .where(
-                and(eq(s.userRoles.userId, users.id), inArray(s.userRoles.role, [...STAFF_ROLES])),
-              ),
-          ),
-        )
-      }
+      if (query.role === 'learner') conditions.push(notExists(ownsProfile()))
       if (query.q) {
         const like = `%${query.q.replace(/[%_]/g, '\\$&')}%`
         const nameMatch = exists(ownsProfile(ilike(s.profiles.displayName, like)))

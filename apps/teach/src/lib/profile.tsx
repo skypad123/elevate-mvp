@@ -43,7 +43,7 @@ export type CurrentProfile = {
   status: ProfileStatus
   displayName: string
   actingAsStaff: boolean
-  /** The whole profile (commission, payout account, application), once loaded. */
+  /** The whole profile (commission, payout account, company), once loaded. */
   profile: ProfileView | undefined
   /** The same rule the API enforces, so screens hide what the API would refuse. */
   can: (capability: Capability) => boolean

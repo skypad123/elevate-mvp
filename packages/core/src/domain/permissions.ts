@@ -14,7 +14,7 @@ export const CAPABILITIES = [
   'course.editLive',
   'course.proposeLiveEdit',
   'course.setPrice',
-  'course.submit',
+  'course.publish',
   'course.delete',
   'changeSet.review',
   'media.upload',
@@ -37,6 +37,11 @@ export const CAPABILITIES = [
 export type Capability = (typeof CAPABILITIES)[number]
 
 export type ProfileType = 'personal' | 'corporate'
+/**
+ * `approved` is an open profile: its site is up and it can teach. A profile is created open (ADR
+ * 017). The other two are from when Support decided, and mean closed; the owner opens such a
+ * profile by sending its form again.
+ */
 export type ProfileStatus = 'applied' | 'approved' | 'rejected'
 
 /** `staff` is a `super_admin` acting inside Teach; it is never stored on a profile. */
@@ -94,15 +99,15 @@ const TABLE: Record<ActorRole, Record<ProfileType, ReadonlySet<Capability>>> = {
 }
 
 /**
- * The most that the owner and members of a profile get until Support approves it. A role never
- * gains from this: a writer cannot edit the profile when it is approved, so not before either.
+ * The most that the owner and members of a closed profile get. A role never gains from this: a
+ * writer cannot edit the profile when it is open, so not while it is closed either.
  */
-const UNAPPROVED: ReadonlySet<Capability> = new Set<Capability>(['profile.read', 'profile.edit'])
+const CLOSED: ReadonlySet<Capability> = new Set<Capability>(['profile.read', 'profile.edit'])
 
 export function can(actor: Actor, capability: Capability): boolean {
   const granted = TABLE[actor.role][actor.profileType].has(capability)
   if (actor.profileStatus !== 'approved' && actor.role !== 'staff') {
-    return granted && UNAPPROVED.has(capability)
+    return granted && CLOSED.has(capability)
   }
   return granted
 }

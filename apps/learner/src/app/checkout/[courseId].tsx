@@ -8,14 +8,16 @@ import { Platform, Pressable, View } from 'react-native'
 import { useErrorMessage } from '@/lib/api-error'
 import { fetchQuote, startCheckout } from '@/lib/catalog'
 import { usePreferences } from '@/lib/preferences'
+import { useBreakpoint } from '@/lib/responsive'
 import { useSession } from '@/lib/session'
 import { webBaseUrl } from '@/lib/web-url'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Button, Card, EmptyState, Input, Screen, Skeleton, Text } from '@/ui'
+import { Button, Card, EmptyState, Input, Screen, Skeleton, Split, Text } from '@/ui'
 
 export default function Checkout() {
   const { courseId = '' } = useLocalSearchParams<{ courseId: string }>()
   const theme = useTheme()
+  const { isLg, isXl } = useBreakpoint()
   const router = useRouter()
   const { isSignedIn, isLoading } = useSession()
   const { locale, t } = usePreferences()
@@ -112,7 +114,7 @@ export default function Checkout() {
   const q = quote?.quote
 
   return (
-    <Screen maxWidth={640}>
+    <Screen>
       <View style={{ gap: theme.space[5] }}>
         <Pressable
           onPress={() => router.back()}
@@ -128,11 +130,69 @@ export default function Checkout() {
         {!quote || !q ? (
           <Skeleton height={220} radius={theme.radii.card} />
         ) : (
-          <>
+          <Split
+            aside={
+              <Card style={{ gap: theme.space[4] }}>
+                <View style={{ gap: theme.space[2] }}>
+                  <Row label={t('learnerCheckout.row.price')} value={formatSgd(q.listPriceCents)} />
+                  {q.discountCents > 0 ? (
+                    <Row
+                      label={t('learnerCheckout.row.discount')}
+                      value={`−${formatSgd(q.discountCents)}`}
+                      tone="success"
+                    />
+                  ) : null}
+                  <Row
+                    label={t('learnerCheckout.row.total')}
+                    value={
+                      q.amountCents === 0 ? t('learnerCommon.price.free') : formatSgd(q.amountCents)
+                    }
+                    strong
+                  />
+                  <Text variant="note" tone="tertiary">
+                    {t('learnerCheckout.fees')}
+                  </Text>
+                </View>
+                <Button
+                  label={
+                    q.isFree
+                      ? t('learnerCheckout.pay.free')
+                      : quote.paymentSkipped
+                        ? t('learnerCheckout.pay.skipped')
+                        : t('learnerCheckout.pay.stripe', { price: formatSgd(q.amountCents) })
+                  }
+                  variant="accent"
+                  size="lg"
+                  fullWidth
+                  icon={q.isFree || quote.paymentSkipped ? undefined : Lock}
+                  loading={paying}
+                  disabled={q.belowMinimum}
+                  onPress={pay}
+                />
+                {q.belowMinimum ? (
+                  <Text variant="small" tone="danger">
+                    {t('learnerCheckout.belowMinimum')}
+                  </Text>
+                ) : null}
+                {payError !== null ? (
+                  <Text variant="small" tone="danger">
+                    {wordError(payError)}
+                  </Text>
+                ) : null}
+                <Text variant="note" tone="tertiary" align="center">
+                  {t(
+                    quote.paymentSkipped
+                      ? 'learnerCheckout.skippedNote'
+                      : 'learnerCheckout.stripeNote',
+                  )}
+                </Text>
+              </Card>
+            }
+          >
             <Card style={{ flexDirection: 'row', gap: theme.space[4], alignItems: 'center' }}>
               <View
                 style={{
-                  width: 96,
+                  width: isXl ? 280 : isLg ? 200 : 96,
                   aspectRatio: 4 / 3,
                   borderRadius: theme.radii.sm,
                   overflow: 'hidden',
@@ -148,7 +208,7 @@ export default function Checkout() {
                 ) : null}
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="h3" numberOfLines={2}>
+                <Text variant={isLg ? 'h2' : 'h3'} numberOfLines={2}>
                   {quote.course.title}
                 </Text>
                 <Text variant="small" tone="secondary">
@@ -156,7 +216,6 @@ export default function Checkout() {
                 </Text>
               </View>
             </Card>
-
             <Card style={{ gap: theme.space[4] }}>
               <View style={{ gap: theme.space[2] }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
@@ -204,62 +263,8 @@ export default function Checkout() {
                   </Text>
                 ) : null}
               </View>
-              <View style={{ height: 1, backgroundColor: theme.colors.border }} />
-              <View style={{ gap: theme.space[2] }}>
-                <Row label={t('learnerCheckout.row.price')} value={formatSgd(q.listPriceCents)} />
-                {q.discountCents > 0 ? (
-                  <Row
-                    label={t('learnerCheckout.row.discount')}
-                    value={`−${formatSgd(q.discountCents)}`}
-                    tone="success"
-                  />
-                ) : null}
-                <Row
-                  label={t('learnerCheckout.row.total')}
-                  value={
-                    q.amountCents === 0 ? t('learnerCommon.price.free') : formatSgd(q.amountCents)
-                  }
-                  strong
-                />
-                <Text variant="note" tone="tertiary">
-                  {t('learnerCheckout.fees')}
-                </Text>
-              </View>
-              <Button
-                label={
-                  q.isFree
-                    ? t('learnerCheckout.pay.free')
-                    : quote.paymentSkipped
-                      ? t('learnerCheckout.pay.skipped')
-                      : t('learnerCheckout.pay.stripe', { price: formatSgd(q.amountCents) })
-                }
-                variant="accent"
-                size="lg"
-                fullWidth
-                icon={q.isFree || quote.paymentSkipped ? undefined : Lock}
-                loading={paying}
-                disabled={q.belowMinimum}
-                onPress={pay}
-              />
-              {q.belowMinimum ? (
-                <Text variant="small" tone="danger">
-                  {t('learnerCheckout.belowMinimum')}
-                </Text>
-              ) : null}
-              {payError !== null ? (
-                <Text variant="small" tone="danger">
-                  {wordError(payError)}
-                </Text>
-              ) : null}
-              <Text variant="note" tone="tertiary" align="center">
-                {t(
-                  quote.paymentSkipped
-                    ? 'learnerCheckout.skippedNote'
-                    : 'learnerCheckout.stripeNote',
-                )}
-              </Text>
             </Card>
-          </>
+          </Split>
         )}
       </View>
     </Screen>

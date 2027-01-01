@@ -4,15 +4,14 @@ import { api } from './lib/api'
 import { AuditLogPage } from './routes/audit'
 import { ClassView } from './routes/class-view'
 import { Classes } from './routes/classes'
+import { CourseView } from './routes/course-view'
 import { InsightsPage } from './routes/insights'
 import { SupportLayout } from './routes/layout'
 import { PayoutsPage } from './routes/payouts'
 import { People } from './routes/people'
 import { Person } from './routes/person'
-import { Profile } from './routes/profile'
-import { Profiles } from './routes/profiles'
-import { ReviewCourse } from './routes/review-course'
-import { ReviewQueue } from './routes/review-queue'
+import { Organisation } from './routes/profile'
+import { Organisations } from './routes/profiles'
 import { SettingsPage } from './routes/settings'
 import { TransactionDetailPage, TransactionsPage } from './routes/transactions'
 
@@ -31,7 +30,7 @@ export const router = createBrowserRouter([
           />
         ),
       },
-      { path: '/verify', element: <VerifyPage api={api} /> },
+      { path: '/verify', element: <VerifyPage api={api} portal="Support" /> },
       {
         element: (
           <RequireAuth>
@@ -39,13 +38,12 @@ export const router = createBrowserRouter([
           </RequireAuth>
         ),
         children: [
-          { index: true, element: <Navigate to="/review" replace /> },
-          { path: 'review', element: <ReviewQueue /> },
-          { path: 'review/:courseId', element: <ReviewCourse /> },
+          { index: true, element: <Navigate to="/organisations" replace /> },
+          { path: 'organisations', element: <Organisations /> },
+          { path: 'organisations/:id', element: <Organisation /> },
+          { path: 'courses/:courseId', element: <CourseView /> },
           { path: 'people', element: <People /> },
           { path: 'people/:id', element: <Person /> },
-          { path: 'profiles', element: <Profiles /> },
-          { path: 'profiles/:id', element: <Profile /> },
           { path: 'transactions', element: <TransactionsPage /> },
           { path: 'transactions/:id', element: <TransactionDetailPage /> },
           { path: 'classes', element: <Classes /> },
