@@ -19,9 +19,13 @@ export type NavItem = {
   badgeLabel?: string
 }
 
+/**
+ * The links, and the only part of the menu that scrolls: in a short window the logo above them and
+ * the footer below them, with the way to sign out, keep their place.
+ */
 function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   return (
-    <nav className="flex flex-1 flex-col gap-1 px-3">
+    <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-1">
       {items.map((item) => (
         <NavLink
           key={item.to}
@@ -30,7 +34,7 @@ function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
           onClick={onNavigate}
           className={({ isActive }) =>
             cn(
-              'group flex h-control-md items-center gap-3 rounded-control px-3 text-small-strong transition-colors',
+              'group flex h-control-md shrink-0 items-center gap-3 rounded-control px-3 text-small-strong transition-colors',
               isActive
                 ? 'bg-surface text-ink'
                 : 'text-ink-secondary hover:bg-surface/70 hover:text-ink',
@@ -56,7 +60,8 @@ function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
 
 /**
  * Portal chrome: an accent-tinted sidebar with the navigation and a footer (who is signed in, the
- * profile switcher, sign out). Below `md` the sidebar becomes a drawer opened from the header, so
+ * profile switcher, sign out). The sidebar is as tall as the window and stays put while the page
+ * scrolls, so the footer is always in view. Below `md` the sidebar becomes a drawer opened from the header, so
  * the footer is reachable on a phone too.
  */
 export function PortalShell({
@@ -86,15 +91,15 @@ export function PortalShell({
     <div className="flex min-h-full">
       <aside
         className={cn(
-          'sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col self-start overflow-y-auto border-r border-border md:flex',
+          'sticky top-0 hidden h-dvh w-[248px] shrink-0 flex-col self-start overflow-hidden border-r border-border md:flex',
           tint,
         )}
       >
-        <div className="px-5 pb-4 pt-6">
+        <div className="shrink-0 px-5 pb-3 pt-6">
           <Logo size="xs" suffix={portal} />
         </div>
         <NavLinks items={items} />
-        {footer ? <div className="border-t border-border p-3">{footer}</div> : null}
+        {footer ? <div className="shrink-0 border-t border-border p-3">{footer}</div> : null}
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
@@ -119,8 +124,8 @@ export function PortalShell({
                   'fixed inset-y-0 left-0 z-50 flex w-[min(300px,85vw)] flex-col border-r border-border bg-canvas shadow-float focus:outline-none',
                 )}
               >
-                <div className={cn('flex flex-1 flex-col overflow-y-auto', tint)}>
-                  <div className="flex items-center justify-between px-5 pb-4 pt-5">
+                <div className={cn('flex min-h-0 flex-1 flex-col', tint)}>
+                  <div className="flex shrink-0 items-center justify-between px-5 pb-3 pt-5">
                     <RadixDialog.Title asChild>
                       <div>
                         <Logo size="xs" suffix={portal} />
@@ -135,7 +140,9 @@ export function PortalShell({
                   </div>
                   <RadixDialog.Description className="sr-only">{portal}</RadixDialog.Description>
                   <NavLinks items={items} onNavigate={() => setOpen(false)} />
-                  {footer ? <div className="border-t border-border p-3">{footer}</div> : null}
+                  {footer ? (
+                    <div className="shrink-0 border-t border-border p-3">{footer}</div>
+                  ) : null}
                 </div>
               </RadixDialog.Content>
             </RadixDialog.Portal>
