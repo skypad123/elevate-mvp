@@ -1,6 +1,7 @@
 import { updateMeSchema } from '@elevate/core'
 import { Hono } from 'hono'
 import type { Deps } from '../deps'
+import { errors } from '../lib/errors'
 import { validate } from '../lib/validate'
 import { type AppEnv, ensureUser, requireUser } from '../middleware/auth'
 import { ensureSite, requireSite } from '../middleware/site'
@@ -31,10 +32,16 @@ export const meRoutes = (deps: Deps) => {
       .patch('/', requireUser(), validate('json', updateMeSchema), async (c) => {
         const user = ensureUser(c.get('user'))
         const { avatarMediaId, ...change } = c.req.valid('json')
-        const avatarUrl = avatarMediaId
-          ? await media.publicUrl(await media.getOwnedReadyAsset(user, avatarMediaId, 'image'))
-          : avatarMediaId
-        await account.update(user.id, { ...change, avatarUrl })
+        // Support stands alone: what its staff set there is set from there.
+        if (change.support && user.audience !== 'support')
+          throw errors.forbidden('Support settings are changed in Support')
+        const pictureOf = async (id: string | null | undefined) =>
+          id ? await media.publicUrl(await media.getOwnedReadyAsset(user, id, 'image')) : id
+        await account.update(user.id, {
+          ...change,
+          avatarUrl: await pictureOf(avatarMediaId),
+          supportAvatarUrl: await pictureOf(change.support?.avatarMediaId),
+        })
         return c.json({ user: await auth.buildAuthUser(user.id) }, 200)
       })
   )

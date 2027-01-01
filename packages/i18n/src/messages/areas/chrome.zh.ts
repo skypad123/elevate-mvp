@@ -28,7 +28,7 @@ export const chromeZh = {
   'prefs.theme.light': '浅色',
   'prefs.theme.dark': '深色',
   'prefs.language': '语言',
-  'prefs.language.description': '适用于学员应用的所有页面，以及 Teach 和 Support 中已翻译的页面。',
+  'prefs.language.description': '尚未翻译的页面仍显示英文。',
   'prefs.language.system': '跟随设备',
 
   'settings.teach.description': '学员在您的课程页面上看到的内容。',

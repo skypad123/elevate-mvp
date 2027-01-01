@@ -9,6 +9,7 @@ import {
   type RolePreferences,
   SETTING_ROLES,
   type SettingRole,
+  type SettingScope,
 } from '@elevate/core'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -20,7 +21,6 @@ import {
   KeyRound,
   LogOut,
   type LucideIcon,
-  ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
@@ -51,7 +51,10 @@ function useAccountRoles(api: PortalApi) {
   })
 }
 
-/** One kind of setting on a tab: an entry in the tab's own menu, and what it opens. */
+/** Whose settings a section changes. */
+type SettingsOf = 'global' | SettingScope
+
+/** One kind of setting on a page: an entry in the tab's own menu, and what it opens. */
 export type SettingsSection = {
   /** In the address as `?section=`, so a link can open it. */
   id: string
@@ -67,77 +70,46 @@ export const settingsSearch = (tab: AccountTab, section?: string) =>
   `?tab=${tab}${section ? `&section=${section}` : ''}`
 
 /**
- * A person's own settings, the same page in Teach and in Support: a tab for Global, which holds
- * everywhere, and one for each role they have. Each tab has a menu of its own down the side.
- * `?tab=` and `&section=` name what is open, so a link can open it. Student and Teaching have a name
- * and preferences, which follow Global until they are given their own. A portal passes, in
- * `sections`, the settings that it holds itself; a role whose settings are in another portal gets
- * the way there.
+ * A person's own settings in Teach: a tab for Global, which holds for both roles, then Teach, then
+ * Student. Each tab has a menu of its own down the side. `?tab=` and `&section=` name what is open,
+ * so a link can open it. The two roles have a name and preferences, which follow Global until they
+ * are given their own. `teaching` is the open organisation's settings; without one, the tab leads to
+ * the person's organisations. A course site has the same page, with Student first.
  */
 export function AccountSettings({
   api,
-  sections = {},
+  teaching,
 }: {
   api: PortalApi
-  sections?: Partial<Record<Exclude<AccountTab, 'global'>, SettingsSection[]>>
+  teaching?: SettingsSection[]
 }) {
   const t = useT()
-  const { user, hasRole } = usePortalAuth()
+  const { user } = usePortalAuth()
   const [params, setParams] = useSearchParams()
+  const own = useOwnSections()
   const roles = useAccountRoles(api)
-  const tabs = accountTabs({
-    student: !!sections.student || !!roles.data?.student.length,
-    teaching: !!sections.teaching || !!user?.profiles.length,
-    support: !!sections.support || hasRole('support_agent'),
+  const tabs = accountTabs('teaching', {
+    student: !!roles.data?.student.length,
+    teaching: !!teaching || !!user?.profiles.length,
   })
   const openTab = openAccountTab(params.get('tab'), tabs)
   const elsewhere = (show: (view: AccountRolesView) => ReactNode) =>
     roles.data ? show(roles.data) : <RolesPending failed={roles.error} />
 
-  const own = (role: SettingRole | null): SettingsSection[] => [
-    {
-      id: 'name',
-      label: t('userSettings.section.name'),
-      icon: IdCard,
-      content: role ? <RoleName role={role} /> : <GlobalName />,
-    },
-    {
-      id: 'preferences',
-      label: t('userSettings.section.preferences'),
-      icon: SlidersHorizontal,
-      content: role ? <RolePreferencesCard role={role} /> : <GlobalPreferences tabs={tabs} />,
-    },
-  ]
   const all: Record<AccountTab, SettingsSection[]> = {
-    global: [
-      ...own(null),
-      {
-        id: 'picture',
-        label: t('userSettings.section.picture'),
-        icon: ImageIcon,
-        content: <PictureCard api={api} />,
-      },
-      {
-        id: 'sign-in',
-        label: t('userSettings.section.signIn'),
-        icon: KeyRound,
-        content: <SignInCard />,
-      },
-    ],
+    global: own('global', tabs, api),
     student: [
-      ...own('student'),
-      ...(sections.student ?? [
-        {
-          id: 'sites',
-          label: t('userSettings.section.sites'),
-          icon: GraduationCap,
-          content: elsewhere((view) => <StudentElsewhere sites={view.student} />),
-        },
-      ]),
+      ...own('student', tabs, api),
+      {
+        id: 'sites',
+        label: t('userSettings.section.sites'),
+        icon: GraduationCap,
+        content: elsewhere((view) => <StudentElsewhere sites={view.student} />),
+      },
     ],
     teaching: [
-      ...own('teaching'),
-      ...(sections.teaching ?? [
+      ...own('teaching', tabs, api),
+      ...(teaching ?? [
         {
           id: 'organisations',
           label: t('userSettings.section.organisations'),
@@ -145,14 +117,6 @@ export function AccountSettings({
           content: elsewhere((view) => <OrganisationLinks organisations={view.teaching} />),
         },
       ]),
-    ],
-    support: sections.support ?? [
-      {
-        id: 'access',
-        label: t('userSettings.section.access'),
-        icon: ShieldCheck,
-        content: elsewhere((view) => <SupportElsewhere support={view.support} />),
-      },
     ],
   }
 
@@ -172,7 +136,12 @@ export function AccountSettings({
         </TabsList>
         {tabs.map((tab) => (
           <TabsContent key={tab} value={tab}>
-            <TabSections tab={tab} sections={all[tab]} asked={params.get('section')} />
+            <Sections
+              label={t('userSettings.sections', { tab: t(`userSettings.tab.${tab}`) })}
+              sections={all[tab]}
+              asked={params.get('section')}
+              addressOf={(section) => settingsSearch(tab, section)}
+            />
           </TabsContent>
         ))}
       </Tabs>
@@ -180,17 +149,87 @@ export function AccountSettings({
   )
 }
 
-/** A tab's menu, and the section of it that is open. */
-function TabSections({
-  tab,
+/**
+ * The settings of Support's staff: one page with no tabs, because Support is apart from Teach and the
+ * course sites. Nothing here follows Global, and nothing there follows this (ADR 020). `sections` are
+ * what Support adds to a person's own.
+ */
+export function SupportAccountSettings({
+  api,
   sections,
-  asked,
 }: {
-  tab: AccountTab
+  api: PortalApi
   sections: SettingsSection[]
-  asked: string | null
 }) {
   const t = useT()
+  const [params] = useSearchParams()
+  const own = useOwnSections()
+  return (
+    <>
+      <PageHeader
+        title={t('userSettings.title')}
+        description={t('userSettings.support.page.description')}
+      />
+      <Sections
+        label={t('userSettings.title')}
+        sections={[...own('support', [], api), ...sections]}
+        asked={params.get('section')}
+        addressOf={(section) => `?section=${section}`}
+      />
+    </>
+  )
+}
+
+/** The sections that are the person's own. A role shares the picture and the sign-in with Global. */
+function useOwnSections() {
+  const t = useT()
+  return (scope: SettingsOf, tabs: AccountTab[], api: PortalApi): SettingsSection[] => {
+    const follows = scope === 'student' || scope === 'teaching'
+    return [
+      {
+        id: 'name',
+        label: t('userSettings.section.name'),
+        icon: IdCard,
+        content: follows ? <RoleName role={scope} /> : <PlainName of={scope} />,
+      },
+      {
+        id: 'preferences',
+        label: t('userSettings.section.preferences'),
+        icon: SlidersHorizontal,
+        content: <Preferences of={scope} tabs={tabs} />,
+      },
+      ...(follows
+        ? []
+        : [
+            {
+              id: 'picture',
+              label: t('userSettings.section.picture'),
+              icon: ImageIcon,
+              content: <PictureCard api={api} of={scope} />,
+            },
+            {
+              id: 'sign-in',
+              label: t('userSettings.section.signIn'),
+              icon: KeyRound,
+              content: <SignInCard />,
+            },
+          ]),
+    ]
+  }
+}
+
+/** A menu down the side, and the section of it that is open. */
+function Sections({
+  label,
+  sections,
+  asked,
+  addressOf,
+}: {
+  label: string
+  sections: SettingsSection[]
+  asked: string | null
+  addressOf: (section: string) => string
+}) {
   const open = openSection(
     asked,
     sections.map((section) => section.id),
@@ -198,13 +237,13 @@ function TabSections({
   const groups = [...new Set(sections.map((section) => section.group))]
   return (
     <SectionNav
-      label={t('userSettings.sections', { tab: t(`userSettings.tab.${tab}`) })}
+      label={label}
       open={open}
       groups={groups.map((title) => ({
         title,
         items: sections
           .filter((section) => section.group === title)
-          .map(({ id, label, icon }) => ({ id, label, icon, to: settingsSearch(tab, id) })),
+          .map(({ id, label, icon }) => ({ id, label, icon, to: addressOf(id) })),
       }))}
     >
       {sections.find((section) => section.id === open)?.content}
@@ -263,28 +302,29 @@ function NameField({ value, onChange }: { value: string; onChange: (name: string
   )
 }
 
-/** The name that every role goes by until it has its own. */
-function GlobalName() {
+/** A name that follows no other: the global one, or the one in Support. */
+function PlainName({ of }: { of: 'global' | 'support' }) {
   const t = useT()
   const { user } = usePortalAuth()
   const { busy, save } = useSaveName()
-  const [name, setName] = useState(user?.name ?? '')
+  const saved = (of === 'global' ? user?.name : user?.settings.support.name) ?? ''
+  const [name, setName] = useState(saved)
   const typed = name.trim()
   return (
     <Card as="section">
       <CardHeader
-        title={t('userSettings.name.global')}
-        description={t('userSettings.name.global.description')}
+        title={t(`userSettings.name.${of}`)}
+        description={t(`userSettings.name.${of}.description`)}
       />
       <form
         className="space-y-4"
         onSubmit={(e: FormEvent) => {
           e.preventDefault()
-          void save({ name: typed })
+          void save(of === 'global' ? { name: typed } : { support: { name: typed } })
         }}
       >
         <NameField value={name} onChange={setName} />
-        <Button type="submit" loading={busy} disabled={!typed || typed === (user?.name ?? '')}>
+        <Button type="submit" loading={busy} disabled={!typed || typed === saved}>
           {t('common.save')}
         </Button>
       </form>
@@ -341,15 +381,8 @@ function RoleName({ role }: { role: SettingRole }) {
   )
 }
 
-/** Preference rows that save as soon as a choice is made. */
-function SavedPreferences({
-  values,
-  of: role,
-}: {
-  values: RolePreferences
-  /** Whose they are; null for the global ones. */
-  of: SettingRole | null
-}) {
+/** Preferences that save as soon as a choice is made. */
+function Preferences({ of, tabs }: { of: SettingsOf; tabs: AccountTab[] }) {
   const t = useT()
   const errorMessage = useErrorMessage()
   const { toast } = useToast()
@@ -365,7 +398,7 @@ function SavedPreferences({
     setChosen((prev) => ({ ...prev, ...change }))
     if (change.locale !== undefined) account.forgetLink()
     try {
-      await updateMe({ [role ?? 'global']: change })
+      await updateMe({ [of]: change })
     } catch (error) {
       setChosen({})
       toast({
@@ -375,34 +408,30 @@ function SavedPreferences({
       })
     }
   }
-  return (
-    <div className="@container">
-      <PreferenceRows
-        values={{ ...values, ...chosen }}
-        onChange={(change) => void choose(change)}
-        follows={role ? user?.settings.global : undefined}
-      />
-    </div>
-  )
-}
 
-function GlobalPreferences({ tabs }: { tabs: AccountTab[] }) {
-  const t = useT()
-  const { user } = usePortalAuth()
   if (!user) return null
   const { settings } = user
-  // Where a change made here has no effect, which would otherwise look like a fault
+  const values = of === 'global' ? settings.global : settings[of].preferences
+  // Where a change to Global has no effect, which would otherwise look like a fault
   const apart = SETTING_ROLES.filter(
     (role) =>
-      tabs.includes(role) && preferenceKeys.some((key) => settings[role].preferences[key] !== null),
+      of === 'global' &&
+      tabs.includes(role) &&
+      preferenceKeys.some((key) => settings[role].preferences[key] !== null),
   )
   return (
     <Card as="section">
       <CardHeader
-        title={t('userSettings.prefs.global')}
-        description={t('userSettings.prefs.global.description')}
+        title={t(`userSettings.prefs.${of}`)}
+        description={t(`userSettings.prefs.${of}.description`)}
       />
-      <SavedPreferences of={null} values={settings.global} />
+      <div className="@container">
+        <PreferenceRows
+          values={{ ...values, ...chosen }}
+          onChange={(change) => void choose(change)}
+          follows={of === 'student' || of === 'teaching' ? settings.global : undefined}
+        />
+      </div>
       {apart.map((role) => (
         <p
           key={role}
@@ -415,27 +444,14 @@ function GlobalPreferences({ tabs }: { tabs: AccountTab[] }) {
   )
 }
 
-function RolePreferencesCard({ role }: { role: SettingRole }) {
-  const t = useT()
-  const { user } = usePortalAuth()
-  if (!user) return null
-  return (
-    <Card as="section">
-      <CardHeader
-        title={t(`userSettings.prefs.${role}`)}
-        description={t(`userSettings.prefs.${role}.description`)}
-      />
-      <SavedPreferences of={role} values={user.settings[role].preferences} />
-    </Card>
-  )
-}
-
-/** The picture is the same in every role. */
-function PictureCard({ api }: { api: PortalApi }) {
+/** One picture for both roles, and one of its own in Support. */
+function PictureCard({ api, of }: { api: PortalApi; of: 'global' | 'support' }) {
   const t = useT()
   const errorMessage = useErrorMessage()
   const { toast } = useToast()
   const { user, updateMe } = usePortalAuth()
+  const picture = of === 'global' ? user?.avatarUrl : user?.settings.support.avatarUrl
+  const name = of === 'global' ? user?.name : user?.settings.support.name
   const [upload, setUpload] = useState<MediaAssetView | null>(null)
 
   async function setPicture(asset: MediaAssetView | null) {
@@ -443,7 +459,8 @@ function PictureCard({ api }: { api: PortalApi }) {
     // An upload that is still processing calls back again when it is ready.
     if (asset && asset.status !== 'ready') return
     try {
-      await updateMe({ avatarMediaId: asset?.id ?? null })
+      const change = { avatarMediaId: asset?.id ?? null }
+      await updateMe(of === 'global' ? change : { support: change })
       setUpload(null)
       toast({
         tone: 'success',
@@ -465,8 +482,8 @@ function PictureCard({ api }: { api: PortalApi }) {
         description={t('userSettings.picture.description')}
       />
       <div className="flex items-center gap-4">
-        <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="lg" />
-        {user?.avatarUrl ? (
+        <Avatar name={name ?? user?.email} url={picture} size="lg" />
+        {picture ? (
           <Button variant="ghost" size="sm" onClick={() => void setPicture(null)}>
             {t('settings.teach.picture.remove')}
           </Button>
@@ -477,9 +494,7 @@ function PictureCard({ api }: { api: PortalApi }) {
         kind="image"
         value={upload}
         onChange={setPicture}
-        label={
-          user?.avatarUrl ? t('settings.teach.picture.replace') : t('settings.teach.picture.upload')
-        }
+        label={picture ? t('settings.teach.picture.replace') : t('settings.teach.picture.upload')}
       />
     </Card>
   )
@@ -582,26 +597,6 @@ function StudentElsewhere({ sites }: { sites: AccountRolesView['student'] }) {
           />
         ))}
       </ul>
-    </Card>
-  )
-}
-
-function SupportElsewhere({ support }: { support: AccountRolesView['support'] }) {
-  const t = useT()
-  if (!support) return null
-  const role = t(support.role === 'super_admin' ? 'role.superAdmin' : 'role.supportAgent')
-  return (
-    <Card as="section">
-      <CardHeader
-        title={t('userSettings.support.title')}
-        description={t('userSettings.support.body', { role })}
-      />
-      <p className="mb-4 max-w-reading text-small text-ink-secondary">
-        {t('userSettings.support.description')}
-      </p>
-      <Button asChild variant="secondary" size="sm" icon={ArrowUpRight}>
-        <a href={support.settingsUrl}>{t('userSettings.support.open')}</a>
-      </Button>
     </Card>
   )
 }

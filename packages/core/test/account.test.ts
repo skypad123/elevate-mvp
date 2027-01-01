@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   type AccountSettings,
   accountTabs,
+  avatarIn,
   changeInForce,
   nameIn,
   openAccountTab,
@@ -11,17 +12,23 @@ import {
 } from '../src'
 
 describe('the tabs of a person’s settings', () => {
-  it('are Global and the roles they have, in one order', () => {
-    expect(accountTabs({ student: false, teaching: false, support: false })).toEqual(['global'])
-    expect(accountTabs({ student: true, teaching: false, support: true })).toEqual([
+  const both = { student: true, teaching: true }
+
+  it('are Global, the role of the portal, then the other one', () => {
+    expect(accountTabs('student', both)).toEqual(['global', 'student', 'teaching'])
+    expect(accountTabs('teaching', both)).toEqual(['global', 'teaching', 'student'])
+  })
+
+  it('leave out a role that the person does not have', () => {
+    expect(accountTabs('student', { student: true, teaching: false })).toEqual([
       'global',
       'student',
-      'support',
     ])
+    expect(accountTabs('teaching', { student: false, teaching: false })).toEqual(['global'])
   })
 
   it('open on the one asked for, and never on a role the person does not have', () => {
-    const tabs = accountTabs({ student: true, teaching: false, support: false })
+    const tabs = accountTabs('student', { student: true, teaching: false })
     expect(openAccountTab('student', tabs)).toBe('student')
     for (const asked of ['support', 'teaching', 'nonsense', '', null, undefined])
       expect(openAccountTab(asked, tabs)).toBe('global')
@@ -41,6 +48,7 @@ describe('a role’s own name and preferences', () => {
     global: { theme: 'dark', locale: 'en' },
     student: { name: null, preferences: { theme: null, locale: null } },
     teaching: { name: null, preferences: { theme: null, locale: null } },
+    support: { name: null, avatarUrl: null, preferences: { theme: 'light', locale: 'system' } },
     ...own,
   })
   const ownTeaching = settings({
@@ -52,12 +60,10 @@ describe('a role’s own name and preferences', () => {
     expect(nameIn(user(settings()), 'teaching')).toBe('Ada Lim')
     expect(nameIn(user(ownTeaching), 'teaching')).toBe('Coach Ada')
     expect(nameIn(user(ownTeaching), 'student')).toBe('Ada Lim')
-    expect(nameIn(user(ownTeaching), null)).toBe('Ada Lim')
 
     expect(preferencesIn(settings(), 'student')).toEqual({ theme: 'dark', locale: 'en' })
     // "System" is a value of its own, not "follow Global".
     expect(preferencesIn(ownTeaching, 'teaching')).toEqual({ theme: 'system', locale: 'en' })
-    expect(preferencesIn(ownTeaching, null)).toEqual({ theme: 'dark', locale: 'en' })
   })
 
   it('take a choice made elsewhere only where they already have their own', () => {
@@ -67,8 +73,19 @@ describe('a role’s own name and preferences', () => {
       global: { locale: 'zh' },
       teaching: { theme: 'light' },
     })
-    expect(changeInForce(ownTeaching, null, chosen)).toEqual({ global: chosen })
     expect(changeInForce(ownTeaching, 'teaching', {})).toEqual({})
+  })
+
+  it('leave Support alone, which follows nothing', () => {
+    const user = { name: 'Ada Lim', avatarUrl: 'ada.png', settings: settings() }
+    expect(nameIn(user, 'support')).toBeNull()
+    expect(avatarIn(user, 'support')).toBeNull()
+    expect(avatarIn(user, 'teaching')).toBe('ada.png')
+    expect(preferencesIn(user.settings, 'support')).toEqual({ theme: 'light', locale: 'system' })
+    expect(changeInForce(settings(), 'support', { theme: 'dark' })).toEqual({
+      support: { theme: 'dark' },
+    })
+    expect(changeInForce(settings(), 'support', {})).toEqual({})
   })
 
   it('are cleared with null, which Global never takes', () => {

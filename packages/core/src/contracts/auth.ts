@@ -53,6 +53,13 @@ export const updateMeSchema = z.object({
   global: preferencesPatchSchema.optional(),
   student: roleSettingsPatchSchema.optional(),
   teaching: roleSettingsPatchSchema.optional(),
+  /** Support's own settings, which only a session in Support may change. */
+  support: preferencesPatchSchema
+    .extend({
+      name: personNameSchema.optional(),
+      avatarMediaId: z.string().uuid().nullable().optional(),
+    })
+    .optional(),
   /** A device's guess at the language, for an account that has none (ADR 010). */
   locale: localeSchema.optional(),
   localeChosen: z.boolean().optional(),
@@ -80,20 +87,19 @@ export type AuthUser = {
   locale: Locale | null
   /** Whether a person picked `locale` (true) or a device guessed it (false). */
   localeChosen: boolean
-  /** The person's preferences, and each role's own name and preferences (ADR 020). */
+  /** The person's preferences, each role's own settings, and Support's (ADR 020). */
   settings: AccountSettings
   createdAt: string
 }
 
 /**
- * The roles a person has besides being themselves, each with the page that holds its settings.
- * Each of those pages is behind that portal's own sign-in and checks.
+ * Where a person learns and teaches, each with the page that holds its settings. Each of those pages
+ * is behind that portal's own sign-in and checks. Support is not among them: it stands alone.
  */
 export type AccountRolesView = {
   /** The course sites they learn on. From a learner session, only the site it is for (ADR 016). */
   student: { profileId: string; displayName: string; settingsUrl: string }[]
   teaching: (ProfileSummary & { settingsUrl: string })[]
-  support: { role: 'support_agent' | 'super_admin'; settingsUrl: string } | null
 }
 
 export type VerifyResponse = { token: string; expiresAt: string; user: AuthUser }

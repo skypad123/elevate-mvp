@@ -89,6 +89,7 @@ async function upsertUser(db: AnyDb, email: string, name: string) {
 
 async function grantRole(db: AnyDb, userId: string, role: 'support_agent' | 'super_admin') {
   await db.insert(s.userRoles).values({ userId, role }).onConflictDoNothing()
+  await db.update(s.users).set({ supportName: s.users.name }).where(eq(s.users.id, userId))
 }
 
 /** The address of a demo profile's course site: its name, numbered when that is taken. */

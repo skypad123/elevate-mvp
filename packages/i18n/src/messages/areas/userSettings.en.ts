@@ -2,15 +2,14 @@
 export const userSettingsEn = {
   'userSettings.title': 'Your settings',
   'userSettings.description':
-    'Global settings hold everywhere. A role can follow them or have its own.',
+    'Global settings hold for every role. A role can follow them or have its own.',
   // What a screen reader calls the tabs
   'userSettings.tabs': 'Settings by role',
   // The tabs. Only the roles that the person has are shown
-  // What holds in every portal unless a role has its own
+  // What holds for both roles unless one has its own
   'userSettings.tab.global': 'Global',
   'userSettings.tab.student': 'Student',
-  'userSettings.tab.teaching': 'Teaching',
-  'userSettings.tab.support': 'Support staff',
+  'userSettings.tab.teaching': 'Teach',
 
   // What a screen reader calls the menu beside a tab's settings. {tab} is the tab's name
   'userSettings.sections': 'Settings in {tab}',
@@ -32,14 +31,16 @@ export const userSettingsEn = {
 
   // Display name: one for everywhere, and one that a role may have instead
   'userSettings.name.global': 'Global display name',
-  'userSettings.name.global.description':
-    'Used everywhere on Elevate, unless one of your roles has a name of its own.',
+  'userSettings.name.global.description': 'Used for every role that has no name of its own.',
   'userSettings.name.student': 'Display name as a student',
   'userSettings.name.student.description':
     'Your teachers see it, and it is printed on the certificates you earn.',
-  'userSettings.name.teaching': 'Display name in Teaching',
+  'userSettings.name.teaching': 'Display name in Teach',
   'userSettings.name.teaching.description':
     'Learners see it on the classes you teach, and your team sees it in Teach.',
+  'userSettings.name.support': 'Display name in Support',
+  'userSettings.name.support.description':
+    'Other staff see it in Support. Your name in Teach and on course sites is separate.',
   // What a screen reader calls the two choices below
   'userSettings.name.choice': 'Which name to use',
   'userSettings.name.own': 'A different name',
@@ -52,17 +53,20 @@ export const userSettingsEn = {
   // Preferences: for everywhere, and the ones that a role may have instead
   'userSettings.prefs.global': 'Global preferences',
   'userSettings.prefs.global.description':
-    'How Elevate looks and which language it uses, in every portal.',
+    'How Elevate looks and which language it uses, for every role that follows it.',
   'userSettings.prefs.student': 'Preferences as a student',
   'userSettings.prefs.student.description':
     'How course sites look for you, and the language of their pages and emails.',
-  'userSettings.prefs.teaching': 'Preferences in Teaching',
+  'userSettings.prefs.teaching': 'Preferences in Teach',
   'userSettings.prefs.teaching.description':
     'How Teach looks for you, and the language of its pages.',
+  'userSettings.prefs.support': 'Preferences in Support',
+  'userSettings.prefs.support.description':
+    'How Support looks for you, and the language of its pages. They hold only here.',
   // A note on the global ones when a role does not follow them
   'userSettings.prefs.student.own':
     'Course sites use the preferences you chose under Student instead.',
-  'userSettings.prefs.teaching.own': 'Teach uses the preferences you chose under Teaching instead.',
+  'userSettings.prefs.teaching.own': 'Teach uses the preferences you chose under Teach instead.',
   'userSettings.prefs.saveFailed': 'Could not save your preferences',
 
   // A role's setting that follows the global one: the choice itself, and a short form of it
@@ -87,7 +91,7 @@ export const userSettingsEn = {
     'Your lessons, classes and certificates are on each course site. You may be asked to sign in there.',
   'userSettings.student.open': 'Open course site',
 
-  // The tab "Teaching"
+  // The tab "Teach"
   'userSettings.teaching.title': 'Your organisations',
   'userSettings.teaching.description':
     'Each organisation has its own settings in Teach. You may be asked to sign in there.',
@@ -98,13 +102,12 @@ export const userSettingsEn = {
   'userSettings.teaching.open.label': 'Open the settings of {name}',
   'userSettings.student.open.label': 'Open the course site of {name}',
 
-  // The tab "Support staff"
+  // Support's settings, which are one page with no tabs
+  'userSettings.support.page.description':
+    'These hold only in Support. Your settings in Teach and on course sites are separate.',
   'userSettings.support.title': 'Your access to Support',
   // {role} is Support agent or Super admin
   'userSettings.support.body': 'You work in Elevate Support as: {role}.',
-  'userSettings.support.description':
-    'Support keeps its staff settings in its own portal. You may be asked to sign in there.',
-  'userSettings.support.open': 'Open Support settings',
 
   'userSettings.loadFailed': 'Could not load your roles',
 } as const

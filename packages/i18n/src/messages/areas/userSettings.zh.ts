@@ -2,12 +2,11 @@ import type { userSettingsEn } from './userSettings.en'
 
 export const userSettingsZh = {
   'userSettings.title': '您的设置',
-  'userSettings.description': '全局设置适用于所有地方。每个角色可以沿用全局设置，也可以单独设置。',
+  'userSettings.description': '全局设置适用于每个角色。每个角色可以沿用全局设置，也可以单独设置。',
   'userSettings.tabs': '按角色分类的设置',
   'userSettings.tab.global': '全局',
   'userSettings.tab.student': '学员',
-  'userSettings.tab.teaching': '教学',
-  'userSettings.tab.support': 'Support 员工',
+  'userSettings.tab.teaching': 'Teach',
 
   'userSettings.sections': '{tab}设置',
   'userSettings.section.name': '显示名称',
@@ -26,12 +25,15 @@ export const userSettingsZh = {
   'userSettings.section.staff': '员工',
 
   'userSettings.name.global': '全局显示名称',
-  'userSettings.name.global.description': '在 Elevate 各处使用，除非您的某个角色有单独的名称。',
+  'userSettings.name.global.description': '用于没有单独名称的每个角色。',
   'userSettings.name.student': '学员显示名称',
   'userSettings.name.student.description': '您的老师会看到此名称，它也会印在您获得的证书上。',
-  'userSettings.name.teaching': '教学显示名称',
+  'userSettings.name.teaching': 'Teach 显示名称',
   'userSettings.name.teaching.description':
     '学员会在您授课的班级中看到此名称，您的团队会在 Teach 中看到它。',
+  'userSettings.name.support': 'Support 显示名称',
+  'userSettings.name.support.description':
+    '其他员工会在 Support 中看到此名称。您在 Teach 和课程网站上的名称与此无关。',
   'userSettings.name.choice': '使用哪个名称',
   'userSettings.name.own': '使用其他名称',
   'userSettings.name.now': '当前：{name}',
@@ -40,13 +42,16 @@ export const userSettingsZh = {
   'userSettings.name.saveFailed': '名称保存失败',
 
   'userSettings.prefs.global': '全局偏好设置',
-  'userSettings.prefs.global.description': '设置 Elevate 在所有平台上的外观和语言。',
+  'userSettings.prefs.global.description':
+    '设置 Elevate 的外观和语言，适用于沿用全局设置的每个角色。',
   'userSettings.prefs.student': '学员偏好设置',
   'userSettings.prefs.student.description': '设置课程网站的外观，以及其页面和邮件的语言。',
-  'userSettings.prefs.teaching': '教学偏好设置',
+  'userSettings.prefs.teaching': 'Teach 偏好设置',
   'userSettings.prefs.teaching.description': '设置 Teach 的外观及其页面的语言。',
+  'userSettings.prefs.support': 'Support 偏好设置',
+  'userSettings.prefs.support.description': '设置 Support 的外观及其页面的语言，仅在此处生效。',
   'userSettings.prefs.student.own': '课程网站使用您在“学员”中选择的偏好设置。',
-  'userSettings.prefs.teaching.own': 'Teach 使用您在“教学”中选择的偏好设置。',
+  'userSettings.prefs.teaching.own': 'Teach 使用您在“Teach”中选择的偏好设置。',
   'userSettings.prefs.saveFailed': '偏好设置保存失败',
 
   'userSettings.follow': '与全局相同',
@@ -76,11 +81,10 @@ export const userSettingsZh = {
   'userSettings.teaching.open.label': '打开 {name} 的设置',
   'userSettings.student.open.label': '打开 {name} 的课程网站',
 
+  'userSettings.support.page.description':
+    '这些设置仅在 Support 中生效。您在 Teach 和课程网站上的设置与此无关。',
   'userSettings.support.title': '您的 Support 权限',
   'userSettings.support.body': '您在 Elevate Support 中的角色：{role}。',
-  'userSettings.support.description':
-    'Support 的员工设置在其自己的门户中。打开时可能需要重新登录。',
-  'userSettings.support.open': '打开 Support 设置',
 
   'userSettings.loadFailed': '无法加载您的角色',
 } satisfies Record<keyof typeof userSettingsEn, string>

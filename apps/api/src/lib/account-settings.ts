@@ -59,6 +59,11 @@ export function settingsOf(user: UserRow): AccountSettings {
     },
     student: role('student', user.studentName),
     teaching: role('teaching', user.teachingName),
+    support: {
+      name: user.supportName?.trim() || null,
+      avatarUrl: user.supportAvatarUrl,
+      preferences: parseStoredPreferences(user.preferences.support),
+    },
   }
 }
 

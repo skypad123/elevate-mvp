@@ -474,19 +474,18 @@ describe('the roles behind a person’s settings', () => {
           },
         ],
         teaching: [],
-        support: null,
       })
       expect(JSON.stringify(r.body)).not.toContain(there.site)
     }
   })
 
-  it('name every site, organisation and staff role in a portal, for that person alone', async () => {
+  it('name every site and organisation in a portal, for that person alone', async () => {
     const lea = (await t.signIn(LEA, 'teach')).token as string
     const r = await t.api('GET', '/api/me/roles', { token: lea })
     expect(r.body.roles.student.map((x: { profileId: string }) => x.profileId).sort()).toEqual(
       [fern.profileId, omar.profileId].sort(),
     )
-    expect(r.body.roles.support).toBeNull()
+    expect(r.body.roles).not.toHaveProperty('support')
 
     const owner = (await t.signIn('fern-tan@example.com', 'teach')).token as string
     const teacher = await t.api('GET', '/api/me/roles', { token: owner })
@@ -501,9 +500,6 @@ describe('the roles behind a person’s settings', () => {
       }),
     ])
 
-    const agent = (await t.signIn('agent-sites@example.com', 'support')).token as string
-    const staff = await t.api('GET', '/api/me/roles', { token: agent })
-    expect(staff.body.roles.support.role).toBe('support_agent')
     expect((await t.api('GET', '/api/me/roles')).status).toBe(401)
   })
 })

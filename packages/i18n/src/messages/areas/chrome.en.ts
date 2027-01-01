@@ -31,8 +31,7 @@ export const chromeEn = {
   'prefs.theme.light': 'Light',
   'prefs.theme.dark': 'Dark',
   'prefs.language': 'Language',
-  'prefs.language.description':
-    'Applies to every screen of the learner app, and to the translated pages of Teach and Support.',
+  'prefs.language.description': 'Pages that are not translated yet stay in English.',
   'prefs.language.system': 'Follow device',
 
   // Settings pages

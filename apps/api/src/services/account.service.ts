@@ -19,7 +19,10 @@ export class AccountService {
    */
   async update(
     userId: string,
-    change: Omit<UpdateMe, 'avatarMediaId'> & { avatarUrl?: string | null },
+    change: Omit<UpdateMe, 'avatarMediaId'> & {
+      avatarUrl?: string | null
+      supportAvatarUrl?: string | null
+    },
   ): Promise<void> {
     await this.deps.db.transaction(async (tx) => {
       const [user] = await tx
@@ -31,6 +34,7 @@ export class AccountService {
       const patch: Partial<typeof s.users.$inferInsert> = {}
       if (change.name !== undefined) patch.name = change.name
       if (change.avatarUrl !== undefined) patch.avatarUrl = change.avatarUrl
+      if (change.supportAvatarUrl !== undefined) patch.supportAvatarUrl = change.supportAvatarUrl
       if (change.locale !== undefined) patch.locale = change.locale
       if (change.localeChosen !== undefined) patch.localeChosen = change.localeChosen
 
@@ -52,7 +56,10 @@ export class AccountService {
         }
         preferences[role] = next
       }
-      if (change.global || SETTING_ROLES.some((role) => change[role]))
+      const { name: supportName, avatarMediaId: _, ...support } = change.support ?? {}
+      if (supportName !== undefined) patch.supportName = supportName
+      preferences.support = { ...preferences.support, ...support }
+      if (change.global || change.support || SETTING_ROLES.some((role) => change[role]))
         patch.preferences = preferences
       if (Object.keys(patch).length > 0)
         await tx.update(s.users).set(patch).where(eq(s.users.id, userId))
@@ -60,7 +67,7 @@ export class AccountService {
   }
 
   /**
-   * What the caller is on Elevate, for the tabs of their settings. It says nothing about anyone
+   * Where the caller learns and teaches, for the tabs of their settings. It says nothing about anyone
    * else, and gives no access: every address in it is behind its own portal's sign-in.
    */
   async roles(user: SessionUser): Promise<AccountRolesView> {
@@ -87,9 +94,6 @@ export class AccountService {
         ),
       )
       .orderBy(asc(s.profiles.displayName))
-    const staffRole = (['super_admin', 'support_agent'] as const).find((r) =>
-      user.roles.includes(r),
-    )
     return {
       student: learnsOn.flatMap((p) =>
         p.slug
@@ -106,9 +110,6 @@ export class AccountService {
         ...p,
         settingsUrl: `${env.TEACH_URL}/p/${p.id}/settings?tab=teaching&section=details`,
       })),
-      support: staffRole
-        ? { role: staffRole, settingsUrl: `${env.SUPPORT_URL}/settings?tab=support` }
-        : null,
     }
   }
 }

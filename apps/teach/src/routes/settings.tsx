@@ -536,7 +536,7 @@ function CourseSiteCard() {
   )
 }
 
-/** The settings of whoever is signed in, with those of the open organisation under Teaching. */
+/** The settings of whoever is signed in, with those of the open organisation under Teach. */
 export function SettingsPage() {
   const { user } = usePortalAuth()
   const { profile, profileId, displayName } = useCurrentProfile()
@@ -591,29 +591,27 @@ export function SettingsPage() {
   return (
     <AccountSettings
       api={api}
-      sections={{
-        teaching: [
-          ...(others.length
-            ? [
-                {
-                  id: 'organisations',
-                  label: t('userSettings.section.organisations'),
-                  icon: Building2,
-                  content: (
-                    <OrganisationLinks
-                      others
-                      organisations={others.map((p) => ({
-                        ...p,
-                        settingsUrl: profilePath(p.id, `/settings${ORGANISATION_SETTINGS}`),
-                      }))}
-                    />
-                  ),
-                },
-              ]
-            : []),
-          ...organisation.map((section) => ({ ...section, group: displayName })),
-        ],
-      }}
+      teaching={[
+        ...(others.length
+          ? [
+              {
+                id: 'organisations',
+                label: t('userSettings.section.organisations'),
+                icon: Building2,
+                content: (
+                  <OrganisationLinks
+                    others
+                    organisations={others.map((p) => ({
+                      ...p,
+                      settingsUrl: profilePath(p.id, `/settings${ORGANISATION_SETTINGS}`),
+                    }))}
+                  />
+                ),
+              },
+            ]
+          : []),
+        ...organisation.map((section) => ({ ...section, group: displayName })),
+      ]}
     />
   )
 }

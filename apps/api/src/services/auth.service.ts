@@ -5,7 +5,7 @@ import {
   changeInForce,
   type MagicLinkRequest,
   type ProfileSummary,
-  settingRoleOf,
+  settingScopeOf,
   siteUrl,
   type VerifyRequest,
   type VerifyResponse,
@@ -178,7 +178,7 @@ export class AuthService {
       if (input.localeChosen) {
         await new AccountService(this.deps).update(
           user.id,
-          changeInForce(settingsOf(user), settingRoleOf(link.audience), { locale: input.locale }),
+          changeInForce(settingsOf(user), settingScopeOf(link.audience), { locale: input.locale }),
         )
       } else {
         await db

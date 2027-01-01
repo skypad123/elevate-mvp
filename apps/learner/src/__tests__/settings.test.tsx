@@ -32,6 +32,7 @@ const ADA = {
     global: { theme: 'system', locale: 'en' },
     student: { name: null, preferences: { theme: null, locale: null } },
     teaching: { name: null, preferences: { theme: null, locale: null } },
+    support: { name: null, avatarUrl: null, preferences: { theme: 'system', locale: 'system' } },
   },
   createdAt: '2026-11-08T04:00:00.000Z',
 }
@@ -75,7 +76,6 @@ beforeEach(() => {
       roles: {
         student: [],
         teaching: [{ ...KILN, settingsUrl: teachUrl }],
-        support: { role: 'support_agent', settingsUrl: 'https://support.test/settings' },
       },
     }),
   )
@@ -150,18 +150,20 @@ it('says what Global is while a role follows it, and sends the role’s own choi
   ).toBeTruthy()
 })
 
-it('has a tab for each other role, whose own pages are in its portal', async () => {
+it('has Teach last for someone who teaches, and nothing of Support', async () => {
   const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined)
   await open('/profile?tab=teaching&section=organisations', {
     profiles: [KILN],
     roles: ['support_agent'],
   })
   expect(await screen.findByText('Kiln & Co')).toBeTruthy()
+  expect(screen.getAllByTestId(/^settings-tab-/).map((tab) => tab.props.testID)).toEqual([
+    'settings-tab-global',
+    'settings-tab-student',
+    'settings-tab-teaching',
+  ])
   await fireEvent.press(screen.getByLabelText('Open the settings of Kiln & Co'))
   expect(openUrl).toHaveBeenCalledWith(teachUrl)
-
-  await fireEvent.press(screen.getByTestId('settings-tab-support'))
-  expect(await screen.findByText(/You work in Elevate Support as: Support agent/)).toBeTruthy()
 })
 
 it('opens Global when the address asks for a role the person does not have', async () => {

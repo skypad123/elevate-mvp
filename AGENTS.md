@@ -65,11 +65,13 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   nullable for a role) plus a row in `PreferenceRows` (web) and the learner app's settings
   (`(tabs)/profile.tsx`). No migration.
 - A person's own settings are one page in every portal, reached only through their name (or, in the
-  learner app on a phone, their picture), never through a menu item (ADR 019). Its tabs are Global and
-  the person's roles (`accountTabs` in `packages/core`), and each tab has a menu of sections
-  (`SectionNav`, `?tab=&section=`): a setting goes on the tab of its role, in the portal that holds
-  it, and a tab never stands in for a check in the API.
+  learner app on a phone, their picture), never through a menu item (ADR 019). On a course site and in
+  Teach its tabs are Global, the portal's own role and the other one (`accountTabs` in
+  `packages/core`), and each tab has a menu of sections (`SectionNav`, `?tab=&section=`): a setting
+  goes on the tab of its role, in the portal that holds it, and a tab never stands in for a check in
+  the API. Support's page stands alone: no tabs, `?section=` only, and no other portal names Support.
 - A name and preferences are Global's unless the role has its own; null is "same as Global" (ADR 020).
+  Support's name, picture and preferences follow nothing: no name there means the email shows.
   Never show `users.name` for a role: in the API a learner is `studentName()` and someone in an
   organisation `teachingName()`, and a learner email's language is `learnerLocale()`
   (`apps/api/src/lib/account-settings.ts`); in a client it is `name` of the session. Only

@@ -1,4 +1,4 @@
-import type { Preferences, SettingRole } from '@elevate/core'
+import type { Preferences, SettingScope } from '@elevate/core'
 import {
   type AnyPgColumn,
   boolean,
@@ -15,9 +15,12 @@ import { citext, createdAt, id, ts, updatedAt } from './columns'
 import { audienceEnum, identityProviderEnum, localeEnum, userRoleEnum } from './enums'
 import { profiles } from './profiles'
 
-/** What `users.preferences` holds. An absent key is the default, or for a role the same as Global. */
+/**
+ * What `users.preferences` holds. An absent key is the default, or for `student` and
+ * `teaching` the same as Global. `support` is apart.
+ */
 export type StoredPreferences = Partial<Omit<Preferences, 'locale'>> &
-  Partial<Record<SettingRole, Partial<Preferences>>>
+  Partial<Record<SettingScope, Partial<Preferences>>>
 
 export const users = snakeCase.table('users', {
   id: id(),
@@ -29,6 +32,9 @@ export const users = snakeCase.table('users', {
   /** The name in an organisation, to learners and to its team. Null is the same as `name`. */
   teachingName: text(),
   avatarUrl: text(),
+  /** The name and the picture in Support, for its staff. They follow nothing (ADR 020). */
+  supportName: text(),
+  supportAvatarUrl: text(),
   /** The account's language, for emails and Stripe. Null until a device sends one (ADR 010). */
   locale: localeEnum(),
   /** True when a person picked `locale`; false when a device guessed it. */

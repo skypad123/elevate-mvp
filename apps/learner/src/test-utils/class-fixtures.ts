@@ -36,6 +36,7 @@ export const user: AuthUser = {
     global: { theme: 'system', locale: 'en' },
     student: { name: null, preferences: { theme: null, locale: null } },
     teaching: { name: null, preferences: { theme: null, locale: null } },
+    support: { name: null, avatarUrl: null, preferences: { theme: 'system', locale: 'system' } },
   },
   createdAt: '2026-01-01T00:00:00.000Z',
 }

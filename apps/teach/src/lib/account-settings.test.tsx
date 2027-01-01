@@ -43,7 +43,7 @@ describe('the menu beside a tab’s settings', () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
       <SectionNav
-        label="Settings in Teaching"
+        label="Settings in Teach"
         open="details"
         groups={[
           { items: [{ id: 'name', label: 'Display name', icon: IdCard, to: '?tab=teaching' }] },
@@ -66,7 +66,7 @@ describe('the menu beside a tab’s settings', () => {
   )
 
   it('links to each part, marks the open one and names the organisation its parts are about', () => {
-    expect(html).toContain('aria-label="Settings in Teaching"')
+    expect(html).toContain('aria-label="Settings in Teach"')
     expect(html).toContain('Kiln &amp; Co')
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
     const open = (html.match(/<a [^>]*>/g) ?? []).find((a) => a.includes('aria-current'))

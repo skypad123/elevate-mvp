@@ -15,6 +15,11 @@ describe('settings for everywhere and for a role', () => {
   })
 
   const FOLLOWS = { name: null, preferences: { theme: null, locale: null } }
+  const NOTHING_IN_SUPPORT = {
+    name: null,
+    avatarUrl: null,
+    preferences: { theme: 'system', locale: 'system' },
+  }
   const row = async (email: string) => {
     const user = await t.db.query.users.findFirst({ where: { email } })
     if (!user) throw new Error(`no user ${email}`)
@@ -30,6 +35,7 @@ describe('settings for everywhere and for a role', () => {
       global: { theme: 'system', locale: 'system' },
       student: FOLLOWS,
       teaching: FOLLOWS,
+      support: NOTHING_IN_SUPPORT,
     })
 
     const set = await patch(token, {
@@ -58,6 +64,7 @@ describe('settings for everywhere and for a role', () => {
       global: { theme: 'dark', locale: 'zh' },
       student: { name: null, preferences: { theme: null, locale: 'en' } },
       teaching: FOLLOWS,
+      support: NOTHING_IN_SUPPORT,
     })
     expect(teachingName(await row(email))).toBe('Ada Lim')
   })
@@ -87,6 +94,43 @@ describe('settings for everywhere and for a role', () => {
       global: { locale: 'zh' },
       student: { preferences: { locale: 'en' } },
     })
+  })
+
+  it('keeps Support apart: its name and preferences change nothing else, and only from there', async () => {
+    const email = 'staff-settings@example.com'
+    const learner = await t.signIn(email)
+    await patch(learner.token, { name: 'Ada Lim', global: { theme: 'dark' } })
+    const user = await row(email)
+
+    // Staff start with the name they have.
+    await t.grantRole('root-settings@example.com', 'super_admin')
+    const root = await t.signIn('root-settings@example.com', 'support')
+    const granted = await t.api('POST', `/api/support/people/${user.id}/roles`, {
+      token: root.token,
+      body: { role: 'support_agent', grant: true },
+    })
+    expect(granted.status).toBe(200)
+    expect(granted.body.person.name).toBe('Ada Lim')
+
+    const support = await t.signIn(email, 'support')
+    expect(support.body.user.settings.support).toEqual({ ...NOTHING_IN_SUPPORT, name: 'Ada Lim' })
+    const set = await patch(support.token, { support: { name: 'Ada (Support)', theme: 'light' } })
+    expect(set.body.user).toMatchObject({
+      name: 'Ada Lim',
+      settings: {
+        global: { theme: 'dark', locale: 'system' },
+        support: { name: 'Ada (Support)', preferences: { theme: 'light', locale: 'system' } },
+      },
+    })
+    const listed = await t.api('GET', '/api/support/people?role=staff', { token: root.token })
+    expect(listed.body.items.map((p: { name: string | null }) => p.name)).toContain('Ada (Support)')
+    expect(studentName(await row(email))).toBe('Ada Lim')
+
+    // A later change to the global name does not reach Support, and no other portal changes it.
+    const after = await patch(learner.token, { name: 'Ada Tan' })
+    expect(after.body.user.settings.support.name).toBe('Ada (Support)')
+    const refused = await patch(learner.token, { support: { name: 'Someone else' } })
+    expect(refused.status).toBe(403)
   })
 
   it('keeps two changes made at once', async () => {

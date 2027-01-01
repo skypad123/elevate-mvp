@@ -1,12 +1,13 @@
 import {
   type Audience,
   type AuthUser,
+  avatarIn,
   changeInForce,
   nameIn,
   preferencesIn,
   type Role,
-  type SettingRole,
-  settingRoleOf,
+  type SettingScope,
+  settingScopeOf,
   type UpdateMe,
 } from '@elevate/core'
 import { useQueryClient } from '@tanstack/react-query'
@@ -33,10 +34,11 @@ export type PortalSession = {
   refreshUser: () => Promise<void>
   /** Changes the person's own settings; rejects when the API refuses or cannot be reached. */
   updateMe: (change: UpdateMe) => Promise<void>
-  /** The role this portal is for, whose own settings hold here; null where only Global does. */
-  settingRole: SettingRole | null
-  /** The name the person goes by in this portal. */
+  /** Whose settings hold in this portal. */
+  settingScope: SettingScope
+  /** The name the person goes by in this portal, and the picture beside it. */
   name: string | null
+  avatarUrl: string | null
   hasRole: (...roles: Role[]) => boolean
   audience: Audience
 }
@@ -49,33 +51,33 @@ const Ctx = createContext<PortalSession | null>(null)
  */
 function useAccountPreferences(
   user: AuthUser | null,
-  role: SettingRole | null,
+  scope: SettingScope,
   updateMe: (change: UpdateMe) => Promise<void>,
 ) {
   const { preferences, account } = usePreferences()
   const { unsent, show, sent, saveWith } = account
   useEffect(() => {
     if (!user) return saveWith(null)
-    show(preferencesIn(user.settings, role))
+    show(preferencesIn(user.settings, scope))
     saveWith((chosen) => {
       // A choice that could not be saved still holds on this page until it is next loaded.
-      updateMe(changeInForce(user.settings, role, chosen)).catch(() => {})
+      updateMe(changeInForce(user.settings, scope, chosen)).catch(() => {})
     })
-  }, [user, role, show, saveWith, updateMe])
+  }, [user, scope, show, saveWith, updateMe])
 
   const sending = useRef(false)
   useEffect(() => {
     if (!user || unsent.length === 0 || sending.current) return
     sending.current = true
     const chosen = Object.fromEntries(unsent.map((key) => [key, preferences[key]]))
-    updateMe(changeInForce(user.settings, role, chosen))
+    updateMe(changeInForce(user.settings, scope, chosen))
       .then(() => sent(unsent))
       // Still unsent, so the next load tries again.
       .catch(() => {})
       .finally(() => {
         sending.current = false
       })
-  }, [user, role, unsent, preferences, sent, updateMe])
+  }, [user, scope, unsent, preferences, sent, updateMe])
 }
 
 export function PortalAuthProvider({
@@ -146,7 +148,7 @@ export function PortalAuthProvider({
     setStatus('signed_out')
   }, [api, tokenStore, queryClient])
 
-  const settingRole = settingRoleOf(audience)
+  const settingScope = settingScopeOf(audience)
   const updateMe = useCallback(
     async (change: UpdateMe) => {
       const token = tokenStore.get()
@@ -156,7 +158,7 @@ export function PortalAuthProvider({
     },
     [api, tokenStore],
   )
-  useAccountPreferences(user, settingRole, updateMe)
+  useAccountPreferences(user, settingScope, updateMe)
 
   const value = useMemo<PortalSession>(
     () => ({
@@ -166,13 +168,14 @@ export function PortalAuthProvider({
       signOut,
       refreshUser,
       updateMe,
-      settingRole,
-      name: user ? nameIn(user, settingRole) : null,
+      settingScope,
+      name: user ? nameIn(user, settingScope) : null,
+      avatarUrl: user ? avatarIn(user, settingScope) : null,
       audience,
       hasRole: (...roles) =>
         !!user && (user.roles.includes('super_admin') || roles.some((r) => user.roles.includes(r))),
     }),
-    [status, user, signIn, signOut, refreshUser, updateMe, settingRole, audience],
+    [status, user, signIn, signOut, refreshUser, updateMe, settingScope, audience],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

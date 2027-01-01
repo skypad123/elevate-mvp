@@ -16,7 +16,7 @@ import { Outlet } from 'react-router'
 import { useSupportFeatures } from '../lib/queries'
 
 export function SupportLayout() {
-  const { user, signOut, hasRole } = usePortalAuth()
+  const { user, name, avatarUrl, signOut, hasRole } = usePortalAuth()
   const t = useT()
   // Classes is off in production for all of Part 1; its pages answer 404 there, so no item.
   const classesOn = useSupportFeatures(hasRole('support_agent')).data?.classes === true
@@ -62,9 +62,9 @@ export function SupportLayout() {
         footer={
           <AccountFooter
             to="/settings"
-            name={user?.name}
+            name={name}
             email={user?.email}
-            avatarUrl={user?.avatarUrl}
+            avatarUrl={avatarUrl}
             onSignOut={() => void signOut()}
           />
         }

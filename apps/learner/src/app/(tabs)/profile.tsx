@@ -23,7 +23,6 @@ import {
   KeyRound,
   LogOut,
   type LucideIcon,
-  ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react-native'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -37,17 +36,14 @@ import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Button, Card, Chip, Input, Screen, SectionNav, Skeleton, Tabs, Text } from '@/ui'
 
-const staffRole = (roles: readonly string[] | undefined) =>
-  !!roles?.some((r) => r === 'support_agent' || r === 'super_admin')
-
 type Section = { id: string; label: string; icon: LucideIcon; content: ReactNode }
 
 /**
- * A learner's own settings, and the same page as in Teach and Support: a tab for Global, which holds
- * everywhere, and one for each role they have. Each tab has a menu of its own. Student and Teaching
- * have a name and preferences, which follow Global until they are given their own (ADR 020). What an
- * organisation or Support holds is in those portals, which have a sign-in of their own, so their tabs
- * here lead there. `?tab=` and `&section=` name what is open, so a link can open it.
+ * A learner's own settings, and the same page as in Teach: a tab for Global, which holds for both
+ * roles, then Student, then Teach for someone who teaches. Each tab has a menu of its own. The two
+ * roles have a name and preferences, which follow Global until they are given their own (ADR 020).
+ * An organisation's settings are in Teach, which has a sign-in of its own, so the tab leads there.
+ * `?tab=` and `&section=` name what is open, so a link can open it.
  */
 export default function Settings() {
   const theme = useTheme()
@@ -55,11 +51,7 @@ export default function Settings() {
   const { user } = useSession()
   const t = useT()
   const params = useLocalSearchParams<{ tab?: string; section?: string }>()
-  const tabs = accountTabs({
-    student: true,
-    teaching: !!user?.profiles.length,
-    support: staffRole(user?.roles),
-  })
+  const tabs = accountTabs('student', { student: true, teaching: !!user?.profiles.length })
   const tab = openAccountTab(params.tab, tabs)
 
   const own = (role: SettingRole | null): Section[] => [
@@ -101,15 +93,7 @@ export default function Settings() {
         id: 'organisations',
         label: t('userSettings.section.organisations'),
         icon: Building2,
-        content: <Elsewhere of="teaching" />,
-      },
-    ],
-    support: [
-      {
-        id: 'access',
-        label: t('userSettings.section.access'),
-        icon: ShieldCheck,
-        content: <Elsewhere of="support" />,
+        content: <Organisations />,
       },
     ],
   }
@@ -473,8 +457,8 @@ function CoursesCard() {
   )
 }
 
-/** A role whose settings are in another portal: what the person is there, and the way to it. */
-function Elsewhere({ of: role }: { of: 'teaching' | 'support' }) {
+/** Where the person teaches, and the way to the settings of each. */
+function Organisations() {
   const theme = useTheme()
   const t = useT()
   const errorMessage = useErrorMessage()
@@ -487,28 +471,7 @@ function Elsewhere({ of: role }: { of: 'teaching' | 'support' }) {
       </Text>
     )
   if (!roles.data) return <Skeleton height={160} />
-  const { teaching, support } = roles.data
-  if (role === 'support')
-    return support ? (
-      <Card style={{ gap: theme.space[4] }}>
-        <Text variant="h3">{t('userSettings.support.title')}</Text>
-        <Text>
-          {t('userSettings.support.body', {
-            role: t(support.role === 'super_admin' ? 'role.superAdmin' : 'role.supportAgent'),
-          })}
-        </Text>
-        <Text tone="secondary" variant="small">
-          {t('userSettings.support.description')}
-        </Text>
-        <Button
-          label={t('userSettings.support.open')}
-          variant="secondary"
-          size="sm"
-          iconRight={ArrowUpRight}
-          onPress={() => openUrl(support.settingsUrl)}
-        />
-      </Card>
-    ) : null
+  const { teaching } = roles.data
   return (
     <Card style={{ gap: theme.space[4] }}>
       <View style={{ gap: theme.space[1] }}>
