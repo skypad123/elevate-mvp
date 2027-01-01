@@ -12,6 +12,7 @@ import {
   TD,
   TH,
   THead,
+  Toolbar,
   TR,
 } from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
@@ -49,16 +50,16 @@ export function Classes() {
         title="Scheduled classes"
         description="Find a class to read its blocks and attendance. Nothing here changes a class or its record."
       />
-      <div className="mb-4">
+      <Toolbar>
         <Input
           type="search"
           aria-label="Search classes"
           placeholder="Profile name, class name or learner email"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          wrapperClassName="w-full sm:w-96"
+          wrapperClassName="w-full sm:w-96 2xl:w-[32rem]"
         />
-      </div>
+      </Toolbar>
       {!search ? (
         <EmptyState
           icon={Search}

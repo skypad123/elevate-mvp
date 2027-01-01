@@ -14,6 +14,7 @@ import {
   TD,
   TH,
   THead,
+  Toolbar,
   TR,
 } from '@elevate/web-ui'
 
@@ -49,7 +50,7 @@ export function Profiles() {
         title={t('profiles.title')}
         description={t('profiles.description')}
       />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <Toolbar>
         <Tabs value={tab} onValueChange={(v) => setParams({ tab: v, ...(q ? { q } : {}) })}>
           <TabsList>
             {TABS.map((item) => (
@@ -67,7 +68,7 @@ export function Profiles() {
           onChange={(e) => setQ(e.target.value)}
           wrapperClassName="w-full sm:w-80"
         />
-      </div>
+      </Toolbar>
       {query.isPending ? (
         <div className="space-y-2">
           {['a', 'b', 'c'].map((k) => (

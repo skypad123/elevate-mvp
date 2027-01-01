@@ -20,11 +20,14 @@ export function TR({ className, ...rest }: HTMLAttributes<HTMLTableRowElement>) 
 export function TH({ className, ...rest }: ThHTMLAttributes<HTMLTableCellElement>) {
   return (
     <th
-      className={cn('whitespace-nowrap px-4 py-2.5 text-eyebrow text-ink-secondary', className)}
+      className={cn(
+        'whitespace-nowrap px-4 py-2.5 text-eyebrow 2xl:px-5 text-ink-secondary',
+        className,
+      )}
       {...rest}
     />
   )
 }
 export function TD({ className, ...rest }: TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn('px-4 py-3 align-middle text-ink', className)} {...rest} />
+  return <td className={cn('px-4 py-3 align-middle 2xl:px-5 text-ink', className)} {...rest} />
 }

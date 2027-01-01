@@ -85,7 +85,10 @@ export function PortalShell({
   return (
     <div className="flex min-h-full">
       <aside
-        className={cn('hidden w-[248px] shrink-0 flex-col border-r border-border md:flex', tint)}
+        className={cn(
+          'sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col self-start overflow-y-auto border-r border-border md:flex',
+          tint,
+        )}
       >
         <div className="px-5 pb-4 pt-6">
           <Logo size="xs" suffix={portal} />
@@ -138,7 +141,10 @@ export function PortalShell({
             </RadixDialog.Portal>
           </RadixDialog.Root>
         </header>
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-8 md:px-10">{children}</main>
+        {/* No maximum width: a page uses the window and lays itself out in more columns. */}
+        <main className="w-full flex-1 px-4 py-6 md:px-8 md:py-8 2xl:px-10 3xl:px-12">
+          {children}
+        </main>
       </div>
     </div>
   )

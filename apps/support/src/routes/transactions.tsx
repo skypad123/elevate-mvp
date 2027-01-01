@@ -26,6 +26,7 @@ import {
   THead,
   TR,
   useToast,
+  WithAside,
 } from '@elevate/web-ui'
 import { errorMessage, unwrap, usePortalAuth } from '@elevate/web-ui/portal'
 import { useQueryClient } from '@tanstack/react-query'
@@ -115,13 +116,13 @@ function PaymentsTable() {
           placeholder="Search learner email, course or payment intent"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          wrapperClassName="w-96"
+          wrapperClassName="w-full sm:w-96 2xl:w-[32rem]"
         />
         <NativeSelect
           aria-label="Status"
           value={status}
           onChange={(e) => setStatus(e.target.value as TransactionsFilter['status'] | '')}
-          wrapperClassName="w-52"
+          wrapperClassName="w-full sm:w-52"
         >
           <option value="">All statuses</option>
           <option value="succeeded">Succeeded</option>
@@ -288,12 +289,13 @@ function ClassSeat({
   classInfo: NonNullable<TransactionDetail['class']>
 }) {
   return (
-    <Card as="section" className="mt-6">
+    <Card as="section">
       <CardHeader
         title="Class seat"
         description="Class money is held until the release job releases it, and paid out after that."
       />
       <DescriptionList
+        spread
         items={[
           {
             label: 'Class',
@@ -546,13 +548,33 @@ function TransactionView({ t }: { t: TransactionDetail }) {
         ) : null}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <WithAside
+        aside={
+          <Card as="section">
+            <CardHeader
+              title="Stripe objects"
+              description="Paste any id into the Stripe dashboard search to cross-check."
+            />
+            <DescriptionList
+              items={ids.map(([label, value]) => ({
+                label,
+                value: value ? (
+                  <code className="break-all font-mono text-note">{value}</code>
+                ) : (
+                  <span className="text-ink-tertiary">—</span>
+                ),
+              }))}
+            />
+          </Card>
+        }
+      >
         <Card as="section">
           <CardHeader
             title="Fee breakdown"
             description="Integer cents, exactly as charged and split."
           />
           <DescriptionList
+            spread
             items={[
               { label: 'List price', value: <Money cents={t.listPriceCents} /> },
               {
@@ -642,62 +664,46 @@ function TransactionView({ t }: { t: TransactionDetail }) {
             ]}
           />
         </Card>
+
+        {t.class ? <ClassSeat t={t} classInfo={t.class} /> : null}
+
         <Card as="section">
           <CardHeader
-            title="Stripe objects"
-            description="Paste any id into the Stripe dashboard search to cross-check."
+            title="Refunds"
+            description="A full refund reverses the transfer and the application fee, and removes course access."
           />
-          <DescriptionList
-            items={ids.map(([label, value]) => ({
-              label,
-              value: value ? (
-                <code className="font-mono text-note">{value}</code>
-              ) : (
-                <span className="text-ink-tertiary">—</span>
-              ),
-            }))}
-          />
-        </Card>
-      </div>
-
-      {t.class ? <ClassSeat t={t} classInfo={t.class} /> : null}
-
-      <Card as="section" className="mt-6">
-        <CardHeader
-          title="Refunds"
-          description="A full refund reverses the transfer and the application fee, and removes course access."
-        />
-        {t.refunds.length === 0 ? (
-          <p className="text-small text-ink-secondary">No refunds on this payment.</p>
-        ) : (
-          <Table>
-            <THead>
-              <TR>
-                <TH>Date</TH>
-                <TH className="text-right">Amount</TH>
-                <TH>Reason</TH>
-                <TH>Requested by</TH>
-                <TH>Stripe refund</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {t.refunds.map((r) => (
-                <TR key={r.id}>
-                  <TD className="whitespace-nowrap text-ink-secondary">
-                    {formatDate(r.createdAt, dateTime)}
-                  </TD>
-                  <TD className="text-right">
-                    <Money cents={r.amountCents} />
-                  </TD>
-                  <TD>{r.reason ?? '—'}</TD>
-                  <TD className="text-ink-secondary">{r.requestedBy ?? 'Stripe dashboard'}</TD>
-                  <TD className="font-mono text-note">{r.stripeRefundId}</TD>
+          {t.refunds.length === 0 ? (
+            <p className="text-small text-ink-secondary">No refunds on this payment.</p>
+          ) : (
+            <Table>
+              <THead>
+                <TR>
+                  <TH>Date</TH>
+                  <TH className="text-right">Amount</TH>
+                  <TH>Reason</TH>
+                  <TH>Requested by</TH>
+                  <TH>Stripe refund</TH>
                 </TR>
-              ))}
-            </TBody>
-          </Table>
-        )}
-      </Card>
+              </THead>
+              <TBody>
+                {t.refunds.map((r) => (
+                  <TR key={r.id}>
+                    <TD className="whitespace-nowrap text-ink-secondary">
+                      {formatDate(r.createdAt, dateTime)}
+                    </TD>
+                    <TD className="text-right">
+                      <Money cents={r.amountCents} />
+                    </TD>
+                    <TD>{r.reason ?? '—'}</TD>
+                    <TD className="text-ink-secondary">{r.requestedBy ?? 'Stripe dashboard'}</TD>
+                    <TD className="font-mono text-note">{r.stripeRefundId}</TD>
+                  </TR>
+                ))}
+              </TBody>
+            </Table>
+          )}
+        </Card>
+      </WithAside>
 
       <Dialog
         open={open}

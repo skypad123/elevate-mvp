@@ -22,10 +22,12 @@ export function PageHeader({
           {title}
         </h1>
         {description ? (
-          <div className="mt-2 max-w-2xl text-body text-ink-secondary">{description}</div>
+          <div className="mt-2 max-w-reading 2xl:max-w-4xl text-body text-ink-secondary">
+            {description}
+          </div>
         ) : null}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
   )
 }

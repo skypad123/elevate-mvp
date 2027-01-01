@@ -112,7 +112,8 @@ function OverviewBody({ o }: { o: Overview }) {
   const { hasRole } = usePortalAuth()
   const admin = hasRole('super_admin')
   return (
-    <div className="space-y-6">
+    // Two sections beside each other once there is room; the two widest tables keep a whole row.
+    <div className="grid items-start gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
       <LastRun o={o} />
       <ClassesUnderReview rows={o.classesUnderReview} admin={admin} />
       <RefundsNeedingAttention rows={o.refundsNeedingAttention} admin={admin} />
@@ -224,16 +225,19 @@ function Section({
   description,
   empty,
   count,
+  wide,
   children,
 }: {
   title: string
   description: string
   empty: string
   count: number
+  /** Takes the whole row, for a table with many columns. */
+  wide?: boolean
   children: ReactNode
 }) {
   return (
-    <Card as="section">
+    <Card as="section" className={wide ? '2xl:col-span-full' : undefined}>
       <CardHeader title={count > 0 ? `${title} (${count})` : title} description={description} />
       {count === 0 ? <p className="text-small text-ink-secondary">{empty}</p> : children}
     </Card>
@@ -393,6 +397,7 @@ function RefundsNeedingAttention({ rows, admin }: { rows: RefundRow[]; admin: bo
       title="Refunds needing attention"
       description="Failed rows, which the job does not try again; rows that wait; and rows ready or sent for more than a day. Only a failed row can be retried or closed. A payment with an unfinished row is not released or paid."
       empty="No refund needs attention."
+      wide
       count={rows.length}
     >
       <Table>
@@ -426,7 +431,7 @@ function RefundsNeedingAttention({ rows, admin }: { rows: RefundRow[]; admin: bo
                 <TD className="whitespace-nowrap text-ink-secondary">
                   {formatDate(r.createdAt, dateTime)}
                 </TD>
-                <TD className="max-w-xs text-small">
+                <TD className="min-w-56 text-small">
                   {failedAtStripe ? (
                     <span className="text-danger">
                       Stripe accepted the refund, then failed it. The profile’s share was already
@@ -697,6 +702,7 @@ function RecentRuns({ runs }: { runs: Overview['recentRuns'] }) {
       title="Recent runs"
       description="The latest 20, newest first. A step that failed is recorded on its run, and the later steps still ran."
       empty="The release job has not run yet."
+      wide
       count={runs.length}
     >
       <Table>
@@ -726,7 +732,7 @@ function RecentRuns({ runs }: { runs: Overview['recentRuns'] }) {
               <TD className="text-right tabular-nums">{r.refundsSent}</TD>
               <TD className="text-right tabular-nums">{r.classesReleased}</TD>
               <TD className="text-right tabular-nums">{r.payoutsCreated}</TD>
-              <TD className="max-w-xs text-small">
+              <TD className="min-w-56 text-small">
                 {r.error ? (
                   <span className="text-danger">{r.error}</span>
                 ) : (

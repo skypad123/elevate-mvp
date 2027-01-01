@@ -70,12 +70,15 @@ export function AuditLogPage() {
                     {entry.actorEmail ?? <span className="text-ink-tertiary">system</span>}
                   </TD>
                   <TD className="font-mono text-note">{entry.action}</TD>
-                  <TD className="font-mono text-note text-ink-secondary">
+                  <TD className="whitespace-nowrap font-mono text-note text-ink-secondary">
                     {entry.entityType}
                     {entry.entityId ? ` · ${entry.entityId.slice(0, 8)}…` : ''}
                   </TD>
-                  <TD className="max-w-md truncate font-mono text-note text-ink-secondary">
-                    {entry.metadata ? JSON.stringify(entry.metadata) : '—'}
+                  <TD className="w-full min-w-80 max-w-0 truncate font-mono text-note text-ink-secondary">
+                    {/* Takes the width the other columns leave; the rest is in the tooltip. */}
+                    <span title={entry.metadata ? JSON.stringify(entry.metadata) : undefined}>
+                      {entry.metadata ? JSON.stringify(entry.metadata) : '—'}
+                    </span>
                   </TD>
                 </TR>
               ))}

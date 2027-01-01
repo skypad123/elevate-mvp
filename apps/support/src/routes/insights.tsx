@@ -6,6 +6,7 @@ import {
   PageHeader,
   Skeleton,
   StatCard,
+  StatGrid,
   Table,
   TBody,
   TD,
@@ -47,7 +48,7 @@ export function InsightsPage() {
         title="How the funnel is doing"
         description={`Completion, drop-off, checkout conversion and time to first payout, from analytics events. Computed ${formatDate(a.generatedAt, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.`}
       />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatGrid>
         <StatCard
           label="Course completion"
           value={pct(a.completion.ratePercent)}
@@ -68,8 +69,8 @@ export function InsightsPage() {
           value={a.dropOff.dropOffIndex === null ? '—' : `Lesson ${a.dropOff.dropOffIndex + 1}`}
           hint="Largest fall in learners starting a lesson"
         />
-      </div>
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      </StatGrid>
+      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
         <Card as="section">
           <CardHeader
             title="Completion by course"
