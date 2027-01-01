@@ -6,8 +6,8 @@ import { Avatar } from './Avatar'
 import { Button } from './Button'
 
 /**
- * Who is signed in, as the way to their own settings. No menu item leads there, so this has to read
- * as something to press: an outline and a ground of its own, and the word Settings with its sign.
+ * Who is signed in, as the way to their own settings. No menu item leads there, so the word Settings
+ * with its sign says it. That is enough: it has no outline and no ground until it is pointed at.
  */
 export function AccountLink({
   to,
@@ -27,15 +27,12 @@ export function AccountLink({
     <NavLink
       to={to}
       title={email ?? undefined}
-      className={({ isActive }) =>
-        cn(
-          'group flex min-w-0 items-center gap-2.5 rounded-control border bg-surface px-2.5 py-2 transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-          isActive ? 'border-accent-line' : 'border-border-strong',
-          className,
-        )
-      }
+      className={cn(
+        'group flex min-w-0 items-center gap-3 rounded-control px-2 py-1.5 transition-colors hover:bg-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+        className,
+      )}
     >
-      <Avatar name={name || email} url={avatarUrl} size="sm" className="shrink-0" />
+      <Avatar name={name || email} url={avatarUrl} size="sm" className="shrink-0 bg-surface" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-small-strong text-ink">{name || email}</span>
         <span className="flex items-center gap-1 text-note font-semibold text-brand-fg group-hover:underline">

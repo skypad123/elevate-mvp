@@ -12,9 +12,10 @@ and be Support staff, and saw no one place for it.
 ## Decision
 
 - **A person's name is the way to their settings, in every portal.** The block at the foot of the
-  menu (`AccountFooter` in Teach and Support, `SideNav` in the learner app) is a link with an
-  outline of its own and the word Settings. No menu item leads there. On a phone the portals' menu
-  is a drawer with the same foot; in the learner app the menu is the tabs, so the learner's picture
+  menu (`AccountFooter` in Teach and Support, `SideNav` in the learner app) is a link with the word
+  Settings and its sign under the name. No menu item leads there. It had an outline and a ground of
+  its own at first; they drew more attention than a name needs, and the word is enough. On a phone
+  the portals' menu is a drawer with the same foot; in the learner app the menu is the tabs, so the learner's picture
   at the top right (`SiteHeader`) is the link. In Teach the block is the person, not the
   organisation: the switcher above it is that.
 - **The page is the same everywhere, and its tabs are the person's roles:** You, Student, Teaching,

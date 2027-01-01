@@ -93,7 +93,7 @@ export function SideNav() {
           borderTopColor: theme.colors.border,
         }}
       >
-        {/* No menu item leads to the settings, so this looks like something to press. */}
+        {/* No menu item leads to the settings, so the word Settings with its sign says it. */}
         <Link href="/profile" asChild>
           <Pressable
             testID="nav-profile"
@@ -103,16 +103,10 @@ export function SideNav() {
               minWidth: 0,
               flexDirection: 'row',
               alignItems: 'center',
-              gap: theme.space[2],
-              paddingHorizontal: theme.space[2],
-              paddingVertical: theme.space[2],
-              borderRadius: theme.radii.control,
-              borderWidth: 1,
-              borderColor: inSettings ? theme.colors.brand : theme.colors.borderStrong,
-              backgroundColor: theme.colors.surface,
+              gap: theme.space[3],
             }}
           >
-            <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" />
+            <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text variant="smallStrong" numberOfLines={1}>
                 {user?.name || user?.email}
