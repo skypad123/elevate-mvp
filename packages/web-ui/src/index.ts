@@ -1,3 +1,4 @@
+export * from './components/AccountLink'
 export * from './components/Avatar'
 export * from './components/Badge'
 export * from './components/Button'

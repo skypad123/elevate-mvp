@@ -210,26 +210,28 @@ function PlanForm({
             </p>
           ) : (
             <div className="space-y-4">
-              <fieldset className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <fieldset>
                 <legend className="sr-only">{t('planForm.who')}</legend>
-                {([false, true] as const).map((value) => (
-                  <label
-                    key={String(value)}
-                    className={cn(
-                      'flex cursor-pointer items-center gap-2 rounded-card border p-3 text-small-strong text-ink',
-                      custom === value ? 'border-brand bg-brand-tint/40' : 'border-border-strong',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="who"
-                      checked={custom === value}
-                      onChange={() => setCustom(value)}
-                      className="size-4 shrink-0 accent-[var(--brand)]"
-                    />
-                    {value ? t('planForm.who.one') : t('planForm.who.all')}
-                  </label>
-                ))}
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {([false, true] as const).map((value) => (
+                    <label
+                      key={String(value)}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-2 rounded-card border p-3 text-small-strong text-ink',
+                        custom === value ? 'border-brand bg-brand-tint/40' : 'border-border-strong',
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="who"
+                        checked={custom === value}
+                        onChange={() => setCustom(value)}
+                        className="size-4 shrink-0 accent-[var(--brand)]"
+                      />
+                      {value ? t('planForm.who.one') : t('planForm.who.all')}
+                    </label>
+                  ))}
+                </div>
               </fieldset>
               {custom ? <OrganisationPicker value={chosen} onChange={setChosen} /> : null}
             </div>

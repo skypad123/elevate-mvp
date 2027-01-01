@@ -52,7 +52,6 @@ export function TabBar() {
         return (
           <Link key={item.href} href={item.href} asChild>
             <Pressable
-              testID={item.testID}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               style={{

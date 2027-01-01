@@ -11,20 +11,20 @@ import {
   Input,
   Logo,
   MediaUploader,
-  PageHeader,
   Skeleton,
   Textarea,
   useToast,
   WithAside,
 } from '@elevate/web-ui'
-import { ApiError, fieldErrors, unwrap, usePortalAuth } from '@elevate/web-ui/portal'
 import {
-  type MessageKey,
-  PreferencesCard,
-  useErrorMessage,
-  useFormatDate,
-  useT,
-} from '@elevate/web-ui/preferences'
+  AccountSettings,
+  ApiError,
+  fieldErrors,
+  OrganisationLinks,
+  unwrap,
+  usePortalAuth,
+} from '@elevate/web-ui/portal'
+import { type MessageKey, useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
 import { Copy, ExternalLink } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
@@ -35,6 +35,7 @@ import { teachKeys } from '../lib/keys'
 import { useMemberActions } from '../lib/members'
 import { useCurrentProfile } from '../lib/profile'
 import { useSignInAgain } from '../lib/queries'
+import { profilePath } from '../lib/urls'
 import { StripeCard } from './dashboard'
 
 /** For a manager or writer: what their role is, and the way out. The owner cannot leave. */
@@ -526,9 +527,21 @@ function CourseSiteCard() {
   )
 }
 
+/** The settings of whoever is signed in, with those of the open organisation on the Teaching tab. */
 export function SettingsPage() {
+  return <AccountSettings api={api} panels={{ teaching: <OrganisationSettings /> }} />
+}
+
+/** The same page outside an organisation, for someone who has no open one. */
+export function OwnSettingsPage() {
+  return <AccountSettings api={api} />
+}
+
+/** What the open organisation shows learners, its course site, its payments, and the user's part in it. */
+function OrganisationSettings() {
   const { user, refreshUser } = usePortalAuth()
-  const { profile, profileId, can } = useCurrentProfile()
+  const { profile, profileId, displayName, can } = useCurrentProfile()
+  const others = (user?.profiles ?? []).filter((p) => p.id !== profileId)
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const t = useT()
@@ -611,23 +624,20 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader
-        eyebrow={t('settings.eyebrow')}
-        title={t('settings.teach.title')}
-        description={t('settings.teach.description')}
-      />
+      <div className="mb-6">
+        <h2 className="text-h2 text-ink">{displayName}</h2>
+        <p className="mt-1 text-small text-ink-secondary">{t('settings.teach.description')}</p>
+      </div>
       <WithAside
         aside={
           <>
             <CourseSiteCard />
-            <PreferencesCard />
             <StripeCard />
             <MembershipCard />
             <Card as="section">
               <CardHeader title={t('account.title')} />
               <DescriptionList
                 items={[
-                  { label: t('account.signedInAs'), value: user?.email },
                   { label: t('account.owner'), value: profile?.owner.email },
                   {
                     label: t('account.commission'),
@@ -637,6 +647,15 @@ export function SettingsPage() {
                 ]}
               />
             </Card>
+            {others.length ? (
+              <OrganisationLinks
+                others
+                organisations={others.map((p) => ({
+                  ...p,
+                  settingsUrl: profilePath(p.id, '/settings?tab=teaching'),
+                }))}
+              />
+            ) : null}
           </>
         }
       >

@@ -1,3 +1,4 @@
+export * from './AccountSettings'
 export * from './api'
 export * from './auth'
 export * from './RouteError'

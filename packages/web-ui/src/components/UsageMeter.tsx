@@ -29,7 +29,7 @@ export function UsageMeter({
     <div className={cn('min-w-0', className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-small-strong text-ink-secondary">{label}</p>
-        <p className="flex items-center gap-1.5 text-body font-semibold tabular-nums text-ink">
+        <p className="flex items-center gap-1.5 whitespace-nowrap text-body font-semibold tabular-nums text-ink">
           {over ? <CircleAlert className="size-4 text-warning" aria-hidden /> : null}
           {text}
         </p>

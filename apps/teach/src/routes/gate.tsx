@@ -1,4 +1,4 @@
-import { Button, Card, Logo, PageHeader } from '@elevate/web-ui'
+import { AccountLink, Button, Card, Logo, PageHeader } from '@elevate/web-ui'
 import { FullPageSpinner, usePortalAuth } from '@elevate/web-ui/portal'
 import { PreferencesButton, useT } from '@elevate/web-ui/preferences'
 import type { ReactNode } from 'react'
@@ -67,8 +67,14 @@ export function OnboardingLayout({ children }: { children?: ReactNode }) {
           className="order-last w-full sm:order-none sm:w-72"
         />
         <div className="ml-auto flex flex-wrap items-center gap-2 text-small text-ink-secondary sm:flex-nowrap">
-          <span className="hidden truncate sm:inline">{user?.email}</span>
-          {/* Settings is out of reach until a profile is open; language and theme are not. */}
+          <AccountLink
+            to="/settings"
+            name={user?.name}
+            email={user?.email}
+            avatarUrl={user?.avatarUrl}
+            className="max-w-60"
+          />
+          {/* Also here, so that changing the language does not leave a half-filled form. */}
           <PreferencesButton />
           <Button variant="ghost" size="sm" onClick={signOut}>
             {t('nav.signOut')}

@@ -69,12 +69,14 @@ export const planEn = {
   // The plans it can move to
   'plan.options.title': 'Other plans',
   'plan.options.empty': 'There is no other plan to choose for now.',
+  // On a plan that stops being offered on {date}
+  'plan.options.ending': 'Offered until {date}. You keep it after that if you are on it.',
   'plan.options.choose': 'Choose {name}',
   // The dialog before a change. {name} is the new plan's name
   'plan.change.title': 'Move to the {name} plan?',
   'plan.change.description': 'It counts at once. Your courses, people and files stay as they are.',
   'plan.change.over':
-    'You use more than this plan gives, so you could not invite anyone or upload until you are back under it.',
+    'You use more seats or storage than this plan gives. You keep all of it, but cannot add more of what is over.',
   'plan.change.confirm': 'Change plan',
   'plan.change.done': 'You are on the {name} plan',
   'plan.change.interval.done': 'Payment choice saved',

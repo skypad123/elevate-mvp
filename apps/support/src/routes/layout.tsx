@@ -1,4 +1,4 @@
-import { Avatar, Button, EmptyState, PortalShell } from '@elevate/web-ui'
+import { AccountFooter, Button, EmptyState, PortalShell } from '@elevate/web-ui'
 import { RequireRole, usePortalAuth } from '@elevate/web-ui/portal'
 import { useT } from '@elevate/web-ui/preferences'
 import {
@@ -6,10 +6,8 @@ import {
   GraduationCap,
   Landmark,
   Layers,
-  LogOut,
   Receipt,
   ScrollText,
-  Settings,
   ShieldAlert,
   TrendingUp,
   Users,
@@ -60,23 +58,15 @@ export function SupportLayout() {
             : []),
           { to: '/insights', label: t('nav.insights'), icon: TrendingUp },
           { to: '/audit', label: t('nav.auditLog'), icon: ScrollText },
-          { to: '/settings', label: t('nav.settings'), icon: Settings },
         ]}
         footer={
-          <div className="flex items-center gap-3 px-2 py-1">
-            <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-small-strong text-ink">{user?.name ?? 'Support'}</p>
-              <p className="truncate text-note text-ink-tertiary">
-                {user?.roles.includes('super_admin')
-                  ? t('role.superAdmin')
-                  : t('role.supportAgent')}
-              </p>
-            </div>
-            <Button variant="ghost" size="icon" aria-label={t('nav.signOut')} onClick={signOut}>
-              <LogOut className="size-4" />
-            </Button>
-          </div>
+          <AccountFooter
+            to="/settings"
+            name={user?.name}
+            email={user?.email}
+            avatarUrl={user?.avatarUrl}
+            onSignOut={() => void signOut()}
+          />
         }
       >
         <Outlet />

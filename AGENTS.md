@@ -62,8 +62,12 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   `max-w-reading` (`readingMaxWidth`). A grid starts with `grid-cols-1`, so that a long word or a
   wide field cannot push it past a phone's edge. `maxWidth` on `Screen` is for one short form or message.
 - New user preference = a field with a `.default()` in `packages/core/src/contracts/preferences.ts`
-  plus a row in `PreferenceRows` (web) and the learner Profile card.
-- Translated pages (the whole learner app, navigation, Settings/Preferences/Profile, the Teach
+  plus a row in `PreferenceRows` (web) and the learner app's settings (`(tabs)/profile.tsx`).
+- A person's own settings are one page in every portal, reached only through their name (or, in the
+  learner app on a phone, their picture), never through a menu item (ADR 019). Its tabs are the
+  person's roles (`accountTabs` in `packages/core`): a setting goes on the tab of its role, in the
+  portal that holds it, and a tab never stands in for a check in the API.
+- Translated pages (the whole learner app, navigation, a person's settings, the Teach
   dashboard and start page, the organisation and plan screens of Teach and Support, and their sign-in and
   verify pages) have no English literals: a new string there is a key in that page's area (a learner screen's in a `learner*` area),
   `packages/i18n/src/messages/areas/<area>.en.ts` and `<area>.zh.ts`. A message is a whole sentence;

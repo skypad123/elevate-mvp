@@ -67,6 +67,7 @@ import { supportStaffZh } from './areas/supportStaff.zh'
 import { teachSettingsZh } from './areas/teachSettings.zh'
 import { teachShellZh } from './areas/teachShell.zh'
 import { uiZh } from './areas/ui.zh'
+import { userSettingsZh } from './areas/userSettings.zh'
 
 /** Every area, for the test that no key is defined twice. Keep in step with `zh`. */
 export const zhAreas: readonly Readonly<Record<string, string>>[] = [
@@ -76,6 +77,7 @@ export const zhAreas: readonly Readonly<Record<string, string>>[] = [
   uiZh,
   teachShellZh,
   teachSettingsZh,
+  userSettingsZh,
   paymentsZh,
   membersZh,
   invitationZh,
@@ -112,6 +114,7 @@ export const zh: Partial<Messages> = {
   ...uiZh,
   ...teachShellZh,
   ...teachSettingsZh,
+  ...userSettingsZh,
   ...paymentsZh,
   ...membersZh,
   ...invitationZh,

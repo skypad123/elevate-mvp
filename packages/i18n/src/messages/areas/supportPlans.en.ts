@@ -114,7 +114,7 @@ export const supportPlansEn = {
     'To leave them as they are, discontinue this plan and publish another.',
   // {count} is a number of organisations
   'planForm.edit.over':
-    'Organisations over these limits: {count}. They keep everything, but cannot invite or upload until they are back under.',
+    'Organisations over these limits: {count}. They keep everything, but cannot add more of what is over.',
   'planForm.about': 'About the plan',
   'planForm.about.description': 'Organisations see the name and the description.',
   'planForm.name': 'Name',

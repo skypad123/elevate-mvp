@@ -140,28 +140,30 @@ export function PlanDialog({
       <form id={form} onSubmit={submit}>
         {timed ? (
           <div className="space-y-4">
-            <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <fieldset>
               <legend className="mb-1.5 text-small font-semibold text-ink">
                 {t('planDialog.when')}
               </legend>
-              {([false, true] as const).map((value) => (
-                <label
-                  key={String(value)}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-2 rounded-card border p-3 text-small-strong text-ink',
-                    later === value ? 'border-brand bg-brand-tint/40' : 'border-border-strong',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="when"
-                    checked={later === value}
-                    onChange={() => setLater(value)}
-                    className="size-4 shrink-0 accent-[var(--brand)]"
-                  />
-                  {value ? t('planDialog.later') : t('planDialog.now')}
-                </label>
-              ))}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {([false, true] as const).map((value) => (
+                  <label
+                    key={String(value)}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2 rounded-card border p-3 text-small-strong text-ink',
+                      later === value ? 'border-brand bg-brand-tint/40' : 'border-border-strong',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="when"
+                      checked={later === value}
+                      onChange={() => setLater(value)}
+                      className="size-4 shrink-0 accent-[var(--brand)]"
+                    />
+                    {value ? t('planDialog.later') : t('planDialog.now')}
+                  </label>
+                ))}
+              </div>
             </fieldset>
             {later ? (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

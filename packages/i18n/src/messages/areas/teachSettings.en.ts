@@ -40,10 +40,7 @@ export const teachSettingsEn = {
   // Title of the toast when leaving fails; the description is the error itself
   'membership.leave.failed': 'Could not leave',
 
-  // The Account card: two labels, each beside an email address
-  // The user's own address
-  'account.signedInAs': 'Signed in as',
-  // The address of the organisation's owner
+  // In the Account card: the label beside the email address of the organisation's owner
   'account.owner': 'Owner',
 
   // Above the organisation form, for someone who can read it but not change it (a writer, staff)

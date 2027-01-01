@@ -1,35 +1,29 @@
-import { Card, CardHeader, DescriptionList, PageHeader, WithAside } from '@elevate/web-ui'
-import { usePortalAuth } from '@elevate/web-ui/portal'
-import { PreferencesCard, useT } from '@elevate/web-ui/preferences'
+import { AccountSettings, usePortalAuth } from '@elevate/web-ui/portal'
+import { useT } from '@elevate/web-ui/preferences'
+import { api } from '../lib/api'
 import { StaffCard } from './settings-staff'
 
+/**
+ * The settings of whoever is signed in. Support's own part is the tab for its staff: the role the
+ * person has there, and who else works in Support.
+ */
 export function SettingsPage() {
   const { user } = usePortalAuth()
   const t = useT()
-  const role = user?.roles.includes('super_admin') ? t('role.superAdmin') : t('role.supportAgent')
+  const role = t(user?.roles.includes('super_admin') ? 'role.superAdmin' : 'role.supportAgent')
   return (
-    <>
-      <PageHeader
-        eyebrow={t('settings.eyebrow')}
-        title={t('settings.support.title')}
-        description={t('settings.support.description')}
-      />
-      <WithAside
-        aside={
-          <Card as="section">
-            <CardHeader title={t('account.title')} />
-            <DescriptionList
-              items={[
-                { label: t('account.email'), value: user?.email },
-                { label: t('account.role'), value: role },
-              ]}
-            />
-          </Card>
-        }
-      >
-        <PreferencesCard />
-        <StaffCard />
-      </WithAside>
-    </>
+    <AccountSettings
+      api={api}
+      panels={{
+        support: (
+          <div className="space-y-6">
+            <p className="text-body text-ink-secondary">
+              {t('userSettings.support.body', { role })}
+            </p>
+            <StaffCard />
+          </div>
+        ),
+      }}
+    />
   )
 }

@@ -1,4 +1,4 @@
-import { Avatar, Button, Menu, type MenuEntry, PortalShell } from '@elevate/web-ui'
+import { AccountFooter, Menu, type MenuEntry, PortalShell } from '@elevate/web-ui'
 import { usePortalAuth } from '@elevate/web-ui/portal'
 import { fillSlots, useT } from '@elevate/web-ui/preferences'
 import {
@@ -7,8 +7,6 @@ import {
   ChevronsUpDown,
   Layers,
   LayoutDashboard,
-  LogOut,
-  Settings,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -119,7 +117,6 @@ export function TeachLayout() {
           ? [{ to: path('/members'), label: t('nav.members'), icon: Users }]
           : []),
         ...(can('plan.read') ? [{ to: path('/plan'), label: t('nav.plan'), icon: Layers }] : []),
-        { to: path('/settings'), label: t('nav.settings'), icon: Settings },
       ]}
       footer={
         <>
@@ -128,16 +125,14 @@ export function TeachLayout() {
             staffLabel={actingAsStaff ? displayName : undefined}
             className="mb-3"
           />
-          <div className="flex items-center gap-3 px-2 py-1">
-            <Avatar name={displayName} url={profile?.avatarUrl ?? user?.avatarUrl} size="sm" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-small-strong text-ink">{displayName}</p>
-              <p className="truncate text-note text-ink-tertiary">{user?.email}</p>
-            </div>
-            <Button variant="ghost" size="icon" aria-label={t('nav.signOut')} onClick={signOut}>
-              <LogOut className="size-4" />
-            </Button>
-          </div>
+          {/* The person, not the organisation: that is the switcher above. */}
+          <AccountFooter
+            to={path('/settings')}
+            name={user?.name}
+            email={user?.email}
+            avatarUrl={user?.avatarUrl}
+            onSignOut={() => void signOut()}
+          />
         </>
       }
     >

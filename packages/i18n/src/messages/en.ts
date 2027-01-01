@@ -50,6 +50,7 @@ import { supportStaffEn } from './areas/supportStaff.en'
 import { teachSettingsEn } from './areas/teachSettings.en'
 import { teachShellEn } from './areas/teachShell.en'
 import { uiEn } from './areas/ui.en'
+import { userSettingsEn } from './areas/userSettings.en'
 
 /** Every area, for the test that no key is defined twice. Keep in step with `en`. */
 export const enAreas: readonly Readonly<Record<string, string>>[] = [
@@ -59,6 +60,7 @@ export const enAreas: readonly Readonly<Record<string, string>>[] = [
   uiEn,
   teachShellEn,
   teachSettingsEn,
+  userSettingsEn,
   paymentsEn,
   membersEn,
   invitationEn,
@@ -95,6 +97,7 @@ export const en = {
   ...uiEn,
   ...teachShellEn,
   ...teachSettingsEn,
+  ...userSettingsEn,
   ...paymentsEn,
   ...membersEn,
   ...invitationEn,

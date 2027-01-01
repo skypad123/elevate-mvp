@@ -85,8 +85,7 @@ export const supportPlansZh = {
   'planForm.edit.title': '编辑 {name}',
   'planForm.edit.effect': '使用此方案的机构数：{count}。保存后，新内容将立即对其生效。',
   'planForm.edit.keepTerms': '如需保持其现状，请停用此方案并发布另一个方案。',
-  'planForm.edit.over':
-    '超出这些限额的机构数：{count}。它们会保留所有内容，但在回到限额以内之前无法邀请或上传。',
+  'planForm.edit.over': '超出这些限额的机构：{count} 个。其内容全部保留，但超出的部分无法再增加。',
   'planForm.about': '方案信息',
   'planForm.about.description': '机构会看到名称和说明。',
   'planForm.name': '名称',

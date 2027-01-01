@@ -329,7 +329,10 @@ export class ClassSalesService {
             `Your notice to stop selling classes has ended. Stripe now pays ${profile.displayName}'s balance to your bank on its own schedule again, including any amount under S$1.`,
             'You can opt in to selling classes again from Settings in Elevate Teach.',
           ],
-          cta: { href: `${env.TEACH_URL}/p/${profile.id}/settings`, label: 'Open Settings' },
+          cta: {
+            href: `${env.TEACH_URL}/p/${profile.id}/settings?tab=teaching`,
+            label: 'Open Settings',
+          },
         }),
       )
     }
