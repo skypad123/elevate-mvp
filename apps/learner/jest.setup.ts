@@ -23,7 +23,6 @@ jest.mock('@/lib/api', () => ({
   api: {
     me: {
       $patch: jest.fn(),
-      roles: { $get: jest.fn() },
       classes: {
         $get: jest.fn(),
         blocks: { ':blockId': { $get: jest.fn(), 'check-in': { $post: jest.fn() } } },

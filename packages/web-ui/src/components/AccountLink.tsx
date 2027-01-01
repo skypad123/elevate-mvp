@@ -14,12 +14,15 @@ export function AccountLink({
   name,
   email,
   avatarUrl,
+  label,
   className,
 }: {
   to: To
   name: string | null | undefined
   email: string | null | undefined
   avatarUrl?: string | null
+  /** In place of "Settings", in a portal whose menu has settings of something else. */
+  label?: string
   className?: string
 }) {
   const t = useT()
@@ -37,7 +40,7 @@ export function AccountLink({
         <span className="block truncate text-small-strong text-ink">{name || email}</span>
         <span className="flex items-center gap-1 text-note font-semibold text-brand-fg group-hover:underline">
           <Settings className="size-3.5 shrink-0" aria-hidden />
-          {t('nav.settings')}
+          {label ?? t('nav.settings')}
         </span>
       </span>
     </NavLink>

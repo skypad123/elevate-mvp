@@ -47,7 +47,7 @@ was kept on each device and for each portal apart, so there was nothing that a r
   as the guess it is, and drop it when someone chooses a language.
 - **Each tab, and Support's page, has a menu down its side** (`SectionNav`), with one kind of setting open at a time and
   `&section=` in the address. Where there is no room beside the page, the same entries stand in one
-  line above it. An organisation's own settings are under its name in the menu of Teach.
+  line above it.
 
 ## Consequences
 

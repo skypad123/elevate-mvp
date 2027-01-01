@@ -92,14 +92,4 @@ export type AuthUser = {
   createdAt: string
 }
 
-/**
- * Where a person learns and teaches, each with the page that holds its settings. Each of those pages
- * is behind that portal's own sign-in and checks. Support is not among them: it stands alone.
- */
-export type AccountRolesView = {
-  /** The course sites they learn on. From a learner session, only the site it is for (ADR 016). */
-  student: { profileId: string; displayName: string; settingsUrl: string }[]
-  teaching: (ProfileSummary & { settingsUrl: string })[]
-}
-
 export type VerifyResponse = { token: string; expiresAt: string; user: AuthUser }

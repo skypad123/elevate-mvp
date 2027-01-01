@@ -19,9 +19,8 @@ import {
   AccountSettings,
   ApiError,
   fieldErrors,
-  OrganisationLinks,
   type SettingsSection,
-  settingsSearch,
+  SettingsSections,
   unwrap,
   usePortalAuth,
 } from '@elevate/web-ui/portal'
@@ -44,7 +43,6 @@ import { teachKeys } from '../lib/keys'
 import { useMemberActions } from '../lib/members'
 import { useCurrentProfile } from '../lib/profile'
 import { useSignInAgain } from '../lib/queries'
-import { profilePath } from '../lib/urls'
 import { StripeCard } from './dashboard'
 
 /** For a manager or writer: what their role is, and the way out. The owner cannot leave. */
@@ -536,22 +534,20 @@ function CourseSiteCard() {
   )
 }
 
-/** The settings of whoever is signed in, with those of the open organisation under Teach. */
+/** The open organisation's settings. A person's own are behind their name (`AccountPage`). */
 export function SettingsPage() {
-  const { user } = usePortalAuth()
   const { profile, profileId, displayName } = useCurrentProfile()
   const t = useT()
-  const others = (user?.profiles ?? []).filter((p) => p.id !== profileId)
-  const organisation: SettingsSection[] = [
+  const sections: SettingsSection[] = [
     {
       id: 'details',
-      label: t('userSettings.section.details'),
+      label: t('organisationSettings.section.details'),
       icon: Building2,
       content: <OrganisationDetails key={profileId} />,
     },
     {
       id: 'branding',
-      label: t('userSettings.section.branding'),
+      label: t('organisationSettings.section.branding'),
       icon: ImageIcon,
       content: <OrganisationBranding key={profileId} />,
     },
@@ -559,7 +555,7 @@ export function SettingsPage() {
       ? [
           {
             id: 'site',
-            label: t('userSettings.section.site'),
+            label: t('organisationSettings.section.site'),
             icon: Globe,
             content: <CourseSiteCard />,
           },
@@ -567,7 +563,7 @@ export function SettingsPage() {
       : []),
     {
       id: 'payments',
-      label: t('userSettings.section.payments'),
+      label: t('organisationSettings.section.payments'),
       icon: CreditCard,
       content: (
         <>
@@ -578,7 +574,7 @@ export function SettingsPage() {
     },
     {
       id: 'account',
-      label: t('userSettings.section.membership'),
+      label: t('organisationSettings.section.membership'),
       icon: BadgeCheck,
       content: (
         <>
@@ -589,40 +585,18 @@ export function SettingsPage() {
     },
   ]
   return (
-    <AccountSettings
-      api={api}
-      teaching={[
-        ...(others.length
-          ? [
-              {
-                id: 'organisations',
-                label: t('userSettings.section.organisations'),
-                icon: Building2,
-                content: (
-                  <OrganisationLinks
-                    others
-                    organisations={others.map((p) => ({
-                      ...p,
-                      settingsUrl: profilePath(p.id, `/settings${ORGANISATION_SETTINGS}`),
-                    }))}
-                  />
-                ),
-              },
-            ]
-          : []),
-        ...organisation.map((section) => ({ ...section, group: displayName })),
-      ]}
+    <SettingsSections
+      title={t('organisationSettings.title')}
+      description={t('organisationSettings.description', { name: displayName })}
+      sections={sections}
     />
   )
 }
 
-/** The same page outside an organisation, for someone who has no open one. */
-export function OwnSettingsPage() {
+/** The settings of whoever is signed in, in an organisation or outside one. */
+export function AccountPage() {
   return <AccountSettings api={api} />
 }
-
-/** Where an organisation's own settings start, on this page. */
-const ORGANISATION_SETTINGS = settingsSearch('teaching', 'details')
 
 /** Sends a change to the open organisation and puts the answer in the cache every screen reads. */
 function usePatchOrganisation() {

@@ -7,6 +7,7 @@ import {
   ChevronsUpDown,
   Layers,
   LayoutDashboard,
+  Settings,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -117,6 +118,8 @@ export function TeachLayout() {
           ? [{ to: path('/members'), label: t('nav.members'), icon: Users }]
           : []),
         ...(can('plan.read') ? [{ to: path('/plan'), label: t('nav.plan'), icon: Layers }] : []),
+        // The organisation's. Everyone in it has a part there, if only the way to leave.
+        { to: path('/settings'), label: t('nav.settings'), icon: Settings },
       ]}
       footer={
         <>
@@ -127,7 +130,8 @@ export function TeachLayout() {
           />
           {/* The person, not the organisation: that is the switcher above. */}
           <AccountFooter
-            to={path('/settings')}
+            to={path('/account')}
+            label={t('userSettings.title')}
             name={name}
             email={user?.email}
             avatarUrl={user?.avatarUrl}

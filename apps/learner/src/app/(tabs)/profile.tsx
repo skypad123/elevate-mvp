@@ -15,21 +15,11 @@ import {
 } from '@elevate/core'
 import { localeNames, type Translator } from '@elevate/i18n'
 import { router, useLocalSearchParams } from 'expo-router'
-import {
-  ArrowUpRight,
-  Building2,
-  GraduationCap,
-  IdCard,
-  KeyRound,
-  LogOut,
-  type LucideIcon,
-  SlidersHorizontal,
-} from 'lucide-react-native'
+import { IdCard, KeyRound, LogOut, type LucideIcon, SlidersHorizontal } from 'lucide-react-native'
 import { type ReactNode, useEffect, useState } from 'react'
-import { Linking, View } from 'react-native'
+import { View } from 'react-native'
 import { PoweredBy } from '@/components/PoweredBy'
 import { useTabBarInset } from '@/components/TabBar'
-import { useAccountRoles } from '@/lib/account'
 import { useErrorMessage } from '@/lib/api-error'
 import { usePreferences, useT } from '@/lib/preferences'
 import { useSession } from '@/lib/session'
@@ -42,7 +32,7 @@ type Section = { id: string; label: string; icon: LucideIcon; content: ReactNode
  * A learner's own settings, and the same page as in Teach: a tab for Global, which holds for both
  * roles, then Student, then Teach for someone who teaches. Each tab has a menu of its own. The two
  * roles have a name and preferences, which follow Global until they are given their own (ADR 020).
- * An organisation's settings are in Teach, which has a sign-in of its own, so the tab leads there.
+ * Everything here is about the person: an organisation's settings are in Teach, on their own page.
  * `?tab=` and `&section=` name what is open, so a link can open it.
  */
 export default function Settings() {
@@ -68,36 +58,19 @@ export default function Settings() {
       content: <PreferencesCard key={role} of={role} tabs={tabs} />,
     },
   ]
-  const all: Record<AccountTab, Section[]> = {
-    global: [
-      ...own(null),
-      {
-        id: 'sign-in',
-        label: t('userSettings.section.signIn'),
-        icon: KeyRound,
-        content: <SignInCard />,
-      },
-    ],
-    student: [
-      ...own('student'),
-      {
-        id: 'courses',
-        label: t('userSettings.section.courses'),
-        icon: GraduationCap,
-        content: <CoursesCard />,
-      },
-    ],
-    teaching: [
-      ...own('teaching'),
-      {
-        id: 'organisations',
-        label: t('userSettings.section.organisations'),
-        icon: Building2,
-        content: <Organisations />,
-      },
-    ],
-  }
-  const sections = all[tab]
+  const sections: Section[] = [
+    ...own(tab === 'global' ? null : tab),
+    ...(tab === 'global'
+      ? [
+          {
+            id: 'sign-in',
+            label: t('userSettings.section.signIn'),
+            icon: KeyRound,
+            content: <SignInCard />,
+          },
+        ]
+      : []),
+  ]
   const section = openSection(
     params.section,
     sections.map((s) => s.id),
@@ -433,83 +406,6 @@ function SignInCard() {
         icon={LogOut}
         onPress={signOut}
       />
-    </Card>
-  )
-}
-
-/** The way to what the person learns. Nothing on a site says that others exist (ADR 016). */
-function CoursesCard() {
-  const theme = useTheme()
-  const t = useT()
-  return (
-    <Card style={{ gap: theme.space[4], alignItems: 'flex-start' }}>
-      <CardTitle
-        title={t('userSettings.learning.title')}
-        description={t('userSettings.learning.description')}
-      />
-      <Button
-        label={t('userSettings.learning.open')}
-        variant="secondary"
-        size="sm"
-        onPress={() => router.push('/learning')}
-      />
-    </Card>
-  )
-}
-
-/** Where the person teaches, and the way to the settings of each. */
-function Organisations() {
-  const theme = useTheme()
-  const t = useT()
-  const errorMessage = useErrorMessage()
-  const roles = useAccountRoles()
-  const openUrl = (url: string) => void Linking.openURL(url).catch(() => {})
-  if (roles.isError)
-    return (
-      <Text tone="danger" variant="small">
-        {t('userSettings.loadFailed')}: {errorMessage(roles.error)}
-      </Text>
-    )
-  if (!roles.data) return <Skeleton height={160} />
-  const { teaching } = roles.data
-  return (
-    <Card style={{ gap: theme.space[4] }}>
-      <View style={{ gap: theme.space[1] }}>
-        <Text variant="h3">{t('userSettings.teaching.title')}</Text>
-        <Text tone="secondary" variant="small">
-          {t('userSettings.teaching.description')}
-        </Text>
-      </View>
-      {teaching.map((o) => (
-        <View
-          key={o.id}
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: theme.space[3],
-            paddingTop: theme.space[4],
-            borderTopWidth: 1,
-            borderTopColor: theme.colors.border,
-          }}
-        >
-          <View style={{ flexShrink: 1, minWidth: 0 }}>
-            <Text variant="bodyStrong">{o.displayName}</Text>
-            <Text tone="secondary" variant="note">
-              {t(`switcher.detail.${o.status}`, { role: t(`profileRole.${o.role}`) })}
-            </Text>
-          </View>
-          <Button
-            label={t('userSettings.teaching.open')}
-            accessibilityLabel={t('userSettings.teaching.open.label', { name: o.displayName })}
-            variant="secondary"
-            size="sm"
-            iconRight={ArrowUpRight}
-            onPress={() => openUrl(o.settingsUrl)}
-          />
-        </View>
-      ))}
     </Card>
   )
 }

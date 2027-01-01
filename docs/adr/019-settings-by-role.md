@@ -1,4 +1,4 @@
-# ADR 019 — One settings page per person, with a tab for each role
+# ADR 019 — One settings page per person, with a tab for each role, and one per organisation
 
 **Status:** proposed · 2027-01-01. [ADR 020](020-global-and-role-settings.md) renames the tab You to
 Global, gives each tab a menu of its own, gives Student and Teach a name and preferences, and takes
@@ -30,19 +30,19 @@ and be Support staff, and saw no one place for it.
   Support. What a person sets there holds only there (ADR 020).
 - **Each portal shows it, because each has its own sign-in.** A session is for one audience, and a
   learner's is for one course site (ADR 016), so there is no address that serves all. What a portal
-  holds itself is there: the open organisation's settings in Teach, the staff list in Support.
-  For a role that another portal holds, the tab says what the person is there and links to it.
-- **Tabs give no access.** `GET /me/roles` tells a caller only about themselves. Support's staff list
-  is still served only to staff, and an organisation's settings only to its people; the links lead to
-  pages with their own sign-in and checks.
-- **A course site still says nothing about others.** From a learner session `GET /me/roles` names only
-  the site the session is for. The Teach tab there names the person's own organisations, which the
-  session has always held.
+  holds itself is there, such as the staff list in Support.
+- **The page is about the person and nothing else.** An organisation's settings (details, picture and
+  logo, course site, payments, and leaving it) are a page of their own in Teach, opened by Settings in
+  the menu. They were under the person's Teach tab at first, where it was not plain whose they were.
+  In Teach the word under the person's name is Your settings, to tell the two apart.
+- **Tabs give no access.** Support's staff list is still served only to staff, and an organisation's
+  settings only to its people. The page names no organisation and no course site, so a course site
+  still says nothing about others.
 
 ## Consequences
 
-- The organisation's settings are at `/p/:profileId/settings?tab=teaching`, where emails now link.
-  The older address opens the same page on Global.
-- Someone in Teach with no open organisation reaches the same page at `/settings`.
+- The organisation's settings are at `/p/:profileId/settings`, and emails link to
+  `?section=payments` there. The person's are at `/p/:profileId/account`, or at `/account` with no
+  open organisation.
 - A new setting of a role goes on that role's tab.
 - The learner app shows the person's picture but has no way to upload one; Teach and Support do.

@@ -1,5 +1,4 @@
 import {
-  type AccountRolesView,
   type AccountTab,
   accountTabs,
   type MediaAssetView,
@@ -11,11 +10,7 @@ import {
   type SettingRole,
   type SettingScope,
 } from '@elevate/core'
-import { useQuery } from '@tanstack/react-query'
 import {
-  ArrowUpRight,
-  Building2,
-  GraduationCap,
   IdCard,
   ImageIcon,
   KeyRound,
@@ -33,98 +28,39 @@ import { MediaUploader } from '../components/MediaUploader'
 import { PageHeader } from '../components/PageHeader'
 import { SectionNav } from '../components/SectionNav'
 import { SegmentedControl } from '../components/SegmentedControl'
-import { Skeleton } from '../components/Skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/Tabs'
 import { useToast } from '../components/Toast'
 import { useErrorMessage } from '../preferences/errors'
 import { PreferenceRows } from '../preferences/PreferencesCard'
 import { usePreferences, useT } from '../preferences/PreferencesProvider'
-import { type PortalApi, unwrap } from './api'
+import type { PortalApi } from './api'
 import { usePortalAuth } from './auth'
-
-function useAccountRoles(api: PortalApi) {
-  const { user } = usePortalAuth()
-  return useQuery({
-    queryKey: ['me', 'roles', user?.id],
-    enabled: !!user,
-    queryFn: async () => (await unwrap(await api.me.roles.$get())).roles as AccountRolesView,
-  })
-}
 
 /** Whose settings a section changes. */
 type SettingsOf = 'global' | SettingScope
 
-/** One kind of setting on a page: an entry in the tab's own menu, and what it opens. */
+/** One kind of setting on a page: an entry in the menu beside it, and what it opens. */
 export type SettingsSection = {
   /** In the address as `?section=`, so a link can open it. */
   id: string
   label: string
   icon: LucideIcon
-  /** Entries with the same group stand together under it. */
-  group?: string
   content: ReactNode
 }
-
-/** The address of a part of the settings page, from the page itself. */
-export const settingsSearch = (tab: AccountTab, section?: string) =>
-  `?tab=${tab}${section ? `&section=${section}` : ''}`
 
 /**
  * A person's own settings in Teach: a tab for Global, which holds for both roles, then Teach, then
  * Student. Each tab has a menu of its own down the side. `?tab=` and `&section=` name what is open,
  * so a link can open it. The two roles have a name and preferences, which follow Global until they
- * are given their own. `teaching` is the open organisation's settings; without one, the tab leads to
- * the person's organisations. A course site has the same page, with Student first.
+ * are given their own. Everything here is about the person: an organisation's settings are a page of
+ * their own (ADR 019). A course site has the same page, with Student first.
  */
-export function AccountSettings({
-  api,
-  teaching,
-}: {
-  api: PortalApi
-  teaching?: SettingsSection[]
-}) {
+export function AccountSettings({ api }: { api: PortalApi }) {
   const t = useT()
-  const { user } = usePortalAuth()
   const [params, setParams] = useSearchParams()
   const own = useOwnSections()
-  const roles = useAccountRoles(api)
-  const teaches = !!user?.profiles.length
-  const tabs = accountTabs('teaching', teaches)
+  const tabs = accountTabs('teaching', true)
   const openTab = openAccountTab(params.get('tab'), tabs)
-  const elsewhere = (show: (view: AccountRolesView) => ReactNode) =>
-    roles.data ? show(roles.data) : <RolesPending failed={roles.error} />
-
-  const all: Record<AccountTab, SettingsSection[]> = {
-    global: own('global', tabs, api),
-    student: [
-      ...own('student', tabs, api),
-      // Nothing to list for someone who is on no course
-      ...(roles.data?.student.length || roles.error
-        ? [
-            {
-              id: 'sites',
-              label: t('userSettings.section.sites'),
-              icon: GraduationCap,
-              content: elsewhere((view) => <StudentElsewhere sites={view.student} />),
-            },
-          ]
-        : []),
-    ],
-    teaching: [
-      ...own('teaching', tabs, api),
-      ...(teaching ??
-        (teaches
-          ? [
-              {
-                id: 'organisations',
-                label: t('userSettings.section.organisations'),
-                icon: Building2,
-                content: elsewhere((view) => <OrganisationLinks organisations={view.teaching} />),
-              },
-            ]
-          : [])),
-    ],
-  }
 
   return (
     <>
@@ -144,9 +80,9 @@ export function AccountSettings({
           <TabsContent key={tab} value={tab}>
             <Sections
               label={t('userSettings.sections', { tab: t(`userSettings.tab.${tab}`) })}
-              sections={all[tab]}
+              sections={own(tab, tabs, api)}
               asked={params.get('section')}
-              addressOf={(section) => settingsSearch(tab, section)}
+              addressOf={(section) => `?tab=${tab}&section=${section}`}
             />
           </TabsContent>
         ))}
@@ -168,17 +104,33 @@ export function SupportAccountSettings({
   sections: SettingsSection[]
 }) {
   const t = useT()
-  const [params] = useSearchParams()
   const own = useOwnSections()
   return (
+    <SettingsSections
+      title={t('userSettings.title')}
+      description={t('userSettings.support.page.description')}
+      sections={[...own('support', [], api), ...sections]}
+    />
+  )
+}
+
+/** A settings page with no tabs: a menu of its sections, and the one that `?section=` names. */
+export function SettingsSections({
+  title,
+  description,
+  sections,
+}: {
+  title: string
+  description: string
+  sections: SettingsSection[]
+}) {
+  const [params] = useSearchParams()
+  return (
     <>
-      <PageHeader
-        title={t('userSettings.title')}
-        description={t('userSettings.support.page.description')}
-      />
+      <PageHeader title={title} description={description} />
       <Sections
-        label={t('userSettings.title')}
-        sections={[...own('support', [], api), ...sections]}
+        label={title}
+        sections={sections}
         asked={params.get('section')}
         addressOf={(section) => `?section=${section}`}
       />
@@ -240,31 +192,14 @@ function Sections({
     asked,
     sections.map((section) => section.id),
   )
-  const groups = [...new Set(sections.map((section) => section.group))]
   return (
     <SectionNav
       label={label}
       open={open}
-      groups={groups.map((title) => ({
-        title,
-        items: sections
-          .filter((section) => section.group === title)
-          .map(({ id, label, icon }) => ({ id, label, icon, to: addressOf(id) })),
-      }))}
+      items={sections.map(({ id, label, icon }) => ({ id, label, icon, to: addressOf(id) }))}
     >
       {sections.find((section) => section.id === open)?.content}
     </SectionNav>
-  )
-}
-
-function RolesPending({ failed }: { failed: unknown }) {
-  const t = useT()
-  const errorMessage = useErrorMessage()
-  if (!failed) return <Skeleton className="h-40 w-full" />
-  return (
-    <p role="alert" className="text-small text-danger">
-      {t('userSettings.loadFailed')}: {errorMessage(failed)}
-    </p>
   )
 }
 
@@ -518,91 +453,6 @@ function SignInCard() {
       <Button variant="secondary" size="sm" icon={LogOut} onClick={() => void signOut()}>
         {t('nav.signOut')}
       </Button>
-    </Card>
-  )
-}
-
-/** One line of a list of places: its name, what the person is there, and the way to it. */
-function Place({
-  name,
-  detail,
-  href,
-  action,
-  label,
-}: {
-  name: string
-  detail?: string
-  href: string
-  action: string
-  label: string
-}) {
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border py-3 first:border-t-0 first:pt-0 last:pb-0">
-      <div className="min-w-0">
-        <p className="font-semibold text-ink [overflow-wrap:anywhere]">{name}</p>
-        {detail ? <p className="text-note text-ink-tertiary">{detail}</p> : null}
-      </div>
-      <Button asChild variant="secondary" size="sm" icon={ArrowUpRight}>
-        <a href={href} aria-label={label}>
-          {action}
-        </a>
-      </Button>
-    </li>
-  )
-}
-
-/** The person's organisations, each with the way to its settings. `others`: beside an open one. */
-export function OrganisationLinks({
-  organisations,
-  others = false,
-}: {
-  organisations: AccountRolesView['teaching']
-  others?: boolean
-}) {
-  const t = useT()
-  return (
-    <Card as="section">
-      <CardHeader
-        title={t(others ? 'userSettings.teaching.others' : 'userSettings.teaching.title')}
-        description={t(
-          others ? 'userSettings.teaching.others.description' : 'userSettings.teaching.description',
-        )}
-      />
-      <ul>
-        {organisations.map((o) => (
-          <Place
-            key={o.id}
-            name={o.displayName}
-            detail={t(`switcher.detail.${o.status}`, { role: t(`profileRole.${o.role}`) })}
-            href={o.settingsUrl}
-            action={t('userSettings.teaching.open')}
-            label={t('userSettings.teaching.open.label', { name: o.displayName })}
-          />
-        ))}
-      </ul>
-    </Card>
-  )
-}
-
-function StudentElsewhere({ sites }: { sites: AccountRolesView['student'] }) {
-  const t = useT()
-  return (
-    <Card as="section">
-      <CardHeader
-        title={t('userSettings.student.title')}
-        description={t('userSettings.student.description')}
-      />
-      <ul>
-        {sites.map((site) => (
-          <Place
-            key={site.profileId}
-            name={site.displayName}
-            href={site.settingsUrl}
-            action={t('userSettings.student.open')}
-            label={t('userSettings.student.open.label', { name: site.displayName })}
-          />
-        ))}
-      </ul>
     </Card>
   )
 }

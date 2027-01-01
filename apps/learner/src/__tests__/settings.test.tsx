@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native'
 import { renderRouter } from 'expo-router/testing-library'
-import { Linking, Text } from 'react-native'
+import { Text } from 'react-native'
 import RootLayout from '@/app/_layout'
 import TabsLayout from '@/app/(tabs)/_layout'
 import Settings from '@/app/(tabs)/profile'
@@ -17,7 +17,6 @@ jest.mock('expo-font', () => ({
 const site = api.catalog.site.$get as unknown as jest.Mock
 const me = api.auth.me.$get as unknown as jest.Mock
 const patchMe = api.me.$patch as unknown as jest.Mock
-const roles = api.me.roles.$get as unknown as jest.Mock
 
 const ADA = {
   id: 'user-1',
@@ -37,7 +36,6 @@ const ADA = {
   createdAt: '2026-11-08T04:00:00.000Z',
 }
 const KILN = { id: 'org-1', displayName: 'Kiln & Co', status: 'approved', role: 'manager' }
-const teachUrl = 'https://teach.test/p/org-1/settings?tab=teaching'
 
 async function open(path: string, user: Partial<typeof ADA> = {}) {
   await tokenStorage.set('token')
@@ -71,14 +69,6 @@ beforeEach(() => {
       },
     }),
   )
-  roles.mockResolvedValue(
-    jsonResponse({
-      roles: {
-        student: [],
-        teaching: [{ ...KILN, settingsUrl: teachUrl }],
-      },
-    }),
-  )
 })
 afterEach(async () => {
   delete process.env.EXPO_PUBLIC_SITE
@@ -102,7 +92,7 @@ it('gives someone who only learns the tabs Global and Student, each with a menu'
 
   await fireEvent.press(screen.getByTestId('settings-tab-student'))
   expect(await screen.findByText('Display name as a student')).toBeTruthy()
-  expect(screen.getByTestId('settings-section-courses')).toBeTruthy()
+  expect(screen.queryByTestId('settings-section-courses')).toBeNull()
 })
 
 it('follows the global name as a student until it is given its own', async () => {
@@ -150,20 +140,21 @@ it('says what Global is while a role follows it, and sends the role’s own choi
   ).toBeTruthy()
 })
 
-it('has Teach last for someone who teaches, and nothing of Support', async () => {
-  const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined)
-  await open('/profile?tab=teaching&section=organisations', {
-    profiles: [KILN],
-    roles: ['support_agent'],
-  })
-  expect(await screen.findByText('Kiln & Co')).toBeTruthy()
-  expect(screen.getAllByTestId(/^settings-tab-/).map((tab) => tab.props.testID)).toEqual([
+it('has Teach last for someone who teaches, with their own settings and nothing else', async () => {
+  await open('/profile?tab=teaching', { profiles: [KILN], roles: ['support_agent'] })
+  expect(await screen.findByText('Display name in Teach')).toBeTruthy()
+  const ids = (prefix: RegExp) => screen.getAllByTestId(prefix).map((el) => el.props.testID)
+  expect(ids(/^settings-tab-/)).toEqual([
     'settings-tab-global',
     'settings-tab-student',
     'settings-tab-teaching',
   ])
-  await fireEvent.press(screen.getByLabelText('Open the settings of Kiln & Co'))
-  expect(openUrl).toHaveBeenCalledWith(teachUrl)
+  // An organisation's settings are in Teach.
+  expect(ids(/^settings-section-/)).toEqual([
+    'settings-section-name',
+    'settings-section-preferences',
+  ])
+  expect(screen.queryByText('Kiln & Co')).toBeNull()
 })
 
 it('opens Global when the address asks for a role the person does not have', async () => {

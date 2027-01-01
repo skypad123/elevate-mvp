@@ -13,14 +13,6 @@ export const userSettingsZh = {
   'userSettings.section.picture': '头像',
   'userSettings.section.preferences': '偏好设置',
   'userSettings.section.signIn': '登录',
-  'userSettings.section.courses': '我的课程',
-  'userSettings.section.sites': '课程网站',
-  'userSettings.section.organisations': '机构',
-  'userSettings.section.details': '详细信息',
-  'userSettings.section.branding': '图片和标志',
-  'userSettings.section.site': '课程网站',
-  'userSettings.section.payments': '收款',
-  'userSettings.section.membership': '账户',
   'userSettings.section.access': '您的权限',
   'userSettings.section.staff': '员工',
 
@@ -64,27 +56,8 @@ export const userSettingsZh = {
   'userSettings.signIn.title': '登录',
   'userSettings.signIn.description': '您使用 {email} 登录。',
 
-  'userSettings.learning.title': '您在此处的课程',
-  'userSettings.learning.description': '您在本网站上的课时、班级和证书。',
-  'userSettings.learning.open': '前往我的学习',
-  'userSettings.student.title': '您学习的地方',
-  'userSettings.student.description':
-    '您的课时、班级和证书都在各个课程网站上。打开时可能需要重新登录。',
-  'userSettings.student.open': '打开课程网站',
-
-  'userSettings.teaching.title': '您的机构',
-  'userSettings.teaching.description':
-    '每个机构在 Teach 中都有自己的设置。打开时可能需要重新登录。',
-  'userSettings.teaching.others': '您的其他机构',
-  'userSettings.teaching.others.description': '每个机构都有自己的设置。',
-  'userSettings.teaching.open': '打开设置',
-  'userSettings.teaching.open.label': '打开 {name} 的设置',
-  'userSettings.student.open.label': '打开 {name} 的课程网站',
-
   'userSettings.support.page.description':
     '这些设置仅在 Support 中生效。您在 Teach 和课程网站上的设置与此无关。',
   'userSettings.support.title': '您的 Support 权限',
   'userSettings.support.body': '您在 Elevate Support 中的角色：{role}。',
-
-  'userSettings.loadFailed': '无法加载您的角色',
 } satisfies Record<keyof typeof userSettingsEn, string>

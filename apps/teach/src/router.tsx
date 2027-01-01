@@ -18,7 +18,7 @@ import { HomeRedirect, OnboardingLayout, ProfileGate, StartPage } from './routes
 import { InvitationPage } from './routes/invitation'
 import { MembersPage } from './routes/members'
 import { PlanPage } from './routes/plan'
-import { OwnSettingsPage, SettingsPage } from './routes/settings'
+import { AccountPage, SettingsPage } from './routes/settings'
 import { StripeRefresh, StripeReturn } from './routes/stripe'
 
 /**
@@ -61,8 +61,8 @@ export const router = createBrowserRouter([
         children: [
           { path: 'start', element: <StartPage /> },
           { path: 'apply', element: <ApplyPage /> },
-          // The same settings for someone with no open organisation.
-          { path: 'settings', element: <OwnSettingsPage /> },
+          // A person's own settings, for someone with no open organisation.
+          { path: 'account', element: <AccountPage /> },
           // Links from when a company had a form of its own.
           { path: 'apply/company', element: <Navigate to="/apply" replace /> },
         ],
@@ -96,6 +96,7 @@ export const router = createBrowserRouter([
           { path: 'members', element: <MembersPage /> },
           { path: 'plan', element: <PlanPage /> },
           { path: 'settings', element: <SettingsPage /> },
+          { path: 'account', element: <AccountPage /> },
           { path: 'stripe/return', element: <StripeReturn /> },
           { path: 'stripe/refresh', element: <StripeRefresh /> },
         ],

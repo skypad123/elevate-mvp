@@ -330,7 +330,7 @@ export class ClassSalesService {
             'You can opt in to selling classes again from Settings in Elevate Teach.',
           ],
           cta: {
-            href: `${env.TEACH_URL}/p/${profile.id}/settings?tab=teaching&section=payments`,
+            href: `${env.TEACH_URL}/p/${profile.id}/settings?section=payments`,
             label: 'Open Settings',
           },
         }),

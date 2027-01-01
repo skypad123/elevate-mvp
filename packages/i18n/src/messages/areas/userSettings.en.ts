@@ -18,14 +18,6 @@ export const userSettingsEn = {
   'userSettings.section.picture': 'Picture',
   'userSettings.section.preferences': 'Preferences',
   'userSettings.section.signIn': 'Signing in',
-  'userSettings.section.courses': 'My courses',
-  'userSettings.section.sites': 'Course sites',
-  'userSettings.section.organisations': 'Organisations',
-  'userSettings.section.details': 'Details',
-  'userSettings.section.branding': 'Picture and logo',
-  'userSettings.section.site': 'Course site',
-  'userSettings.section.payments': 'Payments',
-  'userSettings.section.membership': 'Account',
   'userSettings.section.access': 'Your access',
   'userSettings.section.staff': 'Staff',
 
@@ -82,32 +74,10 @@ export const userSettingsEn = {
   // {email} is the person's address
   'userSettings.signIn.description': 'You sign in with {email}.',
 
-  // The tab "Student"
-  'userSettings.learning.title': 'Your courses here',
-  'userSettings.learning.description': 'Your lessons, classes and certificates on this site.',
-  'userSettings.learning.open': 'Go to My Learning',
-  'userSettings.student.title': 'Where you learn',
-  'userSettings.student.description':
-    'Your lessons, classes and certificates are on each course site. You may be asked to sign in there.',
-  'userSettings.student.open': 'Open course site',
-
-  // The tab "Teach"
-  'userSettings.teaching.title': 'Your organisations',
-  'userSettings.teaching.description':
-    'Each organisation has its own settings in Teach. You may be asked to sign in there.',
-  'userSettings.teaching.others': 'Your other organisations',
-  'userSettings.teaching.others.description': 'Each organisation has its own settings.',
-  'userSettings.teaching.open': 'Open settings',
-  // The same link for a screen reader. {name} is the organisation
-  'userSettings.teaching.open.label': 'Open the settings of {name}',
-  'userSettings.student.open.label': 'Open the course site of {name}',
-
   // Support's settings, which are one page with no tabs
   'userSettings.support.page.description':
     'These hold only in Support. Your settings in Teach and on course sites are separate.',
   'userSettings.support.title': 'Your access to Support',
   // {role} is Support agent or Super admin
   'userSettings.support.body': 'You work in Elevate Support as: {role}.',
-
-  'userSettings.loadFailed': 'Could not load your roles',
 } as const

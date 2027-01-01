@@ -457,53 +457,6 @@ describe('choosing an address', () => {
   })
 })
 
-describe('the roles behind a person’s settings', () => {
-  it('name only the site the learner session is for', async () => {
-    for (const [here, there] of [
-      [fern, omar],
-      [omar, fern],
-    ] as const) {
-      const r = await t.api('GET', '/api/me/roles', { site: here.site, token: here.token })
-      expect(r.status).toBe(200)
-      expect(r.body.roles).toEqual({
-        student: [
-          {
-            profileId: here.profileId,
-            displayName: expect.any(String),
-            settingsUrl: `${here.url}/profile?tab=student`,
-          },
-        ],
-        teaching: [],
-      })
-      expect(JSON.stringify(r.body)).not.toContain(there.site)
-    }
-  })
-
-  it('name every site and organisation in a portal, for that person alone', async () => {
-    const lea = (await t.signIn(LEA, 'teach')).token as string
-    const r = await t.api('GET', '/api/me/roles', { token: lea })
-    expect(r.body.roles.student.map((x: { profileId: string }) => x.profileId).sort()).toEqual(
-      [fern.profileId, omar.profileId].sort(),
-    )
-    expect(r.body.roles).not.toHaveProperty('support')
-
-    const owner = (await t.signIn('fern-tan@example.com', 'teach')).token as string
-    const teacher = await t.api('GET', '/api/me/roles', { token: owner })
-    expect(teacher.body.roles.student).toEqual([])
-    expect(teacher.body.roles.teaching).toEqual([
-      expect.objectContaining({
-        id: fern.profileId,
-        role: 'owner',
-        settingsUrl: expect.stringMatching(
-          `/p/${fern.profileId}/settings\\?tab=teaching&section=details$`,
-        ),
-      }),
-    ])
-
-    expect((await t.api('GET', '/api/me/roles')).status).toBe(401)
-  })
-})
-
 describe('what stays on Elevate itself', () => {
   it('verifies a certificate on the learner domain, with no site', async () => {
     const enrollment = await t.db.query.enrollments.findFirst({ where: { id: fern.enrollmentId } })

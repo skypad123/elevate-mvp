@@ -68,7 +68,8 @@ export function OnboardingLayout({ children }: { children?: ReactNode }) {
         />
         <div className="ml-auto flex flex-wrap items-center gap-2 text-small text-ink-secondary sm:flex-nowrap">
           <AccountLink
-            to="/settings"
+            to="/account"
+            label={t('userSettings.title')}
             name={name}
             email={user?.email}
             avatarUrl={user?.avatarUrl}

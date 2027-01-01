@@ -176,7 +176,7 @@ export class ConnectService {
           'If that was you, there is nothing to do. If it was not you, reply to this email and we will help you secure your account.',
         ],
         cta: {
-          href: `${env.TEACH_URL}/p/${actor.profileId}/settings?tab=teaching&section=payments`,
+          href: `${env.TEACH_URL}/p/${actor.profileId}/settings?section=payments`,
           label: 'Review payouts',
         },
       }),

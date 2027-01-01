@@ -1,5 +1,4 @@
 import { AccountFooter, SectionNav } from '@elevate/web-ui'
-import { settingsSearch } from '@elevate/web-ui/portal'
 import { PreferencesProvider } from '@elevate/web-ui/preferences'
 import { IdCard } from 'lucide-react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -27,7 +26,7 @@ describe('the name at the foot of the menu', () => {
   })
 
   it('marks the page that is open, and falls back to the email', () => {
-    const a = link(footer('/settings?tab=teaching', null))
+    const a = link(footer('/settings?tab=student', null))
     expect(a).toContain('aria-current="page"')
     expect(a).toContain('ada@example.com')
   })
@@ -39,37 +38,28 @@ describe('the name at the foot of the menu', () => {
   })
 })
 
-describe('the menu beside a tab’s settings', () => {
-  const html = renderToStaticMarkup(
-    <MemoryRouter>
-      <SectionNav
-        label="Settings in Teach"
-        open="details"
-        groups={[
-          { items: [{ id: 'name', label: 'Display name', icon: IdCard, to: '?tab=teaching' }] },
-          {
-            title: 'Kiln & Co',
-            items: [
-              {
-                id: 'details',
-                label: 'Details',
-                icon: IdCard,
-                to: settingsSearch('teaching', 'details'),
-              },
-            ],
-          },
-        ]}
-      >
-        The details
-      </SectionNav>
-    </MemoryRouter>,
-  )
-
-  it('links to each part, marks the open one and names the organisation its parts are about', () => {
-    expect(html).toContain('aria-label="Settings in Teach"')
-    expect(html).toContain('Kiln &amp; Co')
+describe('the menu beside a page’s settings', () => {
+  it('links to each part and marks the open one', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <SectionNav
+          label="Organisation settings"
+          open="payments"
+          items={['details', 'payments'].map((id) => ({
+            id,
+            label: id,
+            icon: IdCard,
+            to: `?section=${id}`,
+          }))}
+        >
+          The payments
+        </SectionNav>
+      </MemoryRouter>,
+    )
+    expect(html).toContain('aria-label="Organisation settings"')
+    expect(html.match(/<a /g)).toHaveLength(2)
     expect(html.match(/aria-current="page"/g)).toHaveLength(1)
     const open = (html.match(/<a [^>]*>/g) ?? []).find((a) => a.includes('aria-current'))
-    expect(open).toContain('tab=teaching&amp;section=details')
+    expect(open).toContain('section=payments')
   })
 })
