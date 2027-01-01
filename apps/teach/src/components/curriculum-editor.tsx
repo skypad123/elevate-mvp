@@ -33,6 +33,9 @@ const ARTEFACT_META: Record<
   quiz: { icon: HelpCircle, label: 'Quiz', defaultTitle: 'Quick check' },
 }
 
+/** A pane that keeps its place while the editor scrolls, and scrolls by itself when it is long. */
+const pane = 'lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto'
+
 export function CurriculumEditor({ course, locked }: { course: CourseView; locked: boolean }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
@@ -86,9 +89,11 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)_minmax(0,1.35fr)]">
+    // Lessons and timeline stay in view beside a long item, and everything a wider window adds goes
+    // to the editor.
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[240px_minmax(0,1fr)_minmax(0,1.35fr)] 2xl:grid-cols-[300px_minmax(0,25rem)_minmax(0,1fr)] 3xl:grid-cols-[340px_minmax(0,29rem)_minmax(0,1fr)]">
       {/* lessons */}
-      <Card padded={false} className="flex flex-col">
+      <Card padded={false} className={cn('flex flex-col', pane)}>
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-small-strong text-ink">Lessons</h2>
           <Button size="sm" variant="ghost" icon={Plus} disabled={locked} onClick={addLesson}>
@@ -151,7 +156,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
       </Card>
 
       {/* artefact timeline */}
-      <Card padded={false} className="flex min-w-0 flex-col">
+      <Card padded={false} className={cn('flex min-w-0 flex-col', pane)}>
         {lesson ? (
           <>
             <div className="space-y-3 border-b border-border p-4">

@@ -42,7 +42,7 @@ export const router = createBrowserRouter([
           />
         ),
       },
-      { path: '/verify', element: <VerifyPage api={api} /> },
+      { path: '/verify', element: <VerifyPage api={api} portal="Teach" /> },
       { path: '/invitations/:token', element: <InvitationPage /> },
       {
         index: true,

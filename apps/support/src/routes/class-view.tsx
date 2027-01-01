@@ -416,7 +416,7 @@ function BlockBody({ b, time }: { b: SupportClassBlock; time: (iso: string | nul
 
   return (
     <>
-      <div className="grid items-start gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
         <Card as="section">
           <CardHeader title="Times" description={`In ${b.class.timeZone}.`} />
           <DescriptionList

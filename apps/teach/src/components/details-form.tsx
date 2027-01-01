@@ -75,24 +75,44 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
   const mark = () => setDirty(true)
 
   return (
-    <form onSubmit={save} className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+    <form
+      onSubmit={save}
+      className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_46rem]"
+    >
       <div className="space-y-6">
         <Card as="section" className="space-y-5">
           <CardHeader
             title="Course page"
             description="This is what learners see in Explore and on the course page."
           />
-          <Input
-            label="Title"
-            value={title}
-            disabled={locked}
-            required
-            minLength={3}
-            onChange={(e) => {
-              setTitle(e.target.value)
-              mark()
-            }}
-          />
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_16rem]">
+            <Input
+              label="Title"
+              value={title}
+              disabled={locked}
+              required
+              minLength={3}
+              onChange={(e) => {
+                setTitle(e.target.value)
+                mark()
+              }}
+            />
+            <NativeSelect
+              label="Category"
+              value={category}
+              disabled={locked}
+              onChange={(e) => {
+                setCategory(e.target.value)
+                mark()
+              }}
+            >
+              {COURSE_CATEGORIES.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
           <Textarea
             label="Summary"
             hint={`${summary.length}/400 · one or two sentences shown on the course card`}
@@ -105,21 +125,6 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
               mark()
             }}
           />
-          <NativeSelect
-            label="Category"
-            value={category}
-            disabled={locked}
-            onChange={(e) => {
-              setCategory(e.target.value)
-              mark()
-            }}
-          >
-            {COURSE_CATEGORIES.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.label}
-              </option>
-            ))}
-          </NativeSelect>
           <div>
             <p className="mb-1.5 text-small-strong text-ink-secondary">Description</p>
             <RichTextEditor
@@ -136,61 +141,66 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
           </div>
         </Card>
       </div>
-      <div className="space-y-6">
-        <Card as="section" className="space-y-4">
-          <CardHeader title="Cover image" description="4:3 works best. JPG, PNG or WebP." />
-          <MediaUploader
-            api={api}
-            profileId={profileId}
-            kind="image"
-            value={course.thumbnail}
-            disabled={locked}
-            onChange={(asset) =>
-              void track(actions.updateCourse({ thumbnailMediaId: asset?.id ?? null }))
-            }
-          />
-        </Card>
-        <PreviewCard course={course} locked={locked} />
-        <Card as="section" className="space-y-4">
-          <CardHeader title="Price" description="In Singapore dollars. Free courses are allowed." />
-          <Input
-            label="Price (S$)"
-            inputMode="decimal"
-            value={price}
-            disabled={locked || !canSetPrice}
-            hint={canSetPrice ? undefined : 'Only the owner or a manager can change the price.'}
-            error={priceCents === null ? 'Enter a valid amount' : undefined}
-            onChange={(e) => {
-              setPrice(e.target.value)
-              mark()
-            }}
-          />
-          {preview ? (
-            <DescriptionList
-              items={[
-                { label: 'Learner pays', value: formatSgd(preview.amountCents) },
-                {
-                  label: 'Stripe fee (est.)',
-                  value: `−${formatSgd(preview.stripeFeeEstimateCents)}`,
-                },
-                { label: 'Elevate commission', value: `−${formatSgd(preview.commissionCents)}` },
-                {
-                  label: 'You receive',
-                  value: (
-                    <strong className="font-semibold text-ink">
-                      {formatSgd(preview.teacherNetCents)}
-                    </strong>
-                  ),
-                },
-              ]}
+      <div className="grid grid-cols-1 min-w-0 items-start gap-6 2xl:grid-cols-2">
+        <div className="min-w-0 space-y-6">
+          <Card as="section" className="space-y-4">
+            <CardHeader title="Cover image" description="4:3 works best. JPG, PNG or WebP." />
+            <MediaUploader
+              api={api}
+              profileId={profileId}
+              kind="image"
+              value={course.thumbnail}
+              disabled={locked}
+              onChange={(asset) =>
+                void track(actions.updateCourse({ thumbnailMediaId: asset?.id ?? null }))
+              }
             />
-          ) : (
-            <p className="text-small text-ink-tertiary">
-              Free course: learners enrol without paying.
-            </p>
-          )}
-        </Card>
-        <div className="flex items-center justify-end gap-3">
+          </Card>
+          <Card as="section" className="space-y-4">
+            <CardHeader
+              title="Price"
+              description="In Singapore dollars. Free courses are allowed."
+            />
+            <Input
+              label="Price (S$)"
+              inputMode="decimal"
+              value={price}
+              disabled={locked || !canSetPrice}
+              hint={canSetPrice ? undefined : 'Only the owner or a manager can change the price.'}
+              error={priceCents === null ? 'Enter a valid amount' : undefined}
+              onChange={(e) => {
+                setPrice(e.target.value)
+                mark()
+              }}
+            />
+            {preview ? (
+              <DescriptionList
+                items={[
+                  { label: 'Learner pays', value: formatSgd(preview.amountCents) },
+                  {
+                    label: 'Stripe fee (est.)',
+                    value: `−${formatSgd(preview.stripeFeeEstimateCents)}`,
+                  },
+                  { label: 'Elevate commission', value: `−${formatSgd(preview.commissionCents)}` },
+                  {
+                    label: 'You receive',
+                    value: (
+                      <strong className="font-semibold text-ink">
+                        {formatSgd(preview.teacherNetCents)}
+                      </strong>
+                    ),
+                  },
+                ]}
+              />
+            ) : (
+              <p className="text-small text-ink-tertiary">
+                Free course: learners enrol without paying.
+              </p>
+            )}
+          </Card>
+        </div>
+        <PreviewCard course={course} locked={locked} />
+        <div className="flex items-center justify-end gap-3 2xl:col-span-full">
           {dirty ? <span className="text-small text-warning">Unsaved changes</span> : null}
           <Button type="submit" loading={busy} disabled={locked || !dirty || priceCents === null}>
             Save details

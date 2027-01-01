@@ -113,7 +113,7 @@ function OverviewBody({ o }: { o: Overview }) {
   const admin = hasRole('super_admin')
   return (
     // Two sections beside each other once there is room; the two widest tables keep a whole row.
-    <div className="grid items-start gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
+    <div className="grid grid-cols-1 items-start gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
       <LastRun o={o} />
       <ClassesUnderReview rows={o.classesUnderReview} admin={admin} />
       <RefundsNeedingAttention rows={o.refundsNeedingAttention} admin={admin} />

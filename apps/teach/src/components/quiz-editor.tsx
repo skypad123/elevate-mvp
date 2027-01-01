@@ -63,7 +63,7 @@ export function QuizEditor({
 
   return (
     <div className="space-y-5">
-      <Card className="grid gap-4 sm:grid-cols-3" muted>
+      <Card className="grid grid-cols-1 gap-4 sm:grid-cols-3" muted>
         <Input
           label="Pass mark (%)"
           type="number"
@@ -97,7 +97,7 @@ export function QuizEditor({
         />
       </Card>
 
-      <ol className="space-y-4">
+      <ol className="grid grid-cols-1 items-start gap-4 3xl:grid-cols-2">
         {quiz.questions.map((question, qi) => (
           <li key={question.id}>
             <Card className="space-y-4">

@@ -70,7 +70,7 @@ export function InsightsPage() {
           hint="Largest fall in learners starting a lesson"
         />
       </StatGrid>
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <Card as="section">
           <CardHeader
             title="Completion by course"

@@ -48,7 +48,7 @@ export function WithAside({
   return (
     <div
       className={cn(
-        'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]',
+        'grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_22rem] 2xl:grid-cols-[minmax(0,1fr)_25rem]',
         className,
       )}
     >
@@ -66,7 +66,7 @@ export function Columns({ className, ...rest }: HTMLAttributes<HTMLDivElement>) 
   return (
     <div
       className={cn(
-        'grid items-start gap-6 lg:grid-cols-2 3xl:grid-cols-3 [&>*]:min-w-0',
+        'grid grid-cols-1 items-start gap-6 lg:grid-cols-2 3xl:grid-cols-3 [&>*]:min-w-0',
         className,
       )}
       {...rest}
@@ -92,7 +92,7 @@ export function FormSection({
   return (
     <section
       className={cn(
-        'grid gap-x-10 gap-y-5 rounded-card border border-border bg-surface p-card-pad xl:grid-cols-[17rem_minmax(0,1fr)] 2xl:grid-cols-[21rem_minmax(0,1fr)] 2xl:p-6',
+        'grid grid-cols-1 gap-x-10 gap-y-5 rounded-card border border-border bg-surface p-card-pad xl:grid-cols-[17rem_minmax(0,1fr)] 2xl:grid-cols-[21rem_minmax(0,1fr)] 2xl:p-6',
         className,
       )}
     >
@@ -111,7 +111,10 @@ export function FormSection({
 export function FieldGrid({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('grid gap-5 md:grid-cols-2 3xl:grid-cols-3 [&>*]:min-w-0', className)}
+      className={cn(
+        'grid grid-cols-1 gap-5 md:grid-cols-2 3xl:grid-cols-3 [&>*]:min-w-0',
+        className,
+      )}
       {...rest}
     />
   )

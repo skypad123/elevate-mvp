@@ -83,27 +83,29 @@ export function CodeScreen() {
     )
   } else {
     body = (
-      <div className="flex flex-col items-center gap-6">
+      <div className="flex flex-col items-center gap-6 lg:flex-row lg:gap-[6vw]">
         <div className="rounded-card p-4" style={{ backgroundColor: '#ffffff' }}>
           <img
             src={svgDataUrl(current.code.qrSvg)}
             alt="QR code to check in"
-            className="block size-[min(52vh,80vw)]"
+            className="block size-[min(52vh,80vw)] lg:size-[min(68vh,42vw)]"
           />
         </div>
-        <p className="text-[clamp(3rem,10vw,7rem)] font-semibold leading-none tracking-[0.2em] text-ink">
-          {current.code.typed}
-        </p>
-        <p className="text-body-lg text-ink-secondary" aria-live="off">
-          New code in {current.endsInS} s
-        </p>
+        <div className="flex flex-col items-center gap-6 lg:items-start">
+          <p className="text-[clamp(3rem,10vw,7rem)] font-semibold leading-none tracking-[0.2em] text-ink lg:text-[clamp(4rem,7.5vw,11rem)]">
+            {current.code.typed}
+          </p>
+          <p className="text-body-lg text-ink-secondary lg:text-h2" aria-live="off">
+            New code in {current.endsInS} s
+          </p>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas px-4 py-6">
-      <header className="mx-auto flex w-full max-w-5xl flex-wrap items-end justify-between gap-4">
+    <div className="flex min-h-screen flex-col bg-canvas px-4 py-6 md:px-8 2xl:px-12">
+      <header className="flex w-full flex-wrap items-end justify-between gap-4">
         <Logo size="sm" />
         <div className="text-right">
           <p className="text-h2 text-ink">{detail.data?.name ?? ' '}</p>
@@ -113,7 +115,7 @@ export function CodeScreen() {
         </div>
       </header>
       <main className="flex flex-1 flex-col items-center justify-center gap-6 py-6">{body}</main>
-      <footer className="mx-auto w-full max-w-5xl text-center text-body text-ink-secondary">
+      <footer className="w-full text-center text-body text-ink-secondary">
         Scan with your phone's camera, or type the code in the Elevate app.
         {codes.data && zone ? (
           <span className="block text-small text-ink-tertiary">

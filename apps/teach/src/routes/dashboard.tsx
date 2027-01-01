@@ -9,7 +9,9 @@ import {
   PageHeader,
   Skeleton,
   StatCard,
+  StatGrid,
   statusTone,
+  WithAside,
 } from '@elevate/web-ui'
 import { usePortalAuth } from '@elevate/web-ui/portal'
 import { useErrorMessage, useT } from '@elevate/web-ui/preferences'
@@ -112,6 +114,9 @@ export function StripeCard() {
   )
 }
 
+/** How many courses the dashboard lists: an even number, for the two columns of a wide window. */
+const SHOWN = 8
+
 export function Dashboard() {
   const { user } = usePortalAuth()
   const { displayName, path, can } = useCurrentProfile()
@@ -151,7 +156,7 @@ export function Dashboard() {
           </ul>
         </Card>
       ) : null}
-      <div className="grid gap-6 md:grid-cols-3">
+      <StatGrid>
         <StatCard
           label={t('dashboard.stat.live')}
           value={courses.isPending ? '—' : String(live)}
@@ -180,9 +185,8 @@ export function Dashboard() {
             hint={t('dashboard.stat.waiting.hint')}
           />
         )}
-      </div>
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <StripeCard />
+      </StatGrid>
+      <WithAside className="mt-6" aside={<StripeCard />}>
         <Card as="section">
           <CardHeader
             title={t('nav.courses')}
@@ -221,9 +225,9 @@ export function Dashboard() {
               className="py-8"
             />
           ) : (
-            <ul className="divide-y divide-border">
-              {list.slice(0, 5).map((c) => (
-                <li key={c.id}>
+            <ul className="grid grid-cols-1 gap-x-10 2xl:grid-cols-2">
+              {list.slice(0, SHOWN).map((c) => (
+                <li key={c.id} className="min-w-0 border-t border-border">
                   <Link
                     to={path(`/courses/${c.id}`)}
                     className="flex items-center justify-between gap-3 py-3 hover:text-brand-fg"
@@ -239,8 +243,8 @@ export function Dashboard() {
                   </Link>
                 </li>
               ))}
-              {list.length > 5 ? (
-                <li className="pt-3">
+              {list.length > SHOWN ? (
+                <li className="border-t border-border pt-3 2xl:col-span-full">
                   <Link to={path('/courses')} className="text-small font-semibold text-brand-fg">
                     {t('dashboard.courses.all', { count: list.length })}
                   </Link>
@@ -249,7 +253,7 @@ export function Dashboard() {
             </ul>
           )}
         </Card>
-      </div>
+      </WithAside>
     </>
   )
 }

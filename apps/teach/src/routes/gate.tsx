@@ -60,7 +60,7 @@ export function ProfileGate() {
   return <OnboardingLayout>{applying ? <Outlet /> : <PendingPage />}</OnboardingLayout>
 }
 
-/** Centered single-column layout used before a profile is approved. */
+/** The layout used before a profile is approved: no menu, and the whole window for the page. */
 export function OnboardingLayout({ children }: { children?: ReactNode }) {
   const { user, signOut } = usePortalAuth()
   const { profileId } = useParams()
@@ -70,9 +70,15 @@ export function OnboardingLayout({ children }: { children?: ReactNode }) {
   const staff = current?.actingAsStaff ? current.displayName : undefined
   return (
     <div className="min-h-full bg-canvas">
-      <header className="mx-auto flex w-full max-w-3xl flex-wrap items-end justify-between gap-x-4 gap-y-3 px-4 py-5">
+      <header className="flex w-full flex-wrap items-center gap-x-6 gap-y-3 border-b border-border px-4 py-4 md:px-8 2xl:px-10 3xl:px-12">
         <Logo size="sm" suffix="Teach" />
-        <div className="flex flex-wrap items-center gap-2 text-small text-ink-secondary sm:flex-nowrap">
+        {/* Someone with another profile is not stuck on this one while it is being set up. */}
+        <ProfileSwitcher
+          current={profileId}
+          staffLabel={staff}
+          className="order-last w-full sm:order-none sm:w-72"
+        />
+        <div className="ml-auto flex flex-wrap items-center gap-2 text-small text-ink-secondary sm:flex-nowrap">
           <span className="hidden truncate sm:inline">{user?.email}</span>
           {/* Settings is out of reach until a profile is approved; language and theme are not. */}
           <PreferencesButton />
@@ -80,10 +86,8 @@ export function OnboardingLayout({ children }: { children?: ReactNode }) {
             {t('nav.signOut')}
           </Button>
         </div>
-        {/* Someone with another profile is not stuck on this one while it is being set up. */}
-        <ProfileSwitcher current={profileId} staffLabel={staff} className="w-full sm:w-72" />
       </header>
-      <main className="mx-auto w-full max-w-3xl px-4 pb-16">
+      <main className="w-full px-4 pb-16 pt-8 md:px-8 2xl:px-10 3xl:px-12">
         {staff ? <StaffBanner name={staff} /> : null}
         {children ?? <Outlet />}
       </main>
@@ -110,7 +114,7 @@ export function StartPage() {
         title={t('start.title')}
         description={left ? t('start.left', { name: left }) : t('start.description')}
       />
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         {choices.map((choice) => (
           <Card key={choice.key} as="section" className="flex flex-col gap-3">
             <h2 className="text-h3 text-ink">{t(`start.${choice.key}.title`)}</h2>
@@ -120,11 +124,11 @@ export function StartPage() {
             </Button>
           </Card>
         ))}
+        <Card as="section" muted className="flex flex-col gap-3 md:col-span-2 xl:col-span-1">
+          <h2 className="text-h3 text-ink">{t('start.invited.title')}</h2>
+          <p className="text-small text-ink-secondary">{t('start.invited.body')}</p>
+        </Card>
       </div>
-      <Card as="section" className="mt-4">
-        <h2 className="text-h3 text-ink">{t('start.invited.title')}</h2>
-        <p className="mt-1 text-small text-ink-secondary">{t('start.invited.body')}</p>
-      </Card>
     </>
   )
 }
