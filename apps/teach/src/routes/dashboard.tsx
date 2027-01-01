@@ -37,9 +37,8 @@ export function StripeCard() {
 
   // Payable: the account is active on our side and Stripe allows charges.
   const enabled = status?.status === 'active' && status.chargesEnabled
-  // A company whose Stripe side is done but whose legal name Elevate has not matched (again).
-  const awaitingNameCheck =
-    !enabled && status?.businessType === 'company' && status.chargesEnabled && !status.nameVerified
+  // Support recorded that the legal name on a company's account is another company's.
+  const nameMismatch = !!status?.chargesEnabled && status.nameMismatch
   return (
     <Card as="section">
       <CardHeader
@@ -47,7 +46,7 @@ export function StripeCard() {
         description={
           enabled
             ? t(held ? 'payments.description.held' : 'payments.description.enabled')
-            : awaitingNameCheck
+            : nameMismatch
               ? t('payments.description.nameCheck')
               : t('payments.description.connect')
         }
@@ -55,7 +54,7 @@ export function StripeCard() {
           <Badge tone={enabled ? 'success' : status?.connected ? 'warning' : 'neutral'}>
             {enabled
               ? t('payments.badge.enabled')
-              : awaitingNameCheck
+              : nameMismatch
                 ? t('payments.badge.nameCheck')
                 : status?.connected
                   ? t('payments.badge.onboarding')
@@ -64,7 +63,7 @@ export function StripeCard() {
         }
       />
       <div className="flex flex-wrap items-center gap-3">
-        {awaitingNameCheck ? (
+        {nameMismatch ? (
           <>
             <span className="text-small text-ink-secondary">{t('payments.nameCheck.note')}</span>
             {canManage ? (
@@ -106,7 +105,7 @@ export function StripeCard() {
             })}
           </span>
         ) : null}
-        {status && !enabled && !awaitingNameCheck && status.detailsSubmitted ? (
+        {status && !enabled && !nameMismatch && status.detailsSubmitted ? (
           <span className="text-small text-ink-secondary">{t('payments.verifying')}</span>
         ) : null}
       </div>

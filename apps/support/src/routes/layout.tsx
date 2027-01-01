@@ -3,7 +3,6 @@ import { RequireRole, usePortalAuth } from '@elevate/web-ui/portal'
 import { useT } from '@elevate/web-ui/preferences'
 import {
   CalendarDays,
-  ClipboardCheck,
   GraduationCap,
   Landmark,
   LogOut,
@@ -47,8 +46,7 @@ export function SupportLayout() {
         portal="Support"
         tone="brand"
         items={[
-          { to: '/review', label: t('nav.reviewQueue'), icon: ClipboardCheck },
-          { to: '/profiles', label: t('nav.profiles'), icon: GraduationCap },
+          { to: '/organisations', label: t('nav.profiles'), icon: GraduationCap },
           { to: '/people', label: t('nav.people'), icon: Users },
           { to: '/transactions', label: t('nav.transactions'), icon: Receipt },
           ...(classesOn

@@ -36,7 +36,7 @@ const ARTEFACT_META: Record<
 /** A pane that keeps its place while the editor scrolls, and scrolls by itself when it is long. */
 const pane = 'lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto'
 
-export function CurriculumEditor({ course, locked }: { course: CourseView; locked: boolean }) {
+export function CurriculumEditor({ course }: { course: CourseView }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
   // What is selected is remembered by `stableId`, not by `id`: a writer's first edit to a live
@@ -96,7 +96,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
       <Card padded={false} className={cn('flex flex-col', pane)}>
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <h2 className="text-small-strong text-ink">Lessons</h2>
-          <Button size="sm" variant="ghost" icon={Plus} disabled={locked} onClick={addLesson}>
+          <Button size="sm" variant="ghost" icon={Plus} onClick={addLesson}>
             Add
           </Button>
         </div>
@@ -108,7 +108,6 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
           ) : (
             <SortableList
               items={course.lessons}
-              disabled={locked}
               onReorder={(ids) => void track(actions.reorderLessons(ids))}
               renderItem={(l, handle) => (
                 <div
@@ -141,7 +140,6 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                     size="icon"
                     className="size-7 opacity-0 group-hover:opacity-100 focus:opacity-100"
                     aria-label="Delete lesson"
-                    disabled={locked}
                     onClick={() =>
                       setConfirm({ kind: 'lesson', id: l.id, key: stableId(l), title: l.title })
                     }
@@ -160,12 +158,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
         {lesson ? (
           <>
             <div className="space-y-3 border-b border-border p-4">
-              <LessonFields
-                key={stableId(lesson)}
-                lesson={lesson}
-                actions={actions}
-                locked={locked}
-              />
+              <LessonFields key={stableId(lesson)} lesson={lesson} actions={actions} />
             </div>
             <div className="flex-1 p-3">
               <p className="mb-2 px-1 text-eyebrow text-ink-secondary">Timeline</p>
@@ -176,7 +169,6 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
               ) : (
                 <SortableList
                   items={lesson.artefacts}
-                  disabled={locked}
                   onReorder={(ids) => void track(actions.reorderArtefacts(lesson.id, ids))}
                   renderItem={(a, handle) => {
                     const Icon = ARTEFACT_META[a.type].icon
@@ -213,7 +205,6 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                           size="icon"
                           className="size-7 opacity-0 group-hover:opacity-100 focus:opacity-100"
                           aria-label="Delete item"
-                          disabled={locked}
                           onClick={() =>
                             setConfirm({
                               kind: 'artefact',
@@ -238,7 +229,6 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                   <button
                     key={type}
                     type="button"
-                    disabled={locked}
                     onClick={() => void addArtefact(type)}
                     className="flex flex-col items-center gap-1 rounded-control px-2 py-2 text-caption text-ink-secondary transition-colors hover:bg-brand-tint hover:text-brand-fg disabled:opacity-50"
                   >
@@ -260,12 +250,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
       {/* editor */}
       <Card className="min-w-0">
         {artefact ? (
-          <ArtefactEditor
-            key={stableId(artefact)}
-            artefact={artefact}
-            actions={actions}
-            locked={locked}
-          />
+          <ArtefactEditor key={stableId(artefact)} artefact={artefact} actions={actions} />
         ) : (
           <EmptyState
             title={lesson ? 'Pick an item to edit' : 'Nothing selected'}
@@ -299,15 +284,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
   )
 }
 
-function LessonFields({
-  lesson,
-  actions,
-  locked,
-}: {
-  lesson: LessonView
-  actions: CourseActions
-  locked: boolean
-}) {
+function LessonFields({ lesson, actions }: { lesson: LessonView; actions: CourseActions }) {
   const { track } = useSaveTracker()
   const [title, setTitle] = useState(lesson.title)
   const [summary, setSummary] = useState(lesson.summary ?? '')
@@ -327,7 +304,6 @@ function LessonFields({
       <Input
         label="Lesson title"
         value={title}
-        disabled={locked}
         onChange={(e) => {
           setTitle(e.target.value)
           if (e.target.value.trim()) queue({ title: e.target.value.trim() })
@@ -337,7 +313,6 @@ function LessonFields({
         label="What learners will be able to do"
         rows={2}
         value={summary}
-        disabled={locked}
         placeholder="One or two sentences."
         onChange={(e) => {
           setSummary(e.target.value)
@@ -348,15 +323,7 @@ function LessonFields({
   )
 }
 
-function ArtefactEditor({
-  artefact,
-  actions,
-  locked,
-}: {
-  artefact: ArtefactView
-  actions: CourseActions
-  locked: boolean
-}) {
+function ArtefactEditor({ artefact, actions }: { artefact: ArtefactView; actions: CourseActions }) {
   const { track } = useSaveTracker()
   const { profileId } = useCurrentProfile()
   const [title, setTitle] = useState(artefact.title)
@@ -378,7 +345,6 @@ function ArtefactEditor({
       <Input
         label="Title"
         value={title}
-        disabled={locked}
         onChange={(e) => {
           setTitle(e.target.value)
           if (e.target.value.trim()) saveTitle(e.target.value.trim())
@@ -390,7 +356,6 @@ function ArtefactEditor({
           profileId={profileId}
           kind={artefact.type}
           value={artefact.media}
-          disabled={locked}
           label={artefact.type === 'video' ? 'Video file' : 'Audio file'}
           hint={
             artefact.type === 'video'
@@ -405,7 +370,6 @@ function ArtefactEditor({
       {artefact.type === 'text' ? (
         <RichTextEditor
           value={artefact.contentJson}
-          disabled={locked}
           placeholder="Write the lesson text. Headings, lists, links and images are supported."
           onChange={saveContent}
           onPickImage={() => uploadInlineImage(profileId)}
@@ -415,7 +379,6 @@ function ArtefactEditor({
       {artefact.type === 'quiz' ? (
         <QuizEditor
           value={artefact.quiz}
-          disabled={locked}
           saving={quizSaving}
           onSave={async (quiz) => {
             setQuizSaving(true)

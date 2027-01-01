@@ -9,8 +9,8 @@ export const teachShellEn = {
   'switcher.placeholder': 'Your profiles…',
   // The second line of each entry. {role} is Owner, Manager or Writer.
   'switcher.detail.approved': '{role}',
-  'switcher.detail.applied': '{role} · under review',
-  'switcher.detail.rejected': '{role} · not approved',
+  'switcher.detail.applied': '{role} · not open',
+  'switcher.detail.rejected': '{role} · not open',
   // The profile on screen, when Elevate staff have opened a profile they do not belong to
   'switcher.detail.staff': 'As Elevate staff',
   // The last entry: opens the application form for a company
@@ -42,13 +42,13 @@ export const teachShellEn = {
   // Shown instead of the title's description right after the person left their last profile
   'start.left': 'You left {name}. You are not on any teaching profile now.',
   'start.description':
-    'You are not on any teaching profile yet. Apply to teach, or join a profile you were invited to.',
+    'You are not on any teaching profile yet. Open one of your own, or join a profile you were invited to.',
   'start.person.title': 'Teach under your own name',
   'start.person.body': 'For one person, a sole proprietor included.',
-  'start.person.action': 'Apply as a person',
+  'start.person.action': 'Open a personal profile',
   'start.company.title': 'Teach as a company',
   'start.company.body': 'For a private limited company or an LLP registered in Singapore.',
-  'start.company.action': 'Apply as a company',
+  'start.company.action': 'Open a company profile',
   'start.invited.title': 'Invited to a profile?',
   'start.invited.body':
     'Open the link in the invitation email. If you accepted it from another address, the profile’s owner has to confirm first; you will get an email when they do.',
@@ -56,7 +56,7 @@ export const teachShellEn = {
   // The dashboard of a profile. {name} is the profile's display name.
   'dashboard.welcome': 'Welcome, {name}',
   'dashboard.stat.live': 'Live courses',
-  'dashboard.stat.live.hint': 'Approved and on sale',
+  'dashboard.stat.live.hint': 'Published and on sale',
   'dashboard.stat.sales': 'Sales',
   'dashboard.stat.sales.hint': 'Paid enrolments across your courses',
   'dashboard.stat.net': 'Net earnings',
@@ -68,14 +68,13 @@ export const teachShellEn = {
   'dashboard.review.description':
     'A writer changed these live courses. Learners see the changes once you approve them.',
   'dashboard.review.action': 'Review changes',
-  'dashboard.courses.description': 'Author a course, then submit it for review.',
+  'dashboard.courses.description': 'Build a course, then publish it yourself.',
   // The same card for someone who cannot create courses (a writer)
   'dashboard.courses.description.writer':
     'Edit this profile’s courses. Changes to a live course wait for approval.',
   'dashboard.courses.loadFailed': 'Could not load courses',
   'dashboard.courses.empty.title': 'No courses yet',
-  'dashboard.courses.empty.body':
-    'Create a course, add lessons and content, then submit it for review.',
+  'dashboard.courses.empty.body': 'Create a course, add lessons and content, then publish it.',
   'dashboard.courses.empty.body.writer':
     'This profile has no courses yet. The owner or a manager creates them.',
   'dashboard.courses.open': 'Go to courses',

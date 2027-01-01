@@ -1,11 +1,12 @@
+import { siteUrl } from '@elevate/core'
 import {
   Badge,
+  Button,
   EmptyState,
   formatBps,
   Input,
   PageHeader,
   Skeleton,
-  statusTone,
   Table,
   Tabs,
   TabsList,
@@ -23,25 +24,28 @@ import { GraduationCap } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { type ProfilesFilter, useProfiles } from '../lib/queries'
 import { useUrlSearch } from '../lib/search'
+import { learnerUrl } from '../lib/urls'
 
 const TABS: Array<{ value: string; labelKey: MessageKey; filter: ProfilesFilter }> = [
-  { value: 'applications', labelKey: 'profiles.tab.applications', filter: { status: 'applied' } },
-  { value: 'approved', labelKey: 'profiles.tab.teachers', filter: { status: 'approved' } },
-  { value: 'rejected', labelKey: 'profiles.tab.rejected', filter: { status: 'rejected' } },
   { value: 'all', labelKey: 'profiles.tab.all', filter: {} },
+  { value: 'companies', labelKey: 'profiles.tab.companies', filter: { type: 'corporate' } },
+  { value: 'people', labelKey: 'profiles.tab.people', filter: { type: 'personal' } },
 ]
 
-/** Teaching profiles: applications waiting for review, and the profiles that teach. */
-export function Profiles() {
+/**
+ * Support's home: the organisations that teach on Elevate. Each is a teaching profile, a person's
+ * or a company's. Nobody approves one (ADR 017), so this is a list to look things up in.
+ */
+export function Organisations() {
   const t = useT()
   const errorMessage = useErrorMessage()
   const formatDate = useFormatDate()
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') ?? 'applications'
+  const active = TABS.find((item) => item.value === params.get('tab')) ?? TABS[0]!
   const { q, setQ, search } = useUrlSearch()
   const location = useLocation()
-  const active = TABS.find((item) => item.value === tab) ?? TABS[0]!
   const query = useProfiles({ ...active.filter, ...(search ? { q: search } : {}) })
+  const items = query.data?.pages.flatMap((page) => page.items) ?? []
 
   return (
     <>
@@ -51,7 +55,10 @@ export function Profiles() {
         description={t('profiles.description')}
       />
       <Toolbar>
-        <Tabs value={tab} onValueChange={(v) => setParams({ tab: v, ...(q ? { q } : {}) })}>
+        <Tabs
+          value={active.value}
+          onValueChange={(v) => setParams({ tab: v, ...(q ? { q } : {}) })}
+        >
           <TabsList>
             {TABS.map((item) => (
               <TabsTrigger key={item.value} value={item.value}>
@@ -81,64 +88,106 @@ export function Profiles() {
           title={t('profiles.loadError')}
           body={errorMessage(query.error)}
         />
-      ) : query.data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState
           icon={GraduationCap}
           title={t('profiles.empty.title')}
           body={search ? t('profiles.empty.search') : t('profiles.empty.list')}
         />
       ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>{t('profiles.column.profile')}</TH>
-              <TH>{t('profiles.column.type')}</TH>
-              <TH>{t('profileRole.owner')}</TH>
-              <TH>{t('common.status')}</TH>
-              <TH>{t('profiles.column.payments')}</TH>
-              <TH>{t('account.commission')}</TH>
-              <TH>{t('profiles.column.applied')}</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {query.data.items.map((p) => (
-              <TR key={p.id} className="relative">
-                <TD>
-                  {/* A real link, stretched over the row: keyboard, screen readers and new tabs work. */}
-                  <Link
-                    to={`/profiles/${p.id}`}
-                    state={{ from: `${location.pathname}${location.search}` }}
-                    className="font-semibold text-ink after:absolute after:inset-0 hover:text-brand-fg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-focus"
-                  >
-                    {p.displayName}
-                  </Link>
-                  {p.legalName ? (
-                    <p className="text-note text-ink-tertiary">
-                      {p.legalName} · {t('company.uenValue', { uen: p.uen ?? '' })}
-                    </p>
-                  ) : null}
-                </TD>
-                <TD className="text-ink-secondary">{t(`profileType.${p.type}`)}</TD>
-                <TD>
-                  {p.ownerName ? <p className="text-ink">{p.ownerName}</p> : null}
-                  <p className={p.ownerName ? 'text-note text-ink-tertiary' : 'text-ink'}>
-                    {p.ownerEmail}
-                  </p>
-                </TD>
-                <TD>
-                  <Badge tone={statusTone[p.status]}>{t(`status.profile.${p.status}`)}</Badge>
-                </TD>
-                <TD>
-                  <Badge tone={p.payable ? 'success' : 'neutral'}>
-                    {p.payable ? t('profiles.payable.yes') : t('profiles.payable.no')}
-                  </Badge>
-                </TD>
-                <TD className="tabular-nums">{formatBps(p.commissionBps)}</TD>
-                <TD className="text-ink-secondary">{formatDate(p.appliedAt)}</TD>
+        <>
+          <Table>
+            <THead>
+              <TR>
+                <TH>{t('profiles.column.profile')}</TH>
+                <TH>{t('profileRole.owner')}</TH>
+                <TH>{t('profiles.column.site')}</TH>
+                <TH className="text-right">{t('profiles.column.courses')}</TH>
+                <TH className="text-right">{t('profiles.column.enrolled')}</TH>
+                <TH className="text-right">{t('profiles.column.members')}</TH>
+                <TH>{t('profiles.column.payments')}</TH>
+                <TH className="text-right">{t('account.commission')}</TH>
+                <TH>{t('profiles.column.opened')}</TH>
               </TR>
-            ))}
-          </TBody>
-        </Table>
+            </THead>
+            <TBody>
+              {items.map((p) => {
+                const open = p.status === 'approved'
+                const site = open && p.siteSlug ? siteUrl(learnerUrl(), p.siteSlug) : null
+                return (
+                  <TR key={p.id} className="relative">
+                    <TD>
+                      <span className="flex items-center gap-2">
+                        {/* A real link, stretched over the row: keyboard, screen readers and new tabs work. */}
+                        <Link
+                          to={`/organisations/${p.id}`}
+                          state={{ from: `${location.pathname}${location.search}` }}
+                          className="font-semibold text-ink after:absolute after:inset-0 hover:text-brand-fg focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-focus"
+                        >
+                          {p.displayName}
+                        </Link>
+                        {open ? null : (
+                          <Badge tone="warning">{t(`status.profile.${p.status}`)}</Badge>
+                        )}
+                      </span>
+                      <p className="text-note text-ink-tertiary">
+                        {p.legalName
+                          ? `${p.legalName} · ${t('company.uenValue', { uen: p.uen ?? '' })}`
+                          : t('profileType.personal')}
+                      </p>
+                    </TD>
+                    <TD>
+                      {p.ownerName ? <p className="text-ink">{p.ownerName}</p> : null}
+                      <p className={p.ownerName ? 'text-note text-ink-tertiary' : 'text-ink'}>
+                        {p.ownerEmail}
+                      </p>
+                    </TD>
+                    <TD>
+                      {site ? (
+                        // Above the row's link, so the address opens the site itself.
+                        <a
+                          href={site}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="relative z-10 text-brand-fg hover:underline"
+                        >
+                          {p.siteSlug}
+                        </a>
+                      ) : (
+                        <span className="text-ink-tertiary">—</span>
+                      )}
+                    </TD>
+                    <TD className="text-right tabular-nums">
+                      {t('profiles.courses', { live: p.liveCourseCount, total: p.courseCount })}
+                    </TD>
+                    <TD className="text-right tabular-nums">{p.enrolCount}</TD>
+                    <TD className="text-right tabular-nums">{p.memberCount}</TD>
+                    <TD>
+                      <Badge tone={p.payable ? 'success' : 'neutral'}>
+                        {p.payable ? t('profiles.payable.yes') : t('profiles.payable.no')}
+                      </Badge>
+                    </TD>
+                    <TD className="text-right tabular-nums">{formatBps(p.commissionBps)}</TD>
+                    <TD className="whitespace-nowrap text-ink-secondary">
+                      {formatDate(p.openedAt)}
+                    </TD>
+                  </TR>
+                )
+              })}
+            </TBody>
+          </Table>
+          {query.hasNextPage ? (
+            <div className="mt-4 flex justify-center">
+              <Button
+                variant="secondary"
+                loading={query.isFetchingNextPage}
+                onClick={() => query.fetchNextPage()}
+              >
+                {t('profiles.loadMore')}
+              </Button>
+            </div>
+          ) : null}
+        </>
       )}
     </>
   )

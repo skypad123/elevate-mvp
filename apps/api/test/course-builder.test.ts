@@ -183,8 +183,8 @@ describe('course builder', () => {
     expect(view.lessons[2].prerequisiteIds).toEqual([lessonB])
   })
 
-  it('refuses submission until the checklist passes, then locks editing while under review', async () => {
-    const early = await t.api('POST', teach(`/courses/${courseId}/submit`), { token: teacher })
+  it('refuses to publish until the checklist passes, then puts the course live at once', async () => {
+    const early = await t.api('POST', teach(`/courses/${courseId}/publish`), { token: teacher })
     expect(early.status).toBe(422)
     const codes = early.body.error.details.map((p: { code: string }) => p.code)
     expect(codes).toEqual(
@@ -259,28 +259,40 @@ describe('course builder', () => {
 
     const ready = (await course()).body.course
     expect(ready.checklist.ok).toBe(true)
-    const submitted = await t.api('POST', teach(`/courses/${courseId}/submit`), {
-      token: teacher,
-    })
-    expect(submitted.status).toBe(200)
-    expect(submitted.body.course.status).toBe('pending_review')
+    // what the course page on the site answers before and after
+    const site = async () => {
+      const row = await t.db.query.profiles.findFirst({ where: { id: profileId } })
+      const path = `/api/catalog/courses/${ready.slug}`
+      return (await t.api('GET', path, { site: row?.siteSlug as string })).status
+    }
+    expect(await site()).toBe(404)
+    const published = await t.api('POST', teach(`/courses/${courseId}/publish`), { token: teacher })
+    expect(published.status).toBe(200)
+    expect(published.body.course.status).toBe('live')
+    expect(published.body.course.publishedAt).toBeTruthy()
+    expect(await site()).toBe(200)
+    expect(t.mailer.last()?.subject).toContain('is live')
+    const audit = await t.db.query.auditLog.findMany({ where: { entityId: courseId } })
+    expect(audit.map((a) => a.action)).toContain('course.publish')
 
-    const locked = await t.api('PATCH', teach(`/courses/${courseId}`), {
+    // a second press changes nothing and sends nothing
+    const mails = t.mailer.sent.length
+    const again = await t.api('POST', teach(`/courses/${courseId}/publish`), { token: teacher })
+    expect(again.status).toBe(409)
+    expect(again.body.error.code).toBe('already_live')
+    expect(t.mailer.sent).toHaveLength(mails)
+    // a live course can be edited, and not deleted
+    const renamed = await t.api('PATCH', teach(`/courses/${courseId}`), {
       token: teacher,
-      body: { title: 'Changed' },
+      body: { title: 'Sourdough from Scratch, Second Pass' },
     })
-    expect(locked.status).toBe(409)
+    expect(renamed.status).toBe(200)
     expect((await t.api('DELETE', teach(`/courses/${courseId}`), { token: teacher })).status).toBe(
       409,
     )
   })
 
-  it('Support sees the queue, approval is the only path to live, rejection returns it to the teacher', async () => {
-    const queue = await t.api('GET', '/api/support/review-queue', { token: agent })
-    expect(queue.status).toBe(200)
-    expect(queue.body.items.map((c: { id: string }) => c.id)).toContain(courseId)
-    expect((await t.api('GET', '/api/support/review-queue', { token: teacher })).status).toBe(403)
-
+  it('lets Support read the course, and gives it nothing to approve', async () => {
     const preview = await t.api('GET', `/api/support/courses/${courseId}`, { token: agent })
     expect(preview.body.course.lessons).toHaveLength(3)
     expect(preview.body.course.profile).toMatchObject({
@@ -289,44 +301,17 @@ describe('course builder', () => {
       payable: true,
     })
 
-    const rejected = await t.api('POST', `/api/support/courses/${courseId}/reject`, {
-      token: agent,
-      body: { reason: 'Please add a video to the first lesson.' },
-    })
-    expect(rejected.body.course.status).toBe('rejected')
-    expect(rejected.body.course.rejectionReason).toContain('video')
-    expect(t.mailer.last()?.subject).toContain('Changes requested')
-
-    // teacher can edit again and resubmit
     expect(
-      (
-        await t.api('PATCH', teach(`/courses/${courseId}`), {
-          token: teacher,
-          body: { title: 'Sourdough from Scratch, Second Pass' },
-        })
-      ).status,
-    ).toBe(200)
-    expect(
-      (await t.api('POST', teach(`/courses/${courseId}/submit`), { token: teacher })).body.course
-        .status,
-    ).toBe('pending_review')
-
-    expect(
-      (await t.api('POST', `/api/support/courses/${courseId}/approve`, { token: teacher })).status,
+      (await t.api('GET', `/api/support/courses/${courseId}`, { token: teacher })).status,
     ).toBe(403)
-    const approved = await t.api('POST', `/api/support/courses/${courseId}/approve`, {
-      token: agent,
-    })
-    expect(approved.status).toBe(200)
-    expect(approved.body.course.status).toBe('live')
-    expect(approved.body.course.publishedAt).toBeTruthy()
-    expect(t.mailer.last()?.subject).toContain('is live')
-    const audit = await t.db.query.auditLog.findMany({ where: { entityId: courseId } })
-    expect(audit.map((a) => a.action)).toEqual(
-      expect.arrayContaining(['course.submit', 'course.reject', 'course.approve']),
-    )
-    expect(
-      (await t.api('POST', `/api/support/courses/${courseId}/approve`, { token: agent })).status,
-    ).toBe(409)
+    for (const path of [
+      `/courses/${courseId}/approve`,
+      `/courses/${courseId}/reject`,
+      `/profiles/${profileId}/approve`,
+      `/profiles/${profileId}/reject`,
+    ])
+      expect((await t.api('POST', `/api/support${path}`, { token: agent, body: {} })).status).toBe(
+        404,
+      )
   })
 })

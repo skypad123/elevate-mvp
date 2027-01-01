@@ -2,6 +2,8 @@
 
 **Status:** proposed · 2026-11-22
 
+> **Since [ADR 017](017-open-teaching.md):** the clip is made when the teacher publishes the course, not when Support approves it.
+
 The design, its alternatives and the step-by-step plan are in
 [`docs/designs/learner-hover-preview.md`](../designs/learner-hover-preview.md). This record keeps
 the decisions. It makes one exception to [ADR 004](004-media-mux-and-storage.md), under which

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validateCourseForSubmission } from '../src/domain/course-validation'
+import { validateCourseForPublishing } from '../src/domain/course-validation'
 
 const base = {
   title: 'Sourdough from scratch',
@@ -29,12 +29,12 @@ const base = {
   ],
 }
 
-describe('validateCourseForSubmission', () => {
+describe('validateCourseForPublishing', () => {
   it('passes a complete course', () => {
-    expect(validateCourseForSubmission(base)).toEqual({ ok: true, problems: [] })
+    expect(validateCourseForPublishing(base)).toEqual({ ok: true, problems: [] })
   })
   it('lists every problem with its location', () => {
-    const r = validateCourseForSubmission({
+    const r = validateCourseForPublishing({
       ...base,
       priceCents: 20,
       hasThumbnail: false,

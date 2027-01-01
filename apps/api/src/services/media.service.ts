@@ -229,11 +229,10 @@ export class MediaService {
    * An asset the user may read. A profile's course media belongs to the profile: everyone on the
    * profile may read it, and someone who has left it may not, even if they uploaded the file. An
    * asset with no profile (an avatar, a teaching sample) belongs to whoever uploaded it. Staff
-   * may read any asset, because support agents review teaching samples and course media.
+   * may read any asset, because support agents look into course media and old teaching samples.
    *
-   * A company's registry document is the exception among uploads with no profile: once it is on
-   * an application, its uploader can read it only while that application is waiting for review.
-   * After the decision it is for Support alone. It can name the company's officers, and the
+   * A company's registry document, from when companies sent one (ADR 017), is the exception among
+   * uploads with no profile: it is for Support alone. It can name the company's officers, and the
    * person who uploaded it may no longer be the profile's owner.
    */
   async getOwnedAsset(user: SessionUser, assetId: string): Promise<MediaAssetRow> {
@@ -250,9 +249,8 @@ export class MediaService {
         const entity = await db.query.legalEntities.findFirst({
           where: { registryDocumentMediaId: asset.id },
           columns: { id: true },
-          with: { profile: { columns: { status: true } } },
         })
-        if (entity) allowed = entity.profile?.status === 'applied'
+        if (entity) allowed = false
       }
     }
     if (!allowed) throw errors.forbidden()

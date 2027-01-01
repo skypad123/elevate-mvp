@@ -2,6 +2,8 @@
 
 **Status:** proposed · 2026-12-31
 
+> **Since [ADR 017](017-open-teaching.md):** a profile and its address open when the form is sent. Support can still change the address.
+
 ## Context
 
 The learner app was one marketplace: one address, one catalog with every teacher's courses, one My

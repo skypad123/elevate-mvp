@@ -96,7 +96,7 @@ Branches: `main` is development (local only); `staging` and `production` deploy 
 - [ ] `DEFAULT_COMMISSION_BPS` set; per-profile rates are edited by a super admin in Support.
 - [ ] `STRIPE_FEE_BPS` / `STRIPE_FEE_FIXED_CENTS` match the negotiated Stripe pricing.
 - [ ] A `super_admin` exists (`node dist/seed.js --admin-only` with `SEED_SUPER_ADMIN_EMAIL`, or
-  grant via Support → People → Roles).
+  add via Support → Settings → Staff).
 - [ ] Run the manual money loop (`docs/runbooks/money-loop.md`) against the production build in
   Stripe test mode before switching to live keys.
 - [ ] The hover-preview server PR was deployed before any teacher applied:

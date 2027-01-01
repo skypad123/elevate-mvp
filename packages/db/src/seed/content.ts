@@ -18,7 +18,7 @@ export type SeedCourse = {
   summary: string
   category: string
   priceCents: number
-  status: 'draft' | 'pending_review' | 'live'
+  status: 'draft' | 'live'
   teacherEmail: string
   description: string
   accent: string
@@ -31,7 +31,6 @@ export type SeedTeacher = {
   displayName: string
   headline: string
   bio: string
-  credentials: string
   commissionBps: number
 }
 
@@ -74,8 +73,6 @@ export const seedTeachers: SeedTeacher[] = [
     displayName: 'Mei Lin Tan',
     headline: 'Ceramicist and studio teacher, Jalan Bahar',
     bio: 'Mei Lin has thrown pots for twelve years and taught beginners for eight. Her studio classes focus on patience, repetition and learning to read clay with your hands rather than your eyes.',
-    credentials:
-      'Diploma in Fine Arts (Ceramics), LASALLE. Resident artist at Jalan Bahar Clay Studios since 2018. Over 600 students taught in studio.',
     commissionBps: 1500,
   },
   {
@@ -84,8 +81,6 @@ export const seedTeachers: SeedTeacher[] = [
     displayName: 'Daniel Goh',
     headline: 'Sourdough baker and former restaurant pastry chef',
     bio: 'Daniel ran the pastry section at a Tiong Bahru bistro before turning his home kitchen into a micro-bakery. He teaches bread the way he learned it: by weight, by feel, and with a lot of notes.',
-    credentials:
-      'Grand Diplôme, Le Cordon Bleu Paris. 9 years in professional kitchens. Author of the Humid Kitchen baking newsletter.',
     commissionBps: 1500,
   },
   {
@@ -94,8 +89,6 @@ export const seedTeachers: SeedTeacher[] = [
     displayName: 'Priya Nair',
     headline: 'Staff product designer, design systems',
     bio: 'Priya has shipped design systems at two fintechs and mentors early-career designers. Her courses are built around the files you will actually ship, not toy examples.',
-    credentials:
-      'BA Interaction Design, NTU ADM. Staff Product Designer. Speaker at Figma Config 2025.',
     commissionBps: 1800,
   },
   {
@@ -104,8 +97,6 @@ export const seedTeachers: SeedTeacher[] = [
     displayName: 'Adrian Lee',
     headline: 'Street and documentary photographer',
     bio: 'Adrian has photographed Singapore’s streets for fifteen years and leads small walking workshops through Chinatown, Geylang and Little India.',
-    credentials:
-      'Documentary work published in The Straits Times and Rice Media. Leica Akademie workshop instructor.',
     commissionBps: 2000,
   },
 ]
@@ -553,11 +544,10 @@ export const seedCourses: SeedCourse[] = [
     summary: 'Butter, eggs and tangzhong: soft breads that stay soft in the tropics.',
     category: 'food-drink',
     priceCents: 9900,
-    status: 'pending_review',
+    status: 'draft',
     teacherEmail: 'daniel@example.com',
     accent: '#B4781B',
-    description:
-      'From a basic brioche to Hokkaido milk bread and char siu bao-style baked buns. Submitted for review.',
+    description: 'From a basic brioche to Hokkaido milk bread and char siu bao-style baked buns.',
     lessons: [
       {
         key: 'brioche',

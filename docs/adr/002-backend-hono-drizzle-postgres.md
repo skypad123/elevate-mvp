@@ -2,6 +2,8 @@
 
 **Status:** accepted · 2026-11-08
 
+> **Since [ADR 017](017-open-teaching.md):** a teacher publishes their own courses. "Approval is the only path to live" no longer holds.
+
 ## Context
 
 Alternatives considered: Supabase (hosted Postgres + auth + Edge Functions) and Expo Router API routes.

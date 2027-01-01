@@ -31,8 +31,8 @@ export type SeedOptions = {
   superAdminEmail: string
   /**
    * `admin-only` creates the super admin and nothing else. `demo` also creates a support agent,
-   * the demo teachers (as approved personal profiles with no payout account, so their courses
-   * cannot be bought), a writer on the first of those profiles, an approved company profile with
+   * the demo teachers (as open personal profiles with no payout account, so their courses
+   * cannot be bought), a writer on the first of those profiles, an open company profile with
    * a manager, the demo courses, two promo codes and a learner. With `classes`, `demo` also
    * creates a demo class with class learners.
    */
@@ -101,14 +101,13 @@ async function freeSiteSlug(db: AnyDb, displayName: string): Promise<string> {
   }
 }
 
-/** The teacher's user and their approved personal profile. Re-seeding refreshes the profile text. */
+/** The teacher's user and their open personal profile. Re-seeding refreshes the profile text. */
 async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
   const user = await upsertUser(db, t.email, t.name)
   const details = {
     displayName: t.displayName,
     headline: t.headline,
     bio: t.bio,
-    credentials: t.credentials,
   }
   const existing = await db.query.profiles.findFirst({
     where: { ownerUserId: user.id, type: 'personal' },
@@ -124,10 +123,8 @@ async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
       ownerUserId: user.id,
       siteSlug: await freeSiteSlug(db, t.displayName),
       ...details,
-      teachingSampleUrl: 'https://example.com/teaching-sample',
       status: 'approved',
       commissionBps: t.commissionBps,
-      reviewedAt: new Date(),
     })
     .returning()
   if (!profile) throw new Error(`failed to create a profile for ${t.email}`)
@@ -141,27 +138,22 @@ const DEMO_COMPANY = {
   displayName: 'Kiln & Co Studio',
   headline: 'Studio ceramics classes, taught by a team of working potters',
   bio: 'Kiln & Co is a teaching studio. Its potters run beginner and intermediate classes in wheel throwing, glazing and firing, and build their courses together.',
-  credentials:
-    'A registered studio since 2019. Four resident potters, each with more than five years of teaching.',
   owner: { email: 'founder@example.com', name: 'Farah Founder' },
   manager: { email: 'manager@example.com', name: 'Maya Manager' },
 }
 
 /**
- * An approved corporate profile whose company Support has already verified, with one manager and
- * no payout account. So it can be shown without a real company, and checkout never sends Stripe
+ * An open corporate profile with one manager and no payout account. So it can be shown without a real company, and checkout never sends Stripe
  * a made-up destination. Re-seeding refreshes its text.
  */
-async function upsertDemoCompany(db: AnyDb, adminId: string): Promise<string> {
+async function upsertDemoCompany(db: AnyDb): Promise<string> {
   const owner = await upsertUser(db, DEMO_COMPANY.owner.email, DEMO_COMPANY.owner.name)
   const manager = await upsertUser(db, DEMO_COMPANY.manager.email, DEMO_COMPANY.manager.name)
   const details = {
     displayName: DEMO_COMPANY.displayName,
     headline: DEMO_COMPANY.headline,
     bio: DEMO_COMPANY.bio,
-    credentials: DEMO_COMPANY.credentials,
   }
-  const now = new Date()
   let entity = await db.query.legalEntities.findFirst({ where: { uen: DEMO_COMPANY.uen } })
   if (!entity) {
     const [created] = await db
@@ -170,9 +162,6 @@ async function upsertDemoCompany(db: AnyDb, adminId: string): Promise<string> {
         uen: DEMO_COMPANY.uen,
         legalName: DEMO_COMPANY.legalName,
         entityType: 'private_limited',
-        checkStatus: 'verified',
-        checkedBy: adminId,
-        checkedAt: now,
       })
       .returning()
     if (!created) throw new Error('failed to create the demo company')
@@ -190,10 +179,7 @@ async function upsertDemoCompany(db: AnyDb, adminId: string): Promise<string> {
         legalEntityId: entity.id,
         siteSlug: await freeSiteSlug(db, DEMO_COMPANY.displayName),
         ...details,
-        teachingSampleUrl: 'https://example.com/teaching-sample',
         status: 'approved',
-        reviewedAt: now,
-        reviewedBy: adminId,
       })
       .returning()
     if (!created) throw new Error('failed to create the demo company profile')
@@ -244,13 +230,7 @@ async function seedCourse(
 ) {
   const thumbnailMediaId = await ensureThumbnail(db, owner, course, storage)
   const existing = await db.query.courses.findFirst({ where: { slug: course.slug } })
-  const now = new Date()
-  const statusFields =
-    course.status === 'live'
-      ? { submittedAt: now, reviewedAt: now, publishedAt: now }
-      : course.status === 'pending_review'
-        ? { submittedAt: now }
-        : {}
+  const statusFields = course.status === 'live' ? { publishedAt: new Date() } : {}
   const descriptionJson = {
     type: 'doc' as const,
     content: course.description
@@ -391,7 +371,7 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
     log(`writer@example.com is a writer on ${firstTeacher.displayName}`)
   }
 
-  await upsertDemoCompany(db, admin.id)
+  await upsertDemoCompany(db)
   log(
     `${DEMO_COMPANY.displayName}: a company profile owned by ${DEMO_COMPANY.owner.email}, with ${DEMO_COMPANY.manager.email} as a manager`,
   )

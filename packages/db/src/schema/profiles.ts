@@ -56,10 +56,11 @@ export const profiles = snakeCase.table(
       .unique()
       .references((): AnyPgColumn => legalEntities.id, { onDelete: 'restrict' }),
     /**
-     * The name of the profile's course site, one label under the learner domain (ADR 016). Until
-     * approval it is the name asked for, which holds it; after that only Support changes it.
+     * The name of the profile's course site, one label under the learner domain (ADR 016). It is
+     * set when the profile opens; after that only Support changes it.
      */
     siteSlug: text().unique(),
+    /** A profile is created `approved`, which means open. The rest is from before ADR 017. */
     status: profileStatusEnum().notNull().default('applied'),
     reviewNote: text(),
     /** Per-profile platform commission in basis points (1500 = 15%). Not a constant. */
@@ -99,8 +100,8 @@ export const profiles = snakeCase.table(
 )
 
 /**
- * The registered company behind a corporate profile. One UEN backs at most one profile. Support
- * checks the UEN and legal name against the registry document when it reviews the application.
+ * The registered company behind a corporate profile, as its owner stated it. One UEN backs at most
+ * one profile. The registry document and the check of it are from before ADR 017.
  */
 export const legalEntities = snakeCase.table('legal_entities', {
   id: id(),
@@ -108,7 +109,7 @@ export const legalEntities = snakeCase.table('legal_entities', {
   uen: text().notNull().unique(),
   legalName: text().notNull(),
   entityType: entityTypeEnum().notNull(),
-  /** The registry document the applicant uploaded. Empty only for seeded demo companies. */
+  /** The registry document, for a company that applied while Support still read it. */
   registryDocumentMediaId: uuid().references((): AnyPgColumn => mediaAssets.id, {
     onDelete: 'restrict',
   }),
@@ -139,9 +140,11 @@ export const payoutAccounts = snakeCase.table('payout_accounts', {
   chargesEnabled: boolean().notNull().default(false),
   payoutsEnabled: boolean().notNull().default(false),
   activatedAt: ts(),
-  /** Company accounts: the Support check that Stripe's legal name matches the registry. */
+  /** Company accounts: the Support check that Stripe's legal name is the company's. */
   nameVerifiedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
   nameVerifiedAt: ts(),
+  /** Company accounts: Support recorded that Stripe's legal name is another company's. */
+  nameMismatchAt: ts(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
   /**

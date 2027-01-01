@@ -1,3 +1,5 @@
+import { schema as s } from '@elevate/db'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
@@ -8,15 +10,13 @@ let admin: string
 let applicantId: string
 let profileId: string
 
-/** Every Teach route for the applicant sits under their profile, once they have one. */
+/** Every Teach route for the teacher sits under their profile, once they have one. */
 const teach = (path: string) => `/api/teach/profiles/${profileId}${path}`
 
 const application = {
   displayName: 'Mei Lin Tan',
   headline: 'Ceramicist and studio teacher',
   bio: 'Twelve years of throwing pots and eight years teaching beginners how to read clay with their hands.',
-  credentials: 'Diploma in Fine Arts (Ceramics). Resident artist at a clay studio since 2018.',
-  teachingSampleUrl: 'https://example.com/sample',
 }
 
 beforeAll(async () => {
@@ -32,7 +32,7 @@ afterAll(async () => {
 })
 
 describe('teacher onboarding', () => {
-  it('validates and records an application as a profile awaiting approval', async () => {
+  it('opens the profile at once, with its site and a welcome email', async () => {
     const invalid = await t.api('POST', '/api/teach/apply', {
       token: applicant,
       body: { ...application, bio: 'too short' },
@@ -42,9 +42,18 @@ describe('teacher onboarding', () => {
 
     const ok = await t.api('POST', '/api/teach/apply', { token: applicant, body: application })
     expect(ok.status).toBe(200)
-    expect(ok.body.profile).toMatchObject({ status: 'applied', type: 'personal', payout: null })
+    expect(ok.body.profile).toMatchObject({
+      status: 'approved',
+      type: 'personal',
+      payout: null,
+      siteSlug: 'mei-lin-tan',
+      openedAt: expect.any(String),
+    })
     profileId = ok.body.profile.id
-    expect(t.mailer.last()?.subject).toContain('received')
+    expect(t.mailer.last()).toMatchObject({
+      to: 'applicant@example.com',
+      subject: 'Welcome to Elevate Teach',
+    })
 
     const me = await t.api('GET', '/api/auth/me', { token: applicant })
     applicantId = me.body.user.id
@@ -54,39 +63,60 @@ describe('teacher onboarding', () => {
         id: profileId,
         type: 'personal',
         displayName: 'Mei Lin Tan',
-        status: 'applied',
+        status: 'approved',
         role: 'owner',
       },
     ])
     const list = await t.api('GET', '/api/teach/profiles', { token: applicant })
     expect(list.body.items).toEqual(me.body.user.profiles)
 
-    // an applicant can read and edit the profile, and nothing else
-    expect((await t.api('GET', teach('/profile'), { token: applicant })).status).toBe(200)
-    const stripe = await t.api('POST', teach('/stripe/onboarding-link'), { token: applicant })
-    expect(stripe.status).toBe(403)
+    const audit = await t.db.query.auditLog.findMany({ where: { profileId } })
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toMatchObject({ action: 'profile.open', actorId: applicantId })
+
+    // the teacher can start a course straight away
     const create = await t.api('POST', teach('/courses'), {
       token: applicant,
-      body: { title: 'Too early', category: 'craft-making' },
+      body: { title: 'First bowl', category: 'craft-making' },
     })
-    expect(create.status).toBe(403)
+    expect(create.status).toBe(200)
   })
 
-  it('lists the pending application for Support and refuses learners', async () => {
-    const list = await t.api('GET', '/api/support/profiles?status=applied', { token: agent })
+  it('lists the organisation for Support, with what it holds, and refuses learners', async () => {
+    const helper = await t.addMember(profileId, 'helper@example.com', 'writer')
+    const live = await t.createCourse(profileId, { status: 'live' })
+    await t.db.update(s.courses).set({ enrolCount: 3 }).where(eq(s.courses.id, live.courseId))
+    const list = await t.api('GET', '/api/support/profiles', { token: agent })
     expect(list.status).toBe(200)
-    expect(list.body.items.map((p: { ownerEmail: string }) => p.ownerEmail)).toContain(
-      'applicant@example.com',
-    )
-    expect(
-      (await t.api('GET', '/api/support/profiles?status=approved', { token: agent })).body.items,
-    ).toHaveLength(0)
+    expect(list.body.items).toEqual([
+      expect.objectContaining({
+        id: profileId,
+        ownerEmail: 'applicant@example.com',
+        status: 'approved',
+        siteSlug: 'mei-lin-tan',
+        courseCount: 2,
+        liveCourseCount: 1,
+        enrolCount: 3,
+        memberCount: 1,
+      }),
+    ])
+    const detail = await t.api('GET', `/api/support/profiles/${profileId}`, { token: agent })
+    expect(detail.body.members.members).toEqual([
+      expect.objectContaining({ userId: helper.id, role: 'writer' }),
+    ])
     // found by profile name from the profiles list and from the people list
     const byName = await t.api('GET', '/api/support/profiles?q=mei%20lin', { token: agent })
     expect(byName.body.items.map((p: { id: string }) => p.id)).toEqual([profileId])
     const search = await t.api('GET', '/api/support/people?q=mei%20lin', { token: agent })
     expect(search.body.items).toHaveLength(1)
     expect(search.body.items[0].profiles[0]).toMatchObject({ id: profileId, role: 'owner' })
+    // Support's own staff are listed apart, in its Settings, and not among the people
+    const emails = async (role: string) =>
+      (await t.api('GET', `/api/support/people?role=${role}`, { token: agent })).body.items
+        .map((p: { email: string }) => p.email)
+        .sort()
+    expect(await emails('staff')).toEqual(['admin@example.com', 'agent@example.com'])
+    expect(await emails('non_staff')).toEqual(['applicant@example.com', 'helper@example.com'])
     // someone with a profile is not listed as a learner
     const learners = await t.api('GET', '/api/support/people?role=learner', { token: agent })
     expect(learners.body.items.map((p: { email: string }) => p.email)).not.toContain(
@@ -94,31 +124,6 @@ describe('teacher onboarding', () => {
     )
     expect((await t.api('GET', '/api/support/people', { token: applicant })).status).toBe(403)
     expect((await t.api('GET', '/api/support/profiles', { token: applicant })).status).toBe(403)
-  })
-
-  it('approval opens the profile, emails the owner and writes an audit row', async () => {
-    const res = await t.api('POST', `/api/support/profiles/${profileId}/approve`, {
-      token: agent,
-      body: { note: 'Strong portfolio' },
-    })
-    expect(res.status).toBe(200)
-    expect(res.body.profile.status).toBe('approved')
-    expect(t.mailer.last()?.subject).toContain('Welcome')
-    expect(t.mailer.last()?.to).toBe('applicant@example.com')
-    // approval is on the profile; the user gets no platform role
-    const me = await t.api('GET', '/api/auth/me', { token: applicant })
-    expect(me.body.user.roles).toEqual([])
-    expect(me.body.user.profiles[0].status).toBe('approved')
-    const audit = await t.db.query.auditLog.findMany({ where: { profileId } })
-    expect(audit.map((a) => a.action)).toContain('profile.approve')
-    expect(
-      (
-        await t.api('POST', `/api/support/profiles/${profileId}/approve`, {
-          token: agent,
-          body: {},
-        })
-      ).status,
-    ).toBe(409)
   })
 
   it('connects Stripe and reflects onboarding completion from the webhook', async () => {
@@ -161,35 +166,6 @@ describe('teacher onboarding', () => {
     const profile = await t.api('GET', teach('/profile'), { token: applicant })
     expect(profile.body.profile.payout).toMatchObject({ status: 'active', chargesEnabled: true })
     expect(profile.body.profile.actingAsStaff).toBe(false)
-  })
-
-  it('rejects with a reason and allows a re-application', async () => {
-    const other = (await t.signIn('second@example.com', 'teach')).token as string
-    const applied = await t.api('POST', '/api/teach/apply', {
-      token: other,
-      body: { ...application, displayName: 'Second Teacher' },
-    })
-    const id = applied.body.profile.id
-    expect(
-      (
-        await t.api('POST', `/api/support/profiles/${id}/reject`, {
-          token: agent,
-          body: { reason: 'short' },
-        })
-      ).status,
-    ).toBe(400)
-    const rejected = await t.api('POST', `/api/support/profiles/${id}/reject`, {
-      token: agent,
-      body: { reason: 'Please add a teaching sample video.' },
-    })
-    expect(rejected.body.profile.status).toBe('rejected')
-    expect(rejected.body.profile.reviewNote).toContain('teaching sample')
-    const again = await t.api('POST', '/api/teach/apply', {
-      token: other,
-      body: { ...application, displayName: 'Second Teacher' },
-    })
-    // the same profile goes back to "applied": a person has one personal profile
-    expect(again.body.profile).toMatchObject({ id, status: 'applied', reviewNote: null })
   })
 
   it('only super admins change commission or roles', async () => {
@@ -246,7 +222,10 @@ describe('teacher onboarding', () => {
     })
     expect(detail.body.payoutAccounts).toHaveLength(1)
     expect(detail.body.payoutAccounts[0]).toMatchObject({ status: 'active', chargesEnabled: true })
-    expect(detail.body.courses).toEqual([])
+    expect(detail.body.courses.map((c: { status: string }) => c.status).sort()).toEqual([
+      'draft',
+      'live',
+    ])
     expect(detail.body.earnings).toMatchObject({ paymentCount: 0, netCents: 0 })
     const commissionAudit = await t.db.query.auditLog.findMany({ where: { profileId } })
     expect(commissionAudit.map((a) => a.action)).toContain('profile.commission')

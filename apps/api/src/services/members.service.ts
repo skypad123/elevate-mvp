@@ -136,17 +136,17 @@ export class MembersService {
     }
   }
 
-  async list(actor: ProfileActor): Promise<MembersView> {
+  async list(profileId: string): Promise<MembersView> {
     const { db } = this.deps
-    await this.expireOverdue(actor.profileId)
+    await this.expireOverdue(profileId)
     const members = await db.query.profileMemberships.findMany({
-      where: { profileId: actor.profileId },
+      where: { profileId: profileId },
       with: { user: true, adder: true },
       orderBy: { createdAt: 'asc' },
     })
     const invitations = await db.query.profileInvitations.findMany({
       where: {
-        profileId: actor.profileId,
+        profileId: profileId,
         status: { in: ['pending', 'awaiting_confirmation'] },
       },
       with: { inviter: true, accepter: true },
@@ -312,7 +312,7 @@ export class MembersService {
       profileId: actor.profileId,
       metadata: { email: invitation.email, role: invitation.role },
     })
-    return this.list(actor)
+    return this.list(actor.profileId)
   }
 
   /** Finds an invitation by its link token and applies expiry to it. */
@@ -530,7 +530,7 @@ export class MembersService {
         cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the profile' },
       }),
     )
-    return this.list(actor)
+    return this.list(actor.profileId)
   }
 
   /** The owner removes anyone; a manager removes writers only. */
@@ -547,7 +547,7 @@ export class MembersService {
       profileId: actor.profileId,
       metadata: { email: membership.user.email, role: membership.role },
     })
-    return this.list(actor)
+    return this.list(actor.profileId)
   }
 
   /** A manager or writer removes their own membership. The owner cannot leave. */
@@ -626,6 +626,6 @@ export class MembersService {
         }),
       )
     }
-    return this.list(actor)
+    return this.list(actor.profileId)
   }
 }

@@ -1,19 +1,12 @@
 /** Support's company card and legal-name check. */
 export const supportCompanyEn = {
-  // The Company card on a corporate profile: the company's details and Support's check of them.
+  // The Company card on a corporate profile: the company's details as its owner gave them.
   // Its Legal name, UEN and Legal form rows use the shared `company.*` and `entityType.*` keys.
-  'companyCard.title': 'Company documents',
-  // Where Support's check of the company stands, by check status: `.label` is the badge beside
-  // the title, `.description` the line under the title
-  'companyCard.check.pending.label': 'Not checked yet',
-  'companyCard.check.pending.description':
-    'Compare these details with the business profile before you approve. Approving records the company as verified.',
-  'companyCard.check.verified.label': 'Verified',
-  'companyCard.check.verified.description':
-    'Checked against the business profile when the application was approved.',
-  'companyCard.check.rejected.label': 'Rejected',
-  'companyCard.check.rejected.description':
-    'The application was rejected. Its owner can correct it and send it again.',
+  'companyCard.title': 'Company',
+  // Under the title
+  'companyCard.description':
+    'As its owner stated it. Elevate does not compare it with the company register.',
+  // The rows below are for companies from when Support still decided (ADR 017), and only when set.
   // Label of the date on which Support checked the company
   'companyCard.checked': 'Checked',
   // The value beside that label when it is known who checked: {name} is that staff member's
@@ -23,18 +16,16 @@ export const supportCompanyEn = {
   'companyCard.rejectionReason': 'Rejection reason',
   // Label of the registry document the company uploaded (its business profile from ACRA)
   'companyCard.registryDocument': 'Business profile',
-  // Shown in place of the document when the company has none
-  'companyCard.registryDocument.none': 'None on file. Only the seeded demo companies have none.',
 
-  // The Legal-name check card on an approved corporate profile: the legal name Stripe holds for
-  // the company's account, beside the company Support approved
+  // The Legal-name check card on an open corporate profile: the legal name Stripe holds for
+  // the company's account, beside the company on the profile
   'nameCheck.title': 'Legal-name check',
   'nameCheck.description':
-    'A company is paid only when the legal name on its Stripe account is the company approved here.',
+    'Compare the legal name on the company’s Stripe account with this company. Payments do not wait for it, but a recorded mismatch stops them.',
   // Badge beside the title: where the check stands
   'nameCheck.state.match': 'Names match',
   'nameCheck.state.mismatch': 'Names do not match',
-  'nameCheck.state.waiting': 'Waiting for a check',
+  'nameCheck.state.waiting': 'Not checked',
   'nameCheck.state.notStarted': 'Not started',
   // Shown instead of the two names while the company has no Stripe account
   'nameCheck.notStarted':
@@ -49,7 +40,7 @@ export const supportCompanyEn = {
   // Link under the Stripe name, after the account's id: opens the account in the Stripe dashboard
   'nameCheck.openInStripe': 'Open in Stripe',
   // Caption of the box with the company's legal name; its UEN is under it (`company.uenValue`)
-  'nameCheck.companyName': 'The company approved here',
+  'nameCheck.companyName': 'The company on this profile',
 
   // The field for the name as read in the Stripe dashboard, shown when Stripe's API gave none
   'nameCheck.dashboardName': 'Legal name shown in the Stripe dashboard',
@@ -75,12 +66,13 @@ export const supportCompanyEn = {
   'nameCheck.record.checkAgain':
     'Check again when the owner says the Stripe account has been corrected.',
   'nameCheck.record.none': 'No check is recorded yet.',
-  // Second, what that means for the company's payout account
+  // Second, what that means for the company's payout account: it can be paid; Stripe does not allow
+  // charges; Stripe does, but a mismatch is on record
   'nameCheck.account.active': 'The account is active, so the company’s courses can be bought.',
   'nameCheck.account.chargesOff':
-    'Stripe has not enabled charges for this account. A match recorded now takes effect when it does.',
+    'Stripe has not enabled charges for this account, so the company cannot be paid yet.',
   'nameCheck.account.chargesOn':
-    'Stripe has enabled charges. The account becomes active when a match is recorded.',
+    'The mismatch stops the company’s payments until a match is recorded.',
   // Joins the two: {first} is a `nameCheck.record.*` sentence, {second} a `nameCheck.account.*` one
   'nameCheck.sentences': '{first} {second}',
 
@@ -93,7 +85,7 @@ export const supportCompanyEn = {
   // The dialog that records a match
   'nameCheck.matchDialog.title': 'Record that the names match?',
   'nameCheck.matchDialog.description':
-    'Learners can pay this company once Stripe has enabled charges. The check is recorded under your name.',
+    'The check is recorded under your name. If a mismatch was on record, it no longer stops payments.',
   // Label of the company's legal name, under the Stripe account's (`stripe.account`)
   'nameCheck.matchDialog.company': 'Company',
   // Button
@@ -111,7 +103,7 @@ export const supportCompanyEn = {
   // Toasts once a decision is recorded: the title, then the description under it
   'nameCheck.toast.match': 'Match recorded',
   // The payout account is active now
-  'nameCheck.toast.match.active': 'The company can now be paid.',
+  'nameCheck.toast.match.active': 'The company can be paid.',
   // Stripe has not enabled charges yet
   'nameCheck.toast.match.waiting': 'The company can be paid as soon as Stripe enables charges.',
   'nameCheck.toast.mismatch': 'Mismatch recorded',

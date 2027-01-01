@@ -91,7 +91,7 @@ describe('classOnSale', () => {
         onSale({ payoutAccount: { payoutMode: 'manual', leaveRequestedAt: null, payable: false } }),
         'account_not_payable',
       ],
-      [onSale({ course: { status: 'pending_review' } }), 'course_not_on_sale'],
+      [onSale({ course: { status: 'draft' } }), 'course_not_on_sale'],
     ]
     for (const [input, reason] of cases) expect(classOnSale(input), reason).toBe(reason)
     expect(new Set(cases.map(([, reason]) => reason))).toEqual(new Set(NOT_ON_SALE_REASONS))

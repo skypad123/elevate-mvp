@@ -1,6 +1,7 @@
-import { Card, CardHeader, DescriptionList, PageHeader } from '@elevate/web-ui'
+import { Card, CardHeader, DescriptionList, PageHeader, WithAside } from '@elevate/web-ui'
 import { usePortalAuth } from '@elevate/web-ui/portal'
 import { PreferencesCard, useT } from '@elevate/web-ui/preferences'
+import { StaffCard } from './settings-staff'
 
 export function SettingsPage() {
   const { user } = usePortalAuth()
@@ -13,18 +14,22 @@ export function SettingsPage() {
         title={t('settings.support.title')}
         description={t('settings.support.description')}
       />
-      <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+      <WithAside
+        aside={
+          <Card as="section">
+            <CardHeader title={t('account.title')} />
+            <DescriptionList
+              items={[
+                { label: t('account.email'), value: user?.email },
+                { label: t('account.role'), value: role },
+              ]}
+            />
+          </Card>
+        }
+      >
         <PreferencesCard />
-        <Card as="section" className="self-start">
-          <CardHeader title={t('account.title')} />
-          <DescriptionList
-            items={[
-              { label: t('account.email'), value: user?.email },
-              { label: t('account.role'), value: role },
-            ]}
-          />
-        </Card>
-      </div>
+        <StaffCard />
+      </WithAside>
     </>
   )
 }

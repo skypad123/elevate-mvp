@@ -26,6 +26,6 @@ export const portalAuthZh = {
   'portalAuth.verify.requestNew': '重新获取链接',
   'portalAuth.verify.back': '返回首页',
 
-  'portalAuth.blurb.teach': '编写课程、提交审核，并通过 Stripe 收款。',
-  'portalAuth.blurb.support': '内部工具：审核课程、批准教师、管理付款。',
+  'portalAuth.blurb.teach': '编写课程、发布课程，并通过 Stripe 收款。',
+  'portalAuth.blurb.support': '内部工具：查找教学机构、用户和付款。',
 } satisfies Record<keyof typeof portalAuthEn, string>

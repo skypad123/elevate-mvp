@@ -27,28 +27,13 @@ import { type ReactNode, useState } from 'react'
 import { api } from '../lib/api'
 import { profileKeys, useNameCheck } from '../lib/queries'
 
-/** The badge colour of each check status. Its words are `companyCard.check.<status>.*`. */
-const CHECK_TONE: Record<SupportLegalEntity['checkStatus'], StatusTone> = {
-  pending: 'warning',
-  verified: 'success',
-  rejected: 'danger',
-}
-
-/** The registered company behind a corporate profile, and the document it is checked against. */
+/** The registered company behind a corporate profile, as its owner stated it. */
 export function CompanyCard({ entity }: { entity: SupportLegalEntity }) {
   const t = useT()
   const formatDate = useFormatDate()
   return (
     <Card as="section">
-      <CardHeader
-        title={t('companyCard.title')}
-        description={t(`companyCard.check.${entity.checkStatus}.description`)}
-        action={
-          <Badge tone={CHECK_TONE[entity.checkStatus]}>
-            {t(`companyCard.check.${entity.checkStatus}.label`)}
-          </Badge>
-        }
-      />
+      <CardHeader title={t('companyCard.title')} description={t('companyCard.description')} />
       <DescriptionList
         items={[
           { label: t('company.legalName'), value: entity.legalName },
@@ -70,14 +55,14 @@ export function CompanyCard({ entity }: { entity: SupportLegalEntity }) {
           ...(entity.rejectionReason
             ? [{ label: t('companyCard.rejectionReason'), value: entity.rejectionReason }]
             : []),
-          {
-            label: t('companyCard.registryDocument'),
-            value: entity.registryDocument ? (
-              <MediaPreview api={api} assetId={entity.registryDocument.id} />
-            ) : (
-              t('companyCard.registryDocument.none')
-            ),
-          },
+          ...(entity.registryDocument
+            ? [
+                {
+                  label: t('companyCard.registryDocument'),
+                  value: <MediaPreview api={api} assetId={entity.registryDocument.id} />,
+                },
+              ]
+            : []),
         ]}
       />
     </Card>
@@ -86,7 +71,7 @@ export function CompanyCard({ entity }: { entity: SupportLegalEntity }) {
 
 /**
  * The legal-name check on a company's Stripe account: the name Stripe holds, beside the company
- * that was approved. The company is paid only after someone on the team records that they match.
+ * on the profile. Payments do not wait for it (ADR 017); a recorded mismatch stops them.
  */
 export function NameCheckCard({
   profileId,
@@ -100,13 +85,13 @@ export function NameCheckCard({
   const started = !!account?.stripeAccountId
   const query = useNameCheck(profileId, started)
   const verified = !!account?.nameVerifiedAt
-  const mismatched = !verified && query.data?.lastDecision?.match === false
+  const mismatched = !!account?.nameMismatchAt
   const state: { label: string; tone: StatusTone } = verified
     ? { label: t('nameCheck.state.match'), tone: 'success' }
     : mismatched
       ? { label: t('nameCheck.state.mismatch'), tone: 'danger' }
       : started
-        ? { label: t('nameCheck.state.waiting'), tone: 'warning' }
+        ? { label: t('nameCheck.state.waiting'), tone: 'neutral' }
         : { label: t('nameCheck.state.notStarted'), tone: 'neutral' }
 
   return (
@@ -155,8 +140,8 @@ function NameComparison({ profileId, check }: { profileId: string; check: NameCh
   const source: NameCheckDecision['source'] = check.stripeLegalName === null ? 'dashboard' : 'api'
   const stripeName = source === 'api' ? check.stripeLegalName : dashboardName.trim() || null
   const verified = check.nameVerifiedAt !== null
-  // A mismatch lives only in the audit log, so it is shown here until a match replaces it.
-  const mismatch = !verified && check.lastDecision?.match === false ? check.lastDecision : null
+  // Shown with its note, which only the audit log keeps, until a match replaces it.
+  const mismatch = check.nameMismatchAt && !check.lastDecision?.match ? check.lastDecision : null
   const noteTooShort = note.trim().length < 10
   // The paragraph under the names: what is recorded, then what that means for the account.
   const recorded = verified

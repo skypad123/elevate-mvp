@@ -126,7 +126,7 @@ describe('staff acting in Teach', () => {
         body: { priceCents: 100 },
       }),
       await t.api('DELETE', teach(`/courses/${fixture.courseId}`), { token: staff }),
-      await t.api('POST', teach(`/courses/${fixture.courseId}/submit`), { token: staff }),
+      await t.api('POST', teach(`/courses/${fixture.courseId}/publish`), { token: staff }),
       await t.api('POST', teach('/courses'), {
         token: staff,
         body: { title: 'A course by staff', category: 'craft-making' },
@@ -157,16 +157,6 @@ describe('staff acting in Teach', () => {
     const actions = (await staffAudit()).map((row) => row.action)
     expect(actions).toContain('staff.PATCH /teach/profiles/:profileId/artefacts/:id')
     expect(actions).toContain('staff.PATCH /teach/profiles/:profileId/profile')
-  })
-
-  it('leaves a course under review locked for staff as for the owner', async () => {
-    const pending = await t.createCourse(profileId, { status: 'pending_review' })
-    const res = await t.api('PATCH', teach(`/lessons/${pending.lessonA}`), {
-      token: staff,
-      body: { title: 'Not while it is under review' },
-    })
-    expect(res.status).toBe(409)
-    expect(res.body.error.code).toBe('course_locked')
   })
 
   it("reads a class's plan and is refused its joining details and every plan write", async () => {

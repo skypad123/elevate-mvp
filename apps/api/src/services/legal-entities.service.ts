@@ -27,14 +27,13 @@ export function legalEntityView(entity: LegalEntityRow): LegalEntityView {
     entityType: entity.entityType,
     checkStatus: entity.checkStatus,
     rejectionReason: entity.rejectionReason,
-    registryDocumentMediaId: entity.registryDocumentMediaId,
   }
 }
 
 /**
- * The registered company behind a corporate profile, and the two things Support checks about it:
- * the company against its registry document (when the application is reviewed), and the legal
- * name on its Stripe account against the company (before its payout account can be paid).
+ * The registered company behind a corporate profile, as its owner stated it, and the one thing
+ * Support can check about it: the legal name on its Stripe account against the company. Nothing
+ * waits for that check; a recorded mismatch stops the company's payments.
  */
 export class LegalEntitiesService {
   private readonly media: MediaService
@@ -56,16 +55,6 @@ export class LegalEntitiesService {
         'A company with this UEN already has a profile on Elevate. Contact Elevate Support if that is your company.',
       )
     }
-  }
-
-  /** The registry document is a finished `document` upload of the applicant's own. */
-  async assertRegistryDocument(user: SessionUser, mediaId: string): Promise<void> {
-    const asset = await this.deps.db.query.mediaAssets.findFirst({ where: { id: mediaId } })
-    if (!asset || asset.uploaderId !== user.id) throw errors.notFound('Registry document')
-    if (asset.kind !== 'document')
-      throw errors.badRequest('wrong_kind', 'The registry document must be a PDF')
-    if (asset.status !== 'ready')
-      throw errors.conflict('asset_not_ready', 'That file has not finished uploading')
   }
 
   async supportView(entity: LegalEntityRow): Promise<SupportLegalEntity> {
@@ -132,13 +121,14 @@ export class LegalEntitiesService {
       chargesEnabled: account.chargesEnabled,
       nameVerifiedAt: account.nameVerifiedAt?.toISOString() ?? null,
       nameVerifiedBy: verifier?.email ?? null,
+      nameMismatchAt: account.nameMismatchAt?.toISOString() ?? null,
       lastDecision: await this.lastDecision(account.id),
     }
   }
 
   /**
-   * The newest decision for a payout account, from the audit log: the only place a mismatch and
-   * its note are kept, so the next person to open the check sees what was already said.
+   * The newest decision for a payout account, from the audit log: the only place the note of a
+   * mismatch is kept, so the next person to open the check sees what was already said.
    */
   private async lastDecision(payoutAccountId: string): Promise<NameCheckRecord | null> {
     const { db } = this.deps
@@ -167,11 +157,11 @@ export class LegalEntitiesService {
   }
 
   /**
-   * Records whether the legal name on the company's Stripe account matches the company Elevate
-   * approved. It needs no particular Stripe state: a match recorded before Stripe enables charges
-   * activates the account when charges arrive. A mismatch keeps the account, or puts it back, in
-   * `onboarding`, and the owner is told why. The audit entry holds both names as they were seen
-   * and where the Stripe name was read: from Stripe's API, or typed in from the Stripe dashboard.
+   * Records whether the legal name on the company's Stripe account matches the company on the
+   * profile. It needs no particular Stripe state. A mismatch keeps the account, or puts it back, in
+   * `onboarding` until a match is recorded, and the owner is told why. The audit entry holds both
+   * names as they were seen and where the Stripe name was read: from Stripe's API, or typed in from
+   * the Stripe dashboard.
    */
   async decideNameCheck(
     staff: SessionUser,
@@ -189,8 +179,9 @@ export class LegalEntitiesService {
     }
     // Stripe's flags were just read, so the account is re-evaluated against them, not a stale copy.
     const updated = await this.connect.applyAccountState(account, live, {
-      verifiedBy: decision.match ? staff.id : null,
-      verifiedAt: decision.match ? this.deps.now() : null,
+      match: decision.match,
+      by: staff.id,
+      at: this.deps.now(),
     })
     await recordAudit(this.deps, {
       actorId: staff.id,
@@ -217,20 +208,20 @@ export class LegalEntitiesService {
           to: profile.owner.email,
           title: `The legal name on ${profile.displayName}'s Stripe account does not match`,
           paragraphs: [
-            `We compared the legal name on the Stripe account with the company we approved, ${entity.legalName} (UEN ${entity.uen}). They do not match, so learners cannot pay for this profile's courses yet.`,
+            `We compared the legal name on the Stripe account with the company on this profile, ${entity.legalName} (UEN ${entity.uen}). They do not match, so learners cannot pay for this profile's courses for now.`,
             `Reviewer note: ${decision.note ?? ''}`,
             'Correct the company details in Stripe, then reply to this email and we will check again.',
           ],
           cta: settings,
         }),
       )
-    } else if (updated.status === 'active' && account.status !== 'active') {
+    } else if (updated.status === 'active' && account.nameMismatchAt) {
       await mailer.send(
         simpleEmail({
           to: profile.owner.email,
-          title: `${profile.displayName} can now be paid`,
+          title: `${profile.displayName} can be paid again`,
           paragraphs: [
-            `The legal name on the Stripe account is ${entity.legalName}, the company we approved. Learners can now buy this profile's courses.`,
+            `The legal name on the Stripe account is ${entity.legalName}, the company on this profile. Learners can buy this profile's courses again.`,
           ],
           cta: settings,
         }),

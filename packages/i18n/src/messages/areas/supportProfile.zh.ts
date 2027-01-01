@@ -6,13 +6,11 @@ import type { supportProfileEn } from './supportProfile.en'
 export const supportProfileZh = {
   'profileDetail.loadError': '无法加载此档案',
 
-  'profileDetail.back': '教学档案',
+  'profileDetail.back': '教学机构',
   'profileDetail.eyebrow.personal': '个人档案',
   'profileDetail.eyebrow.corporate': '公司档案',
   'profileDetail.ownedBy': '所有者：{email}',
   'profileDetail.openInTeach': '在 Teach 中打开',
-  'profileDetail.reject': '拒绝',
-  'profileDetail.approve': '批准',
 
   'profileDetail.stat.courses': '课程',
   'profileDetail.stat.courses.live': '{count} 门已上线',
@@ -20,23 +18,26 @@ export const supportProfileZh = {
   'profileDetail.stat.sales.hint': '付费报名数',
   'profileDetail.stat.netEarnings': '净收入',
   'profileDetail.stat.netEarnings.hint': '已扣除 Stripe 手续费、佣金和退款',
-  'profileDetail.stat.applied': '申请日期',
+  'profileDetail.stat.applied': '开放日期',
 
-  'profileDetail.application.title': '申请',
-  'profileDetail.application.applied': '申请于 {applied}',
-  'profileDetail.application.appliedReviewed': '申请于 {applied} · 审核于 {reviewed}',
+  'profileDetail.application.title': '简介',
   'profileDetail.application.credentials': '资质',
-  'profileDetail.application.reviewNote': '审核意见',
+  'profileDetail.application.reviewNote': '过去的审核意见',
 
   'profileDetail.sample.title': '教学示例',
-  'profileDetail.sample.none': '未提供示例。',
 
   'profileDetail.courses.title': '课程',
-  'profileDetail.courses.description': '打开课程，以审核者的身份查看其内容。',
+  'profileDetail.courses.description': '打开课程即可查看全部内容。只有该机构可以修改或发布课程。',
   'profileDetail.courses.empty': '此档案还没有课程。',
   'profileDetail.courses.column.course': '课程',
   'profileDetail.courses.column.price': '价格',
   'profileDetail.courses.column.enrolled': '报名人数',
+  'profileDetail.members.title': '成员',
+  'profileDetail.members.description': '参与课程工作的管理员和撰稿人，由该机构自行邀请和移除。',
+  'profileDetail.members.empty': '除所有者外没有其他成员。',
+  'profileDetail.members.column.person': '用户',
+  'profileDetail.members.column.added': '添加日期',
+  'profileDetail.members.invited': '邀请于 {date}',
 
   'profileDetail.owner.title': '所有者',
   'profileDetail.owner.description': '唯一持有此档案的人。',
@@ -57,7 +58,8 @@ export const supportProfileZh = {
   'profileDetail.payout.enabled': '已启用',
   'profileDetail.payout.notEnabled': '未启用',
   'profileDetail.payout.legalName.matched': '已于 {date}核对一致',
-  'profileDetail.payout.legalName.notChecked': '尚未核对一致，见法定名称核对',
+  'profileDetail.payout.legalName.mismatch': '不一致，记录于 {date}',
+  'profileDetail.payout.legalName.notChecked': '未核对',
   'profileDetail.payout.activeSince': '启用日期',
   'profileDetail.payout.firstActive': '首次启用日期',
 
@@ -68,27 +70,12 @@ export const supportProfileZh = {
   'profileDetail.commission.superAdminOnly': '只有超级管理员可以修改佣金。',
   'profileDetail.commission.updated': '佣金已更新',
 
-  'profileDetail.approve.title': '批准此档案？',
-  'profileDetail.approve.description.personal':
-    '所有者可以立即连接 Stripe 并创建课程，同时会收到一封邮件。',
-  'profileDetail.approve.description.corporate':
-    '批准后，系统会记录您已对照商业档案核对过 {legalName}（UEN {uen}）。所有者随后可以连接公司的 Stripe 账户，并会收到一封邮件。',
-  'profileDetail.approve.note': '内部备注（选填）',
-  'profileDetail.approve.done': '档案已批准',
-
-  'profileDetail.reject.title': '拒绝此申请',
-  'profileDetail.reject.description': '原因会通过邮件发送给所有者。对方可以修改申请后重新提交。',
-  'profileDetail.reject.reason': '原因（将发送给所有者）',
-  'profileDetail.reject.done': '申请已拒绝',
-
-  'profileDetail.next.applied': '下一步：审核申请，然后批准或拒绝。',
-  'profileDetail.next.rejected': '已拒绝。所有者可以修改申请后重新提交。',
-  'profileDetail.next.noStripe': '下一步：所有者连接 Stripe。在此之前，课程无法购买。',
+  'profileDetail.next.rejected':
+    '未开放。此机构曾被支持团队拒绝，当时机构还不能自行开放；其所有者可以在 Teach 中开放。',
+  'profileDetail.next.noStripe': '学员暂时无法购买其课程：所有者尚未连接 Stripe。',
   'profileDetail.next.chargesOff': '正在等待 Stripe 为该账户启用收款功能。',
-  'profileDetail.next.nameCheck': '下一步：完成下方的法定名称核对。',
-  'profileDetail.approveAnyway': '仍然批准',
-  'profileDetail.reject.reason.hint':
-    '至少 10 个字符（已输入 {count} 个）。所有者会通过邮件收到此内容。',
+  'profileDetail.next.nameCheck':
+    '学员无法付款：Stripe 账户上的法定名称被记录为另一家公司。请查看下方的法定名称核对。',
   'profileDetail.commission.invalid': '请输入 0 到 50% 之间的比例。',
   'profileDetail.commission.confirm.title': '要将佣金改为 {rate} 吗？',
   'profileDetail.commission.confirm.description':

@@ -13,6 +13,8 @@ export const siteAddressEn = {
     'Use small letters, numbers and single hyphens, with no hyphen at either end.',
   'siteAddress.problem.reserved': 'Elevate keeps this name for itself. Choose another one.',
   'siteAddress.taken': 'Another profile already has that address. Choose another one.',
+  // The name of the profile has no letters an address can use, so one has to be typed
+  'siteAddress.needed': 'Choose an address for the course site.',
 
   // The card in Teach's settings and on Support's profile page
   'siteAddress.card.title': 'Course site',
@@ -25,9 +27,8 @@ export const siteAddressEn = {
   'siteAddress.changeNote':
     'Need a different address? Contact Elevate Support. Links to the old one stop working.',
 
-  // Support: before approval, {address} is the name that was asked for
-  'siteAddress.support.asked': 'Asked for: {address}. The site opens when the profile is approved.',
-  'siteAddress.support.none': 'None asked for. You choose one when you approve the profile.',
+  // Support, for a closed profile
+  'siteAddress.support.none': 'No site while the profile is closed.',
   'siteAddress.support.change': 'Change address',
   'siteAddress.support.change.title': 'Change the course site address',
   'siteAddress.support.change.warning':

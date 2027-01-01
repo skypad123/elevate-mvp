@@ -1,18 +1,11 @@
+import { type PersonalApplication, type ProfileView, suggestSiteSlug } from '@elevate/core'
 import {
-  type MediaAssetView,
-  type PersonalApplication,
-  type ProfileView,
-  suggestSiteSlug,
-} from '@elevate/core'
-import {
-  Badge,
   Button,
   Card,
   EmptyState,
   Eyebrow,
   focusFirstInvalid,
   Input,
-  MediaUploader,
   Skeleton,
   Textarea,
   useToast,
@@ -36,8 +29,8 @@ import { useProfileView } from '../lib/profile'
 import { learnerUrl, profilePath } from '../lib/urls'
 
 /**
- * The application for a personal profile: one person teaching under their own name. A person has
- * one, so this page creates it, or reopens it while it is still under review or was rejected.
+ * The form that opens a personal profile: one person teaching under their own name. A person has
+ * one, so this page creates it, or opens the one that is still closed (ADR 017).
  */
 export function ApplyPage() {
   const { user } = usePortalAuth()
@@ -46,7 +39,7 @@ export function ApplyPage() {
   const t = useT()
   const errorMessage = useErrorMessage()
   if (personal?.status === 'approved') return <Navigate to={profilePath(personal.id)} replace />
-  // Wait for the earlier answers before showing the form, so it opens filled in. If they cannot be
+  // Wait for a closed profile's answers before showing the form, so it opens filled in. If they cannot be
   // read, say so rather than opening an empty form that would replace them.
   if (personal && existing.isPending) return <Skeleton className="h-96 w-full" />
   if (personal && existing.isError)
@@ -62,10 +55,10 @@ export function ApplyPage() {
         }
       />
     )
-  return <ApplicationForm key={existing.data?.id ?? 'new'} existing={existing.data ?? null} />
+  return <ProfileForm key={existing.data?.id ?? 'new'} existing={existing.data ?? null} />
 }
 
-function ApplicationForm({ existing }: { existing: ProfileView | null }) {
+function ProfileForm({ existing }: { existing: ProfileView | null }) {
   const { user, refreshUser } = usePortalAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -76,11 +69,7 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
     displayName: existing?.displayName ?? user?.name ?? '',
     headline: existing?.headline ?? '',
     bio: existing?.bio ?? '',
-    credentials: existing?.credentials ?? '',
-    teachingSampleUrl: existing?.teachingSampleUrl ?? undefined,
-    teachingSampleMediaId: existing?.teachingSampleMediaId ?? undefined,
   })
-  const [sample, setSample] = useState<MediaAssetView | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   // The address follows the name until the person types one of their own.
   const [typedAddress, setTypedAddress] = useState<string | null>(existing?.siteSlug ?? null)
@@ -93,21 +82,14 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (siteSlug.trim() && siteAddressProblem(siteSlug)) {
+    if (siteAddressProblem(siteSlug)) {
       focusFirstInvalid(formRef.current)
       return
     }
     setBusy(true)
     setErrors({})
     try {
-      const body: PersonalApplication = {
-        ...form,
-        siteSlug: siteSlug.trim() || undefined,
-        teachingSampleUrl: form.teachingSampleUrl?.trim()
-          ? form.teachingSampleUrl.trim()
-          : undefined,
-        teachingSampleMediaId: sample?.id ?? form.teachingSampleMediaId,
-      }
+      const body: PersonalApplication = { ...form, siteSlug }
       const { profile } = await unwrap(await api.teach.apply.$post({ json: body }))
       queryClient.setQueryData(teachKeys.profile(profile.id), profile)
       await refreshUser()
@@ -116,12 +98,13 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
         title: t('personalApply.sent.title'),
         description: t('personalApply.sent.description'),
       })
-      // The profile's own page shows the application status until it is approved.
       navigate(profilePath(profile.id), { replace: true })
     } catch (error) {
       const fields = fieldErrors(error)
       if (error instanceof ApiError && error.code === 'site_address_taken')
         fields.siteSlug = t('siteAddress.taken')
+      if (error instanceof ApiError && error.code === 'site_address_needed')
+        fields.siteSlug = t('siteAddress.needed')
       setErrors(fields)
       focusFirstInvalid(formRef.current)
       if (Object.keys(fields).length === 0)
@@ -135,14 +118,10 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
     }
   }
 
-  const isResubmission = existing?.status === 'rejected'
-
   return (
     <div className="space-y-8 animate-rise">
       <div className="space-y-3">
-        <Eyebrow>
-          {t(isResubmission ? 'personalApply.eyebrow.reapply' : 'personalApply.eyebrow.apply')}
-        </Eyebrow>
+        <Eyebrow>{t('personalApply.eyebrow')}</Eyebrow>
         <h1 className="text-display text-ink">{t('personalApply.title')}</h1>
         <p className="max-w-2xl text-body-lg text-ink-secondary">{t('personalApply.intro')}</p>
         {existing ? null : (
@@ -156,14 +135,6 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
             })}
           </p>
         )}
-        {isResubmission && existing?.reviewNote ? (
-          <div className="rounded-card border border-warning bg-warning-tint p-4 text-small text-ink">
-            <p className="mb-1 flex items-center gap-2 font-semibold">
-              <Badge tone="warning">{t('personalApply.reviewerNote')}</Badge>
-            </p>
-            {existing.reviewNote}
-          </div>
-        ) : null}
       </div>
 
       <form ref={formRef} onSubmit={submit} className="space-y-6">
@@ -201,45 +172,7 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
             onChange={setTypedAddress}
             learnerUrl={learnerUrl()}
             error={errors.siteSlug}
-          />
-        </Card>
-
-        <Card as="section" className="space-y-5">
-          <h2 className="text-h2 text-ink">{t('personalApply.experience.title')}</h2>
-          <Textarea
-            label={t('personalApply.credentials')}
-            hint={t('personalApply.credentials.hint')}
-            value={form.credentials}
-            onChange={set('credentials')}
-            error={errors.credentials}
             required
-            rows={5}
-          />
-        </Card>
-
-        <Card as="section" className="space-y-5">
-          <div>
-            <h2 className="text-h2 text-ink">{t('personalApply.sample.title')}</h2>
-            <p className="mt-1 text-small text-ink-secondary">{t('personalApply.sample.intro')}</p>
-          </div>
-          <MediaUploader
-            api={api}
-            kind="video"
-            value={sample}
-            onChange={setSample}
-            label={t('personalApply.sample.upload')}
-            hint={t('personalApply.sample.upload.hint')}
-          />
-          {existing?.teachingSampleMediaId && !sample ? (
-            <p className="text-small text-ink-tertiary">{t('personalApply.sample.kept')}</p>
-          ) : null}
-          <Input
-            label={t('personalApply.sample.link')}
-            placeholder={t('personalApply.sample.link.placeholder')}
-            value={form.teachingSampleUrl ?? ''}
-            onChange={set('teachingSampleUrl')}
-            error={errors.teachingSampleUrl}
-            type="url"
           />
         </Card>
 
@@ -256,7 +189,7 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
             iconRight={ArrowRight}
             className="shrink-0"
           >
-            {t(isResubmission ? 'personalApply.submit.reapply' : 'personalApply.submit.apply')}
+            {t('personalApply.submit')}
           </Button>
         </div>
       </form>

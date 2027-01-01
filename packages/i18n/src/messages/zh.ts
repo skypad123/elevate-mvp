@@ -60,6 +60,7 @@ import { supportCompanyZh } from './areas/supportCompany.zh'
 import { supportProfileZh } from './areas/supportProfile.zh'
 import { supportProfilesZh } from './areas/supportProfiles.zh'
 import { supportRecoveryZh } from './areas/supportRecovery.zh'
+import { supportStaffZh } from './areas/supportStaff.zh'
 import { teachSettingsZh } from './areas/teachSettings.zh'
 import { teachShellZh } from './areas/teachShell.zh'
 import { uiZh } from './areas/ui.zh'
@@ -81,6 +82,7 @@ export const zhAreas: readonly Readonly<Record<string, string>>[] = [
   applicationZh,
   changesZh,
   supportProfilesZh,
+  supportStaffZh,
   supportProfileZh,
   siteAddressZh,
   siteBrandingZh,
@@ -114,6 +116,7 @@ export const zh: Partial<Messages> = {
   ...applicationZh,
   ...changesZh,
   ...supportProfilesZh,
+  ...supportStaffZh,
   ...supportProfileZh,
   ...siteAddressZh,
   ...siteBrandingZh,

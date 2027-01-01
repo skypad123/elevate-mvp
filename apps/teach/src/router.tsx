@@ -3,7 +3,7 @@ import { createBrowserRouter } from 'react-router'
 import { api } from './lib/api'
 import { ProfileProvider } from './lib/profile'
 import { ApplyPage } from './routes/apply'
-import { CorporateApplyPage, CorporateReapplyPage } from './routes/apply-corporate'
+import { CorporateApplyPage, CorporateReopenPage } from './routes/apply-corporate'
 import { CodeScreen } from './routes/classes/code-screen'
 import { ClassDetailPage } from './routes/classes/detail'
 import { ClassFormPage } from './routes/classes/form'
@@ -23,7 +23,7 @@ import { StripeRefresh, StripeReturn } from './routes/stripe'
 
 /**
  * A few pages sit outside a profile: the home redirect, the start page for someone on no profile,
- * the application forms, and the page an invitation link opens (the invitee is not on the profile
+ * the forms that open a profile, and the page an invitation link opens (the invitee is not on the profile
  * yet, and may not be signed in).
  * Everything else is under `/p/:profileId`, so the profile a page acts on is always in its URL.
  */
@@ -75,8 +75,8 @@ export const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: <Dashboard /> },
-          // A company's application, reopened by its owner until the profile is approved.
-          { path: 'apply', element: <CorporateReapplyPage /> },
+          // The form of a company profile that is still closed (ADR 017).
+          { path: 'apply', element: <CorporateReopenPage /> },
           { path: 'courses', element: <CoursesPage /> },
           { path: 'courses/:id', element: <CourseBuilder /> },
           { path: 'courses/:id/changes', element: <CourseChangesPage /> },

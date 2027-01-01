@@ -19,13 +19,13 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { CurriculumEditor } from '../../components/curriculum-editor'
 import { DetailsForm } from '../../components/details-form'
 import { PrerequisitesEditor } from '../../components/prerequisites-editor'
-import { ReviewPanel } from '../../components/review-panel'
+import { PublishPanel } from '../../components/publish-panel'
 import { useCourse } from '../../lib/courses'
 import { useCurrentProfile } from '../../lib/profile'
 import { SaveIndicator, SaveTrackerProvider } from '../../lib/save-tracker'
 
-type Tab = 'curriculum' | 'map' | 'details' | 'review'
-const TABS: Tab[] = ['curriculum', 'map', 'details', 'review']
+type Tab = 'curriculum' | 'map' | 'details' | 'publish'
+const TABS: Tab[] = ['curriculum', 'map', 'details', 'publish']
 
 export function CourseBuilder() {
   const { id = '' } = useParams()
@@ -41,7 +41,6 @@ export function CourseBuilder() {
       <EmptyState tone="danger" title="Could not load course" body={errorMessage(course.error)} />
     )
   const c = course.data
-  const locked = c.status === 'pending_review'
   const live = c.status === 'live'
   // On a live course, content edits by someone who cannot edit it directly wait in a change set,
   // and the course's own details are not theirs to change at all.
@@ -70,17 +69,6 @@ export function CourseBuilder() {
           </span>
         }
       />
-      {locked ? (
-        <div className="mb-6 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink">
-          <strong className="font-semibold">Under review.</strong> Editing is locked until the
-          Elevate team responds. You will get an email either way.
-        </div>
-      ) : null}
-      {c.status === 'rejected' && c.rejectionReason ? (
-        <div className="mb-6 rounded-card border border-danger bg-danger-tint px-4 py-3 text-small text-ink">
-          <strong className="font-semibold">Changes requested:</strong> {c.rejectionReason}
-        </div>
-      ) : null}
       {/* One banner at a time: with changes waiting, the amber one below says it all. */}
       {live && editsLive && !c.changeSet ? (
         <div className="mb-6 rounded-card border border-success bg-success-tint px-4 py-3 text-small text-ink">
@@ -138,21 +126,21 @@ export function CourseBuilder() {
           <TabsTrigger value="map">Map</TabsTrigger>
           <TabsTrigger value="details">Details</TabsTrigger>
           <TabsTrigger
-            value="review"
+            value="publish"
             className={
-              !c.checklist.ok && c.status !== 'pending_review'
+              !c.checklist.ok
                 ? 'after:ml-1.5 after:inline-block after:size-1.5 after:rounded-full after:bg-accent-line'
                 : ''
             }
           >
-            Review &amp; submit
+            Publish
           </TabsTrigger>
         </TabsList>
         <TabsContent value="curriculum">
-          <CurriculumEditor course={c} locked={locked} />
+          <CurriculumEditor course={c} />
         </TabsContent>
         <TabsContent value="map">
-          <PrerequisitesEditor course={c} locked={locked} />
+          <PrerequisitesEditor course={c} />
         </TabsContent>
         <TabsContent value="details">
           {proposes ? (
@@ -161,10 +149,10 @@ export function CourseBuilder() {
               the owner or a manager to change.
             </p>
           ) : null}
-          <DetailsForm key={c.updatedAt} course={c} locked={locked || proposes} />
+          <DetailsForm key={c.updatedAt} course={c} locked={proposes} />
         </TabsContent>
-        <TabsContent value="review">
-          <ReviewPanel course={c} onGoTo={setTab} />
+        <TabsContent value="publish">
+          <PublishPanel course={c} onGoTo={setTab} />
         </TabsContent>
       </Tabs>
     </SaveTrackerProvider>

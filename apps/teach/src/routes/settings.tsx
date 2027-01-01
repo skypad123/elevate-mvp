@@ -633,7 +633,7 @@ export function SettingsPage() {
                     label: t('account.commission'),
                     value: profile ? formatBps(profile.commissionBps) : '—',
                   },
-                  { label: t('account.approved'), value: formatDate(profile?.reviewedAt) },
+                  { label: t('account.approved'), value: formatDate(profile?.openedAt) },
                 ]}
               />
             </Card>

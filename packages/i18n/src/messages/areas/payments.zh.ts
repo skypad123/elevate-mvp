@@ -6,14 +6,14 @@ export const paymentsZh = {
   'payments.description.held':
     '学员可以向您付款。Elevate 每天将您的 Stripe 余额转入您的银行账户，班级课程的款项会保留到每个班级结束后 7 天。',
   'payments.description.nameCheck':
-    'Stripe 账户已连接。Elevate 核对该账户的法定名称与公司一致后，学员即可购买课程。',
+    'Stripe 账户已连接，但学员无法付款：该账户的法定名称与此公司不一致。',
   'payments.description.connect': '连接 Stripe 账户后，学员即可向您付款。大约需要五分钟。',
   'payments.badge.enabled': '收款已开通',
-  'payments.badge.nameCheck': '法定名称待核对',
+  'payments.badge.nameCheck': '名称不一致',
   'payments.badge.onboarding': '开通未完成',
   'payments.badge.notConnected': '未连接',
   'payments.nameCheck.note':
-    'Elevate 会核对 Stripe 账户上的法定名称与公司是否一致。如有出入，所有者会收到邮件，说明需要在 Stripe 中更改的内容。',
+    'Elevate 已将 Stripe 账户上的法定名称与此教学档案的公司核对，两者不一致。所有者已收到邮件，说明需要在 Stripe 中更改的内容。',
   'payments.ownerOnly': '只有教学档案的所有者才能连接 Stripe 或打开其控制台。',
   'payments.finishOnboarding': '完成 Stripe 开通',
   'payments.commission': '您的课程佣金：{rate}',
@@ -27,7 +27,7 @@ export const paymentsZh = {
   'payments.return.connected.description': '学员现在可以付费购买您的课程了。',
   'payments.return.nameCheck.title': 'Stripe 设置完成',
   'payments.return.nameCheck.description':
-    'Elevate 接下来会核对该账户的法定名称。课程可供购买时，我们会发邮件通知您。',
+    '学员仍无法付款：根据 Elevate 的记录，该账户的法定名称与此公司不一致。所有者已收到相关邮件。',
   'payments.return.incomplete.title': '就快完成了',
   'payments.return.incomplete.description': 'Stripe 还需要一些资料才能开通收款。',
   'payments.return.failed': '无法检查 Stripe 状态',

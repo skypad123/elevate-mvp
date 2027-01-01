@@ -24,20 +24,18 @@ for. Budget about 30 minutes the first time.
 
 ## The loop
 
-1. **Teacher applies.** Teach → sign in with a fresh email → fill the application (name, headline,
-   bio, credentials, a sample link or upload) → "Application received".
-2. **Support approves the profile.** Support → Profiles → Applications → open → Approve, with the
-   address of the profile's course site (the dialog suggests one). No role is
-   granted: the profile itself is approved, and the teacher sees it on their next request
-   ("Check status", no re-login needed).
+1. **Teacher opens a profile.** Teach → sign in with a fresh email → fill the form (name, headline,
+   bio, the address of the course site) → the profile's dashboard. The site is up at once, with no
+   courses on it.
+2. **Support sees it.** Support → Organisations → the new profile. There is nothing to approve.
 3. **Teacher connects Stripe.** Teach dashboard → Connect Stripe → complete the hosted Express
    onboarding with Stripe's test data shortcuts → back on `/p/<profile id>/stripe/return` the card
    should read "Payments enabled" (via `account.updated` or the return-page re-check).
-4. **Teacher builds and submits a course.** Courses → New → Details (title, summary, description,
+4. **Teacher builds a course.** Courses → New → Details (title, summary, description,
    category, thumbnail, price ≥ S$1) → Curriculum (a lesson with a text or video artefact, a second
-   lesson with a quiz; set the pass mark) → Map (make lesson 2 require lesson 1) → Review → Submit.
+   lesson with a quiz; set the pass mark) → Map (make lesson 2 require lesson 1) → Publish.
    The checklist tells you what is missing; it needs the profile's payout account to be active.
-5. **Support approves the course.** Support → Review queue → open → walk the preview → Approve.
+5. **Teacher publishes it.** The Publish button on that tab puts the course on the site at once.
    This is the only path to `live`.
 6. **Learner pays.** The profile's course site (Teach → Settings → Course site) → the course → Enrol → sign in with a third email →
    checkout (try `WELCOME10`) → Stripe Checkout with `4242 4242 4242 4242` → success page →
