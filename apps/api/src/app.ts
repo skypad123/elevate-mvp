@@ -1,4 +1,4 @@
-import { SITE_HEADER, siteSlugFromOrigin } from '@elevate/core'
+import { DRAFT_LOCK_HEADER, SITE_HEADER, siteSlugFromOrigin } from '@elevate/core'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { secureHeaders } from 'hono/secure-headers'
@@ -50,7 +50,13 @@ export function createApp(deps: Deps) {
           siteSlugFromOrigin(env.LEARNER_URL, origin) !== null
             ? origin
             : null,
-        allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', SITE_HEADER],
+        allowHeaders: [
+          'Authorization',
+          'Content-Type',
+          'X-Request-Id',
+          SITE_HEADER,
+          DRAFT_LOCK_HEADER,
+        ],
         exposeHeaders: ['X-Request-Id'],
         maxAge: 600,
       }),

@@ -119,7 +119,8 @@ describe('course builder', () => {
       body: { type: 'quiz', title: 'Final check' },
     })
     const quizArtefactId = quiz.body.course.lessons[2].artefacts[0].id
-    const bad = await t.api('PUT', teach(`/artefacts/${quizArtefactId}/quiz`), {
+    // an unfinished quiz is saved, and keeps the course from being published (ADR 022)
+    const unfinished = await t.api('PUT', teach(`/artefacts/${quizArtefactId}/quiz`), {
       token: teacher,
       body: {
         passMarkPercent: 70,
@@ -135,7 +136,10 @@ describe('course builder', () => {
         ],
       },
     })
-    expect(bad.status).toBe(400)
+    expect(unfinished.status).toBe(200)
+    const problems = (body: { course: { checklist: { problems: Array<{ code: string }> } } }) =>
+      body.course.checklist.problems.map((p) => p.code)
+    expect(problems(unfinished.body)).toContain('incomplete_quiz')
     const good = await t.api('PUT', teach(`/artefacts/${quizArtefactId}/quiz`), {
       token: teacher,
       body: {
@@ -154,6 +158,7 @@ describe('course builder', () => {
     })
     expect(good.status).toBe(200)
     expect(good.body.course.lessons[2].artefacts[0].quiz.questions).toHaveLength(1)
+    expect(problems(good.body)).not.toContain('incomplete_quiz')
 
     // Baking requires Mixing, Mixing requires Starter
     expect(

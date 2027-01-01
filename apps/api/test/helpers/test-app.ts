@@ -2,6 +2,8 @@ import type { Locale } from '@elevate/core'
 import {
   CLASS_SALES_TERMS_VERSION,
   codePeriod,
+  DRAFT_LOCK_HEADER,
+  draftLockIsActive,
   REFUND_TERMS_VERSION,
   SITE_HEADER,
   siteUrl,
@@ -186,6 +188,52 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     return profile.siteSlug
   }
 
+  /**
+   * The lock that an edit of a course needs (ADR 022), held for one request, so that a test that is
+   * not about locks reads as before. Someone else's lock is left alone, and the request is refused.
+   */
+  async function lockFor(method: string, path: string, token?: string) {
+    const release = async () => {}
+    const none: { token: string | null; release: () => Promise<void> } = { token: null, release }
+    const [, kind, id = '', rest = ''] =
+      /^\/api\/teach\/profiles\/[^/]+\/(courses|lessons|artefacts)\/([^/]+)(\/.*)?$/.exec(path) ??
+      []
+    if (!token || method === 'GET' || UUID_IN.exec(id)?.[0] !== id) return none
+    if (kind === 'courses' && !(method === 'PATCH' || /^\/(price|lessons)/.test(rest))) return none
+    const artefact =
+      kind === 'artefacts' ? await db.query.artefacts.findFirst({ where: { id } }) : undefined
+    const lessonId = kind === 'lessons' ? id : artefact?.lessonId
+    const lesson = lessonId
+      ? await db.query.lessons.findFirst({ where: { id: lessonId } })
+      : undefined
+    const courseId = kind === 'courses' ? id : lesson?.courseId
+    const course = courseId
+      ? await db.query.courses.findFirst({ where: { id: courseId } })
+      : undefined
+    const session = await db.query.sessions.findFirst({ where: { tokenHash: hash(token) } })
+    if (!session?.userId || !course) return none
+    const held =
+      (await db.query.courseDraftLocks.findFirst({ where: { courseId: course.id } })) ?? null
+    if (draftLockIsActive(held, clock))
+      return held.userId === session.userId ? { token: held.token, release } : none
+    const lock = {
+      userId: session.userId,
+      token: crypto.randomUUID() as string,
+      acquiredAt: clock,
+      renewedAt: clock,
+    }
+    await db
+      .insert(s.courseDraftLocks)
+      .values({ courseId: course.id, ...lock })
+      .onConflictDoUpdate({ target: s.courseDraftLocks.courseId, set: lock })
+    return {
+      token: lock.token,
+      release: async () => {
+        await db.delete(s.courseDraftLocks).where(eq(s.courseDraftLocks.token, lock.token))
+      },
+    }
+  }
+
   // biome-ignore lint/suspicious/noExplicitAny: test helper returns loosely typed JSON on purpose
   async function api<T = any>(
     method: string,
@@ -200,9 +248,19 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
        * test that is not about sites reads as before. A test of what a site shows names one.
        */
       site?: string | null
+      /**
+       * The token of the course's draft lock; null sends none. Left out, an edit of a course takes
+       * the lock for itself (`lockFor`).
+       */
+      lock?: string | null
     } = {},
   ): Promise<ApiResponse<T>> {
     const headers: Record<string, string> = { ...options.headers }
+    const lock =
+      options.lock === undefined
+        ? await lockFor(method, path, options.token)
+        : { token: options.lock, release: async () => {} }
+    if (lock.token) headers[DRAFT_LOCK_HEADER] = lock.token
     const site =
       options.site === undefined
         ? await rightSite(method, path, options.body, options.token)
@@ -215,6 +273,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     })
+    await lock.release()
     const text = await res.text()
     let body: unknown = null
     try {
