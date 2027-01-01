@@ -88,10 +88,8 @@ export function AccountSettings({
   const [params, setParams] = useSearchParams()
   const own = useOwnSections()
   const roles = useAccountRoles(api)
-  const tabs = accountTabs('teaching', {
-    student: !!roles.data?.student.length,
-    teaching: !!teaching || !!user?.profiles.length,
-  })
+  const teaches = !!user?.profiles.length
+  const tabs = accountTabs('teaching', teaches)
   const openTab = openAccountTab(params.get('tab'), tabs)
   const elsewhere = (show: (view: AccountRolesView) => ReactNode) =>
     roles.data ? show(roles.data) : <RolesPending failed={roles.error} />
@@ -100,23 +98,31 @@ export function AccountSettings({
     global: own('global', tabs, api),
     student: [
       ...own('student', tabs, api),
-      {
-        id: 'sites',
-        label: t('userSettings.section.sites'),
-        icon: GraduationCap,
-        content: elsewhere((view) => <StudentElsewhere sites={view.student} />),
-      },
+      // Nothing to list for someone who is on no course
+      ...(roles.data?.student.length || roles.error
+        ? [
+            {
+              id: 'sites',
+              label: t('userSettings.section.sites'),
+              icon: GraduationCap,
+              content: elsewhere((view) => <StudentElsewhere sites={view.student} />),
+            },
+          ]
+        : []),
     ],
     teaching: [
       ...own('teaching', tabs, api),
-      ...(teaching ?? [
-        {
-          id: 'organisations',
-          label: t('userSettings.section.organisations'),
-          icon: Building2,
-          content: elsewhere((view) => <OrganisationLinks organisations={view.teaching} />),
-        },
-      ]),
+      ...(teaching ??
+        (teaches
+          ? [
+              {
+                id: 'organisations',
+                label: t('userSettings.section.organisations'),
+                icon: Building2,
+                content: elsewhere((view) => <OrganisationLinks organisations={view.teaching} />),
+              },
+            ]
+          : [])),
     ],
   }
 

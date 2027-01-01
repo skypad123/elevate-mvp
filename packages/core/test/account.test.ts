@@ -12,23 +12,18 @@ import {
 } from '../src'
 
 describe('the tabs of a person’s settings', () => {
-  const both = { student: true, teaching: true }
-
   it('are Global, the role of the portal, then the other one', () => {
-    expect(accountTabs('student', both)).toEqual(['global', 'student', 'teaching'])
-    expect(accountTabs('teaching', both)).toEqual(['global', 'teaching', 'student'])
+    expect(accountTabs('student', true)).toEqual(['global', 'student', 'teaching'])
+    expect(accountTabs('teaching', true)).toEqual(['global', 'teaching', 'student'])
   })
 
-  it('leave out a role that the person does not have', () => {
-    expect(accountTabs('student', { student: true, teaching: false })).toEqual([
-      'global',
-      'student',
-    ])
-    expect(accountTabs('teaching', { student: false, teaching: false })).toEqual(['global'])
+  it('always have both roles in Teach, and Teach on a course site only for someone who teaches', () => {
+    expect(accountTabs('teaching', false)).toEqual(['global', 'teaching', 'student'])
+    expect(accountTabs('student', false)).toEqual(['global', 'student'])
   })
 
-  it('open on the one asked for, and never on a role the person does not have', () => {
-    const tabs = accountTabs('student', { student: true, teaching: false })
+  it('open on the one asked for, and never on one that is not there', () => {
+    const tabs = accountTabs('student', false)
     expect(openAccountTab('student', tabs)).toBe('student')
     for (const asked of ['support', 'teaching', 'nonsense', '', null, undefined])
       expect(openAccountTab(asked, tabs)).toBe('global')

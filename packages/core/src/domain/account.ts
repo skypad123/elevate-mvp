@@ -9,14 +9,16 @@ import { type PreferenceKey, type Preferences, preferenceKeys } from '../contrac
  */
 export type AccountTab = 'global' | SettingRole
 
-/** The tabs to show in the portal for `here`. A role that the person does not have gets none. */
-export function accountTabs(here: SettingRole, has: Record<SettingRole, boolean>): AccountTab[] {
-  const roles: SettingRole[] =
-    here === 'student' ? ['student', 'teaching'] : ['teaching', 'student']
-  return ['global', ...roles.filter((role) => has[role])]
+/**
+ * The tabs to show in the portal for `here`. Teach always has both roles, because anyone there can
+ * take a course. A course site has Teach only for someone who teaches: its other learners do not.
+ */
+export function accountTabs(here: SettingRole, teaches: boolean): AccountTab[] {
+  if (here === 'teaching') return ['global', 'teaching', 'student']
+  return teaches ? ['global', 'student', 'teaching'] : ['global', 'student']
 }
 
-/** The tab an address asks for, or Global when it asks for one they do not have. */
+/** The tab an address asks for, or Global when it asks for one that is not there. */
 export function openAccountTab(asked: string | null | undefined, tabs: AccountTab[]): AccountTab {
   return tabs.find((tab) => tab === asked) ?? 'global'
 }

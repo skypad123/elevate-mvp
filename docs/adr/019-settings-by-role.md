@@ -22,9 +22,10 @@ and be Support staff, and saw no one place for it.
   organisation: the switcher above it is that.
 - **On a course site and in Teach the page is the same, and its tabs are Global and the person's
   roles:** the role of the portal they are in, then the other one. That is Global, Student, Teach on a
-  course site, and Global, Teach, Student in Teach (`accountTabs` in `packages/core`). A role that the
-  person does not have has no tab. `?tab=` names the tab, and one that the person does not have opens
-  Global.
+  course site, and Global, Teach, Student in Teach (`accountTabs` in `packages/core`). Teach
+  always has all three, since anyone there can take a course and may set how they appear as a student
+  first. A course site shows Teach only to someone who teaches. `?tab=` names the tab, and one that is
+  not there opens Global.
 - **Support's page stands alone.** It has no tabs and names no other role, and no other portal names
   Support. What a person sets there holds only there (ADR 020).
 - **Each portal shows it, because each has its own sign-in.** A session is for one audience, and a

@@ -51,7 +51,7 @@ export default function Settings() {
   const { user } = useSession()
   const t = useT()
   const params = useLocalSearchParams<{ tab?: string; section?: string }>()
-  const tabs = accountTabs('student', { student: true, teaching: !!user?.profiles.length })
+  const tabs = accountTabs('student', !!user?.profiles.length)
   const tab = openAccountTab(params.tab, tabs)
 
   const own = (role: SettingRole | null): Section[] => [
