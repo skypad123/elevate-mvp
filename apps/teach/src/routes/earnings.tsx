@@ -9,15 +9,11 @@ import {
   Badge,
   Button,
   Card,
-  CardHeader,
   cn,
-  DescriptionList,
   EmptyState,
-  formatBps,
   formatDate,
   PageHeader,
   Skeleton,
-  StatCard,
   statusLabel,
   statusTone,
   Table,
@@ -30,6 +26,12 @@ import {
 import { errorMessage } from '@elevate/web-ui/portal'
 import { ArrowLeft, ChevronRight, ExternalLink, Receipt, RefreshCw } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
+import {
+  FirstSaleCard,
+  MonthlyEarningsCard,
+  NetEarningsCard,
+  SplitBar,
+} from '../components/earnings-charts'
 import { useClassSales } from '../lib/classes'
 import { useCurrentProfile } from '../lib/profile'
 import { useCourseEarnings, useEarnings, useReconciliation, useStripeLinks } from '../lib/queries'
@@ -46,50 +48,6 @@ function Money({ cents, className }: { cents: number; className?: string }) {
   return <span className={cn('tabular-nums', className)}>{formatSgd(cents)}</span>
 }
 
-function BreakdownStats({ b, commissionBps }: { b: MoneyBreakdown; commissionBps?: number }) {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
-      <StatCard
-        label="Net earnings"
-        value={formatSgd(b.netCents)}
-        hint="Gross, less Stripe fees, commission and refunds, plus Elevate’s fee returned"
-        className="border-brand"
-      />
-      <StatCard
-        label="Gross"
-        value={formatSgd(b.grossCents)}
-        hint={`${b.paymentCount} payment${b.paymentCount === 1 ? '' : 's'}${
-          b.discountCents ? ` · ${formatSgd(b.discountCents)} in promo discounts` : ''
-        }`}
-      />
-      <StatCard
-        label="Stripe fees"
-        value={formatSgd(b.stripeFeeCents)}
-        hint="Taken in Elevate’s fee at checkout. Elevate pays Stripe’s actual fee."
-      />
-      <StatCard
-        label="Commission"
-        value={formatSgd(b.commissionCents)}
-        hint={
-          commissionBps !== undefined
-            ? `Elevate keeps ${formatBps(commissionBps)} of the net after fees`
-            : 'Elevate’s share after fees'
-        }
-      />
-      <StatCard
-        label="Refunded"
-        value={formatSgd(b.refundedCents)}
-        hint="Reversed from your transfers"
-      />
-      <StatCard
-        label="Elevate’s fee returned"
-        value={formatSgd(b.feeReturnedCents)}
-        hint="The part of Elevate’s fee that refunds gave back to you"
-      />
-    </div>
-  )
-}
-
 const HELD_WAITING: Record<NonNullable<HeldClassView['waitingFor']>, string> = {
   open_marks: 'Waits until no manual mark in the class can still be disputed',
   cancellation: 'Waits until every refund of the cancellation is done',
@@ -102,83 +60,87 @@ const PAYOUT_STATUS: Record<string, { label: string; tone: 'neutral' | 'success'
   failed: { label: 'Failed', tone: 'danger' },
 }
 
+/** When a class's money is released, or what it waits for. */
+function releaseText(c: HeldClassView): string {
+  if (c.waitingFor) return HELD_WAITING[c.waitingFor]
+  return c.releaseDueAt
+    ? `Released from ${formatDate(c.releaseDueAt, dateTime)}`
+    : 'Released once the class has ended'
+}
+
 /**
  * For a profile that sells classes: Elevate pays it once a day, so the page shows what is held
  * and when each class is due, any debt not yet covered, and the recent payouts with what each
  * one paid.
  */
 function HeldMoney({ e }: { e: EarningsView }) {
+  const largest = Math.max(0, ...e.heldClasses.map((c) => c.heldCents))
   return (
-    <div className="mt-8 space-y-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
-        <StatCard
-          label="Held"
-          value={formatSgd(e.heldCents)}
-          hint="Your share of class seats, kept in your Stripe account until each class is released"
-        />
-        {e.debtCents > 0 ? (
-          <StatCard
-            label="Owed"
-            value={formatSgd(e.debtCents)}
-            hint="Refunds or bank disputes after a payout. Taken from your next payouts first."
-            className="border-danger"
-          />
+    <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+      <Card as="section" className="2xl:p-6">
+        <h2 className="text-eyebrow text-ink-secondary">Held for classes</h2>
+        <p className="mt-1 text-h2 text-ink">{formatSgd(e.heldCents)}</p>
+        <p className="mt-1 text-small text-ink-secondary">
+          {e.heldClasses.length === 0
+            ? 'No class money is held. Your share of a class seat waits in your Stripe account until the class is released.'
+            : 'Your share of class seats, kept in your Stripe account until each class is released.'}
+        </p>
+        {e.heldClasses.length > 0 ? (
+          <ul className="mt-5 space-y-4">
+            {e.heldClasses.map((c) => (
+              <li key={c.classId}>
+                <div className="flex items-baseline justify-between gap-4">
+                  <span className="min-w-0 break-words text-small-strong text-ink">
+                    {c.className}
+                  </span>
+                  <Money cents={c.heldCents} className="shrink-0 text-small-strong text-ink" />
+                </div>
+                <div className="mt-1.5">
+                  <SplitBar
+                    b={{ grossCents: c.heldCents, netCents: c.heldCents }}
+                    largestCents={largest}
+                  />
+                </div>
+                <p className="mt-1.5 text-note text-ink-secondary">
+                  {releaseText(c)}
+                  {c.waitingFor && c.releaseDueAt
+                    ? `. Not before ${formatDate(c.releaseDueAt, dateTime)}`
+                    : null}
+                </p>
+              </li>
+            ))}
+          </ul>
         ) : null}
-      </div>
+        {e.debtCents > 0 ? (
+          <div className="mt-5 border-t border-border pt-4">
+            <div className="flex items-baseline justify-between gap-4 text-small-strong text-danger">
+              <span>Owed</span>
+              <Money cents={e.debtCents} />
+            </div>
+            <p className="mt-1 text-note text-ink-secondary">
+              Refunds or bank disputes after a payout. Taken from your next payouts first.
+            </p>
+          </div>
+        ) : null}
+      </Card>
 
-      <div className="grid grid-cols-1 items-start gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
-        <section>
-          <h2 className="mb-3 text-h3 text-ink">Held for classes</h2>
-          {e.heldClasses.length === 0 ? (
-            <p className="text-small text-ink-tertiary">No class money is held.</p>
-          ) : (
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Class</TH>
-                  <TH className="text-right">Held</TH>
-                  <TH>Released</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {e.heldClasses.map((c) => (
-                  <TR key={c.classId}>
-                    <TD className="font-semibold">{c.className}</TD>
-                    <TD className="text-right">
-                      <Money cents={c.heldCents} />
-                    </TD>
-                    <TD className="text-ink-secondary">
-                      {c.waitingFor
-                        ? HELD_WAITING[c.waitingFor]
-                        : c.releaseDueAt
-                          ? `From ${formatDate(c.releaseDueAt, dateTime)}`
-                          : 'Once the class has ended'}
-                      {c.waitingFor && c.releaseDueAt ? (
-                        <span className="block text-note text-ink-tertiary">
-                          Not before {formatDate(c.releaseDueAt, dateTime)}
-                        </span>
-                      ) : null}
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-        </section>
-
-        <section>
-          <h2 className="mb-3 text-h3 text-ink">Payouts</h2>
-          {e.payouts.length === 0 ? (
-            <p className="text-small text-ink-tertiary">No payouts yet.</p>
-          ) : (
-            <ul className="space-y-2">
-              {e.payouts.map((p) => (
-                <PayoutRow key={p.id} payout={p} />
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      <Card as="section" className="2xl:p-6">
+        <h2 className="text-eyebrow text-ink-secondary">Payouts to your bank</h2>
+        {e.payouts.length === 0 ? (
+          <>
+            <p className="mt-1 text-h2 text-ink">None yet</p>
+            <p className="mt-1 text-small text-ink-secondary">
+              Elevate pays you once a day. Each payout is listed here with the sales it paid.
+            </p>
+          </>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {e.payouts.map((p) => (
+              <PayoutRow key={p.id} payout={p} />
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   )
 }
@@ -196,10 +158,12 @@ function PayoutRow({ payout }: { payout: ProfilePayoutView }) {
             className="size-4 shrink-0 text-ink-tertiary transition-transform group-open:rotate-90"
             aria-hidden
           />
-          <span className="font-semibold text-ink">
-            {formatDate(payout.payDate, { day: 'numeric', month: 'short', year: 'numeric' })}
+          <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
+            <span className="whitespace-nowrap font-semibold text-ink">
+              {formatDate(payout.payDate, { day: 'numeric', month: 'short', year: 'numeric' })}
+            </span>
+            <Badge tone={status.tone}>{status.label}</Badge>
           </span>
-          <Badge tone={status.tone}>{status.label}</Badge>
           <Money cents={payout.amountCents} className="ml-auto font-semibold" />
         </summary>
         <div className="border-t border-border px-4 py-3">
@@ -237,68 +201,161 @@ function PayoutRow({ payout }: { payout: ProfilePayoutView }) {
   )
 }
 
+/** A strip across the page: what the check is, what it last found, and the button that runs it. */
 function ReconcilePanel({ stripe }: { stripe: EarningsView['stripe'] }) {
   const reconcile = useReconciliation()
   const data = reconcile.data
   return (
-    <Card as="section">
-      <CardHeader
-        title="Reconcile with Stripe"
-        description="Compares the net in this ledger with the transfers Stripe has made to your account."
-        action={
-          stripe.connected ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={RefreshCw}
-              loading={reconcile.isFetching}
-              onClick={() => reconcile.refetch()}
-            >
-              Check now
-            </Button>
-          ) : null
-        }
-      />
-      {!stripe.connected ? (
-        <p className="text-small text-ink-secondary">
-          Connect Stripe from the dashboard to reconcile.
+    <Card
+      as="section"
+      className="mt-8 flex flex-col gap-x-10 gap-y-5 lg:flex-row lg:items-center 2xl:px-6"
+    >
+      <div className="min-w-0 lg:flex-1">
+        <h2 className="text-h3 text-ink">Reconcile with Stripe</h2>
+        <p className="mt-1 max-w-reading text-small text-ink-secondary">
+          {stripe.connected
+            ? 'Compares your net earnings here with the transfers Stripe has made to your account.'
+            : 'Connect Stripe from the dashboard to reconcile.'}
         </p>
-      ) : reconcile.isError ? (
-        <p className="text-small text-danger">{errorMessage(reconcile.error)}</p>
-      ) : data ? (
-        <div className="space-y-3">
-          <DescriptionList
-            items={[
-              { label: 'Stripe transfers', value: <Money cents={data.stripeTransferTotalCents} /> },
-              { label: 'Ledger net', value: <Money cents={data.ledgerNetCents} /> },
-              {
-                label: 'Difference',
-                value:
-                  data.differenceCents === 0 ? (
-                    <Badge tone="success">Matches Stripe</Badge>
-                  ) : (
-                    <Badge tone="warning">Off by {formatSgd(data.differenceCents)}</Badge>
-                  ),
-              },
-            ]}
-          />
-          <p className="text-note text-ink-tertiary">
+        {reconcile.isError ? (
+          <p className="mt-2 text-small text-danger">{errorMessage(reconcile.error)}</p>
+        ) : null}
+      </div>
+      {data && !reconcile.isError ? (
+        <div className="min-w-0 lg:shrink-0">
+          <dl className="flex flex-wrap gap-y-3 text-small lg:flex-nowrap [&>*:not(:last-child)]:mr-8">
+            <div>
+              <dt className="whitespace-nowrap text-ink-tertiary">Stripe transfers</dt>
+              <dd className="mt-0.5 text-ink">
+                <Money cents={data.stripeTransferTotalCents} />
+              </dd>
+            </div>
+            <div>
+              <dt className="whitespace-nowrap text-ink-tertiary">Net here</dt>
+              <dd className="mt-0.5 text-ink">
+                <Money cents={data.ledgerNetCents} />
+              </dd>
+            </div>
+            <div>
+              <dt className="whitespace-nowrap text-ink-tertiary">Difference</dt>
+              <dd className="mt-0.5">
+                {data.differenceCents === 0 ? (
+                  <Badge tone="success">Matches Stripe</Badge>
+                ) : (
+                  <Badge tone="warning">Off by {formatSgd(data.differenceCents)}</Badge>
+                )}
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-note text-ink-tertiary">
             Checked {formatDate(data.checkedAt, dateTime)}.
           </p>
         </div>
-      ) : (
-        <p className="text-small text-ink-secondary">
-          Run a check to compare this page with Stripe. The test-mode dashboard shows the same
-          transfers under Connect.
-        </p>
-      )}
+      ) : null}
+      {stripe.connected ? (
+        <Button
+          variant="secondary"
+          icon={RefreshCw}
+          loading={reconcile.isFetching}
+          onClick={() => reconcile.refetch()}
+          className="shrink-0 self-start whitespace-nowrap lg:self-auto"
+        >
+          Check now
+        </Button>
+      ) : null}
     </Card>
+  )
+}
+
+/**
+ * Each course on one scale, so that the longest bar is the course that sold most. The steps in
+ * between are columns only where there is room; the course's own page has them all.
+ */
+function CoursesTable({ courses }: { courses: EarningsView['courses'] }) {
+  const { path } = useCurrentProfile()
+  const navigate = useNavigate()
+  const largest = Math.max(0, ...courses.map((c) => c.grossCents))
+  const step = 'hidden text-right xl:table-cell'
+  // What is between what learners paid and the net. The last two are rare, so they have a column
+  // only when a course has one; without it a row would not add up.
+  const steps = [
+    { label: 'Stripe fees', of: (c: MoneyBreakdown) => c.stripeFeeCents },
+    { label: 'Commission', of: (c: MoneyBreakdown) => c.commissionCents },
+    { label: 'Refunds', of: (c: MoneyBreakdown) => c.refundedCents },
+    { label: 'Fee returned', of: (c: MoneyBreakdown) => c.feeReturnedCents, rare: true },
+    { label: 'Disputes lost', of: (c: MoneyBreakdown) => c.disputeLostCents, rare: true },
+  ].filter((column) => !column.rare || courses.some((c) => column.of(c) !== 0))
+  const none = <span className="text-ink-tertiary">—</span>
+  return (
+    <Table>
+      <THead>
+        <TR>
+          <TH>Course</TH>
+          <TH className="hidden text-right sm:table-cell">Payments</TH>
+          <TH className="hidden text-right sm:table-cell">Learners paid</TH>
+          {steps.map(({ label }) => (
+            <TH key={label} className={step}>
+              {label}
+            </TH>
+          ))}
+          <TH className="text-right">Net</TH>
+        </TR>
+      </THead>
+      <TBody>
+        {courses.map((c) => {
+          const sold = c.paymentCount > 0
+          return (
+            <TR
+              key={c.courseId}
+              className="cursor-pointer"
+              onClick={() => navigate(path(`/earnings/${c.courseId}`))}
+            >
+              <TD className="w-full min-w-44">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Link
+                    to={path(`/earnings/${c.courseId}`)}
+                    onClick={(event) => event.stopPropagation()}
+                    className="font-semibold hover:text-brand-fg"
+                  >
+                    {c.title}
+                  </Link>
+                  <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
+                </div>
+                {sold ? (
+                  <div className="mt-2">
+                    <SplitBar b={c} largestCents={largest} />
+                  </div>
+                ) : null}
+                <p className={cn('mt-1.5 text-note text-ink-tertiary', sold && 'sm:hidden')}>
+                  {sold
+                    ? `${c.paymentCount} payment${c.paymentCount === 1 ? '' : 's'}, ${formatSgd(c.grossCents)} paid`
+                    : 'No sales yet'}
+                </p>
+              </TD>
+              <TD className="hidden text-right tabular-nums sm:table-cell">
+                {sold ? c.paymentCount : none}
+              </TD>
+              <TD className="hidden text-right sm:table-cell">
+                {sold ? <Money cents={c.grossCents} /> : none}
+              </TD>
+              {steps.map(({ label, of }) => (
+                <TD key={label} className={step}>
+                  {sold ? <Money cents={of(c)} className="text-ink-secondary" /> : none}
+                </TD>
+              ))}
+              <TD className="whitespace-nowrap text-right">
+                {sold ? <Money cents={c.netCents} className="font-semibold" /> : none}
+              </TD>
+            </TR>
+          )
+        })}
+      </TBody>
+    </Table>
   )
 }
 
 export function EarningsPage() {
   const earnings = useEarnings()
-  const navigate = useNavigate()
   const { path, can, profile } = useCurrentProfile()
   const links = useStripeLinks()
   const sales = useClassSales(!!profile?.classesEnabled)
@@ -326,6 +383,7 @@ export function EarningsPage() {
       </>
     )
   const e = earnings.data
+  const sold = e.totals.paymentCount > 0
   return (
     <>
       <PageHeader
@@ -333,141 +391,112 @@ export function EarningsPage() {
         title="Earnings"
         description={
           heldPayouts
-            ? 'Gross, Stripe fees, commission and net per course, derived from Stripe events. Elevate pays you once a day; class money is held until each class is released.'
-            : 'Gross, Stripe fees, commission and net per course, derived from Stripe events. Payouts land in your bank on Stripe’s schedule.'
+            ? 'What learners paid, what was taken out and what is yours. Elevate pays you once a day; class money is held until each class is released.'
+            : 'What learners paid, what was taken out and what is yours. Payouts land in your bank on Stripe’s schedule.'
         }
         actions={
-          <>
-            <span className="text-small text-ink-tertiary">
-              Commission on your courses: {formatBps(e.commissionBps)}
-            </span>
-            {!canManageStripe ? null : e.stripe.connected ? (
-              <Button
-                variant="secondary"
-                icon={ExternalLink}
-                loading={links.busy}
-                onClick={links.openDashboard}
-              >
-                Open Stripe dashboard
-              </Button>
-            ) : (
-              <Button asChild variant="accent">
-                <Link to={path()}>Connect Stripe to get paid</Link>
-              </Button>
-            )}
-          </>
+          !canManageStripe ? null : e.stripe.connected ? (
+            <Button
+              variant="secondary"
+              icon={ExternalLink}
+              loading={links.busy}
+              onClick={links.openDashboard}
+            >
+              Open Stripe dashboard
+            </Button>
+          ) : (
+            <Button asChild variant="accent">
+              <Link to={path()}>Connect Stripe to get paid</Link>
+            </Button>
+          )
         }
       />
-      <BreakdownStats b={e.totals} commissionBps={e.commissionBps} />
+      {sold ? (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+          <NetEarningsCard b={e.totals} commissionBps={e.commissionBps} />
+          <MonthlyEarningsCard months={e.months} />
+        </div>
+      ) : (
+        <FirstSaleCard commissionBps={e.commissionBps} />
+      )}
       {heldPayouts ? <HeldMoney e={e} /> : null}
 
-      <div className="mt-8 grid grid-cols-1 items-start gap-6 2xl:grid-cols-[minmax(0,1fr)_25rem] [&>*]:min-w-0">
-        <section>
-          <div className="mb-3 flex items-end justify-between gap-3">
-            <h2 className="text-h3 text-ink">By course</h2>
-            <span className="text-small text-ink-tertiary">Open a course for every payment</span>
-          </div>
-          {e.courses.length === 0 ? (
-            <EmptyState
-              icon={Receipt}
-              title="No courses yet"
-              body="Earnings appear per course once one is live and learners enrol."
-            />
-          ) : (
-            <Table>
-              <THead>
-                <TR>
-                  <TH>Course</TH>
-                  <TH>Status</TH>
-                  <TH className="text-right">Payments</TH>
-                  <TH className="text-right">Gross</TH>
-                  <TH className="text-right">Fees</TH>
-                  <TH className="text-right">Commission</TH>
-                  <TH className="text-right">Refunded</TH>
-                  <TH className="text-right">Fee returned</TH>
-                  <TH className="text-right">Net</TH>
-                </TR>
-              </THead>
-              <TBody>
-                {e.courses.map((c) => (
-                  <TR
-                    key={c.courseId}
-                    className="cursor-pointer"
-                    onClick={() => navigate(path(`/earnings/${c.courseId}`))}
-                  >
-                    <TD className="font-semibold">{c.title}</TD>
-                    <TD>
-                      <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
-                    </TD>
-                    <TD className="text-right tabular-nums">{c.paymentCount}</TD>
-                    <TD className="text-right">
-                      <Money cents={c.grossCents} />
-                    </TD>
-                    <TD className="text-right">
-                      <Money cents={c.stripeFeeCents} className="text-ink-secondary" />
-                    </TD>
-                    <TD className="text-right">
-                      <Money cents={c.commissionCents} className="text-ink-secondary" />
-                    </TD>
-                    <TD className="text-right">
-                      <Money cents={c.refundedCents} className="text-ink-secondary" />
-                    </TD>
-                    <TD className="text-right">
-                      <Money cents={c.feeReturnedCents} className="text-ink-secondary" />
-                    </TD>
-                    <TD className="text-right">
-                      <Money cents={c.netCents} className="font-semibold" />
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-        </section>
-        <ReconcilePanel stripe={e.stripe} />
-      </div>
-
       <section className="mt-8">
-        <h2 className="mb-3 text-h3 text-ink">Recent payments</h2>
-        {e.recent.length === 0 ? (
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-1">
+          <h2 className="text-h3 text-ink">By course</h2>
+          {sold ? (
+            <ul className="flex space-x-5 text-small text-ink-secondary">
+              <li className="flex items-center whitespace-nowrap">
+                <span aria-hidden className="mr-2 size-3 shrink-0 rounded-sm bg-brand" /> Your net
+              </li>
+              <li className="flex items-center whitespace-nowrap">
+                <span aria-hidden className="mr-2 size-3 shrink-0 rounded-sm bg-ink-secondary" />{' '}
+                Taken out
+              </li>
+            </ul>
+          ) : null}
+        </div>
+        {e.courses.length === 0 ? (
           <EmptyState
             icon={Receipt}
-            title="Nothing to report yet"
-            body="Each payment shows the amount charged and your net after Stripe fees and commission."
+            title="No courses yet"
+            body="Earnings appear per course once one is live and learners enrol."
           />
         ) : (
+          <CoursesTable courses={e.courses} />
+        )}
+      </section>
+
+      {e.recent.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 text-h3 text-ink">Recent payments</h2>
           <Table>
             <THead>
               <TR>
-                <TH>Date</TH>
+                <TH className="hidden lg:table-cell">Date</TH>
                 <TH>Course</TH>
-                <TH>Learner</TH>
-                <TH className="text-right">Charged</TH>
+                <TH className="hidden lg:table-cell">Learner</TH>
+                <TH className="hidden text-right sm:table-cell">Learner paid</TH>
                 <TH className="text-right">Your net</TH>
-                <TH>Status</TH>
+                <TH className="hidden sm:table-cell">Status</TH>
               </TR>
             </THead>
             <TBody>
               {e.recent.map((p) => (
                 <TR key={p.paymentId}>
-                  <TD className="text-ink-secondary">{formatDate(p.paidAt, dateTime)}</TD>
-                  <TD className="font-semibold">{p.courseTitle}</TD>
-                  <TD className="text-ink-secondary">{p.learner}</TD>
-                  <TD className="text-right">
-                    <Money cents={p.amountCents} />
-                  </TD>
-                  <TD className="text-right">
-                    <Money cents={p.netCents} className="font-semibold" />
+                  <TD className="hidden whitespace-nowrap text-ink-secondary lg:table-cell">
+                    {formatDate(p.paidAt, dateTime)}
                   </TD>
                   <TD>
+                    <span className="font-semibold">{p.courseTitle}</span>
+                    {/* The columns a narrow window has no room for. */}
+                    <span className="block text-note text-ink-tertiary lg:hidden">
+                      {formatDate(p.paidAt)}, {p.learner}
+                    </span>
+                    {p.status !== 'succeeded' ? (
+                      <Badge tone={statusTone[p.status]} className="mt-1 sm:hidden">
+                        {statusLabel(p.status)}
+                      </Badge>
+                    ) : null}
+                  </TD>
+                  <TD className="hidden text-ink-secondary lg:table-cell">{p.learner}</TD>
+                  <TD className="hidden text-right sm:table-cell">
+                    <Money cents={p.amountCents} />
+                  </TD>
+                  <TD className="whitespace-nowrap text-right">
+                    <Money cents={p.netCents} className="font-semibold" />
+                  </TD>
+                  <TD className="hidden sm:table-cell">
                     <Badge tone={statusTone[p.status]}>{statusLabel(p.status)}</Badge>
                   </TD>
                 </TR>
               ))}
             </TBody>
           </Table>
-        )}
-      </section>
+        </section>
+      ) : null}
+
+      <ReconcilePanel stripe={e.stripe} />
     </>
   )
 }
@@ -499,7 +528,7 @@ export function CourseEarningsPage() {
         title={course.title}
         description={`Listed at ${formatSgd(course.priceCents)} · ${statusLabel(course.status)}`}
       />
-      <BreakdownStats b={course} />
+      {course.paymentCount > 0 ? <NetEarningsCard b={course} /> : null}
       <section className="mt-8">
         <h2 className="mb-3 text-h3 text-ink">Payments</h2>
         {payments.length === 0 ? (

@@ -69,7 +69,7 @@
 9. **Lesson player + progress** (Web) — artefact timeline, per-artefact progress, prerequisite gating at lesson level, resume position. My Learning = continue-watching + enrolments.
 10. **Quiz runtime** — take quiz, grade, pass/fail recorded on enrollment.
 11. **Certification** — on completion (lessons done + quiz passed): generate PDF + **public verify URL** (`elevate.xx/c/{token}`, no auth). Single tier.
-12. **Teach: Earnings** — gross / commission / net per course, derived from real Stripe events; may be computed rather than settled, but must reconcile to the Stripe dashboard.
+12. **Teach: Earnings** — gross / commission / net per course, derived from real Stripe events; may be computed rather than settled, but must reconcile to the Stripe dashboard. The page draws the steps from what learners paid to the net, and the net of each of the last 12 months, where a later refund lowers the month of its payment.
 13. **Support: Organisations, Plans, People + Transactions** — every organisation with its plan, site, courses and members; subscription plans; learner search; staff in Settings; payments list, manual refund trigger, payout ledger.
 14. **Mobile app** — shared auth; Explore → course detail → **player with progress** (video + text) → certificate view. Read-only; no authoring, no payment.
 15. **Hardening** — empty/error/loading states; audit log on publish/refund; analytics events: course completion rate, drop-off lesson index, checkout conversion, time-to-first-payout.

@@ -50,6 +50,18 @@ export function feeReturned(
   })
 }
 
+/**
+ * What a lost bank dispute took from the profile on one payment: its share less what refunds had
+ * already taken, which `paymentShare` then counts as zero. Zero for any other payment. The earnings
+ * page shows it as its own line, so that its lines add up to the profile's share.
+ */
+export function disputeLost(
+  p: Pick<PaymentRow, 'teacherNetCents' | 'refundedCents' | 'classId' | 'bankDisputeStatus'>,
+): number {
+  if (p.classId === null || p.bankDisputeStatus !== 'lost') return 0
+  return p.teacherNetCents - p.refundedCents
+}
+
 /** Elevate's net on one payment after its refunds, by `elevateNetAfterRefunds` in `@elevate/core`. */
 export function elevateShare(
   p: Pick<
