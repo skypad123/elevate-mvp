@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gradeQuiz, quizDefinitionSchema, stripAnswers } from '../src/domain/quiz'
+import { draftQuizSchema, gradeQuiz, quizDefinitionSchema, stripAnswers } from '../src/domain/quiz'
 
 const quiz = quizDefinitionSchema.parse({
   passMarkPercent: 70,
@@ -74,5 +74,34 @@ describe('quiz', () => {
       ],
     })
     expect(bad.success).toBe(false)
+  })
+})
+
+describe('a quiz in a draft', () => {
+  const unfinished = {
+    passMarkPercent: 70,
+    maxAttempts: 1,
+    timeLimitMinutes: null,
+    questions: [
+      {
+        id: 'q1',
+        prompt: '',
+        options: [
+          { id: 'a', text: '', correct: true },
+          { id: 'b', text: 'Half an answer ', correct: false },
+        ],
+      },
+    ],
+  }
+  it('can be saved unfinished, just as it was typed', () => {
+    expect(draftQuizSchema.parse(unfinished)).toEqual(unfinished)
+    expect(draftQuizSchema.safeParse({ ...unfinished, questions: [] }).success).toBe(true)
+  })
+  it('is not complete enough to publish', () => {
+    expect(quizDefinitionSchema.safeParse(unfinished).success).toBe(false)
+  })
+  it('keeps the limits on size', () => {
+    const many = Array.from({ length: 51 }, (_, i) => ({ ...unfinished.questions[0], id: `q${i}` }))
+    expect(draftQuizSchema.safeParse({ ...unfinished, questions: many }).success).toBe(false)
   })
 })

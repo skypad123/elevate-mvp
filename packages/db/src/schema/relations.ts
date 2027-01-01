@@ -6,6 +6,7 @@ import { enrollments, payments, promoCodes, refunds } from './commerce'
 import {
   artefacts,
   courseChangeSets,
+  courseDraftLocks,
   courses,
   lessonPrerequisites,
   lessons,
@@ -44,6 +45,7 @@ const tables = {
   mediaAssets,
   courses,
   courseChangeSets,
+  courseDraftLocks,
   lessons,
   lessonPrerequisites,
   artefacts,
@@ -186,6 +188,13 @@ export const relations = defineRelations(tables, (r) => ({
     changeSets: r.many.courseChangeSets({ from: r.courses.id, to: r.courseChangeSets.courseId }),
     enrollments: r.many.enrollments({ from: r.courses.id, to: r.enrollments.courseId }),
     payments: r.many.payments({ from: r.courses.id, to: r.payments.courseId }),
+  },
+  courseDraftLocks: {
+    user: r.one.users({
+      from: r.courseDraftLocks.userId,
+      to: r.users.id,
+      optional: false,
+    }),
   },
   courseChangeSets: {
     course: r.one.courses({

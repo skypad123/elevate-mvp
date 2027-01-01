@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { courseCategorySchema } from '../domain/categories'
 import { COURSE_PREVIEW, type CoursePreviewState } from '../domain/course-preview'
-import { quizDefinitionSchema } from '../domain/quiz'
+import { draftQuizSchema } from '../domain/quiz'
 import { richTextDocSchema } from '../domain/richtext'
 import { ENTITY_TYPES, type EntityType, isValidUen, normaliseUen, UEN_EXAMPLE } from '../domain/uen'
 import type { HeldClassView, ProfilePayoutView } from './class-sales'
@@ -109,7 +109,20 @@ export const updateArtefactSchema = z.object({
   durationSeconds: z.number().int().min(0).nullable().optional(),
 })
 
-export const upsertQuizSchema = quizDefinitionSchema
+/** Saving a quiz never needs it to be finished; publishing the course does (ADR 022). */
+export const upsertQuizSchema = draftQuizSchema
+
+/** `takeOver`: take the lock even though someone is editing (ADR 022). */
+export const takeDraftLockSchema = z.object({ takeOver: z.boolean().default(false) })
+
+/** Who is editing a draft now. */
+export type DraftLockView = {
+  userId: string
+  name: string
+  acquiredAt: string
+  /** Their last save under this lock; null when they have not changed anything yet. */
+  lastSavedAt: string | null
+}
 
 export const updateProfileSchema = z.object({
   displayName: z.string().trim().min(2).max(80).optional(),
@@ -354,6 +367,8 @@ export type CourseView = {
   profile: { id: string; displayName: string; ownerEmail: string; payable: boolean }
   lessons: LessonView[]
   checklist: PublishCheck
+  /** Who is editing the course now, if anyone (ADR 022). Always null in Support. */
+  lock: DraftLockView | null
   enrolCount: number
   /**
    * When it was first published, and null if it never was. A draft with a date here was unpublished:

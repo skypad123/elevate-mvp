@@ -71,4 +71,22 @@ describe('validateCourseForPublishing', () => {
       artefactId: 'a1',
     })
   })
+
+  it('refuses a quiz with an unfinished question', () => {
+    const lesson = {
+      id: 'lq',
+      title: 'Quiz lesson',
+      artefacts: [
+        {
+          id: 'aq',
+          type: 'quiz' as const,
+          title: 'Check',
+          quizQuestionCount: 2,
+          quizComplete: false,
+        },
+      ],
+    }
+    const r = validateCourseForPublishing({ ...base, lessons: [...base.lessons, lesson] })
+    expect(r.problems.map((p) => [p.code, p.artefactId])).toEqual([['incomplete_quiz', 'aq']])
+  })
 })
