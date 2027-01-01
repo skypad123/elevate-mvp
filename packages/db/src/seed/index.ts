@@ -364,7 +364,7 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
   }
   log(`${seedTeachers.length} organisations (no payout accounts: demo courses cannot be bought)`)
 
-  // A writer in the first organisation, so there is someone to try member and change-set flows with.
+  // A writer in the first organisation, so there is someone to try member and draft flows with.
   const firstTeacher = seedTeachers[0]
   const firstOwner = firstTeacher ? owners.get(firstTeacher.email) : undefined
   if (firstTeacher && firstOwner) {

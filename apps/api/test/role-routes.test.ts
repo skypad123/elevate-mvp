@@ -8,12 +8,7 @@ import { createTestApp, type TestApp } from './helpers/test-app'
  * table from the design, written out: a route that is added without a row here fails the first
  * test, and a route that enforces a different capability fails one of the others.
  *
- * Three markers stand for rules that are not one fixed capability:
- * - `content`: lessons, artefacts, quizzes and prerequisites. `course.editDraft` on a course that
- *   is not live; on a live one `course.editLive`, or `course.proposeLiveEdit` for edits that wait
- *   in a change set.
- * - `details`: the course's own details. `course.editDraft`, or `course.editLive` on a live
- *   course; they are not part of a change set.
+ * These markers stand for rules that are not one fixed capability:
  * - `membership`: leaving. It needs no capability, only a membership, and has its own test.
  * - `owner`: opening an organisation that is closed. `profile.edit` lets the request in, and then
  *   only the owner may do it.
@@ -25,7 +20,7 @@ import { createTestApp, type TestApp } from './helpers/test-app'
  *   assigned instructor, so staff are refused. The fixture's class is taught by a writer, so here
  *   that is "a writer".
  */
-type Status = 'draft' | 'live'
+type Status = 'draft' | 'live' | 'archived'
 type Fixture = Awaited<ReturnType<TestApp['createCourse']>> & {
   /** A pending writer invitation on the profile. */
   invitationId: string
@@ -57,15 +52,7 @@ type Route = {
   method: string
   /** As registered, after `/teach/profiles/:profileId/`. */
   pattern: string
-  capability:
-    | Capability
-    | 'content'
-    | 'details'
-    | 'membership'
-    | 'owner'
-    | 'instructor'
-    | 'roster'
-    | 'joining'
+  capability: Capability | 'membership' | 'owner' | 'instructor' | 'roster' | 'joining'
   path: (f: Fixture) => string
   body?: (f: Fixture) => unknown
   /**
@@ -227,7 +214,7 @@ const ROUTES: Route[] = [
   {
     method: 'PATCH',
     pattern: 'courses/:id',
-    capability: 'details',
+    capability: 'course.editDraft',
     path: (f) => `/courses/${f.courseId}`,
     body: () => ({ summary: 'A summary for the course.' }),
   },
@@ -247,85 +234,59 @@ const ROUTES: Route[] = [
   {
     method: 'POST',
     pattern: 'courses/:id/lessons',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/courses/${f.courseId}/lessons`,
     body: () => ({ title: 'Another lesson' }),
   },
   {
     method: 'PATCH',
     pattern: 'lessons/:id',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/lessons/${f.lessonA}`,
     body: () => ({ title: 'First lesson, renamed' }),
   },
   {
     method: 'PUT',
     pattern: 'lessons/:id/prerequisites',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/lessons/${f.lessonB}/prerequisites`,
     body: (f) => ({ prerequisiteIds: [f.lessonA] }),
   },
   {
     method: 'POST',
     pattern: 'lessons/:id/artefacts',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/lessons/${f.lessonA}/artefacts`,
     body: () => ({ type: 'text', title: 'Another artefact' }),
   },
   {
     method: 'PUT',
     pattern: 'lessons/:id/artefacts/order',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/lessons/${f.lessonB}/artefacts/order`,
     body: (f) => ({ ids: [f.quizArtefactId] }),
   },
   {
     method: 'PATCH',
     pattern: 'artefacts/:id',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/artefacts/${f.textArtefactId}`,
     body: () => ({ title: 'Read this, renamed' }),
   },
   {
     method: 'PUT',
     pattern: 'artefacts/:id/quiz',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/artefacts/${f.quizArtefactId}/quiz`,
     body: () => quiz,
   },
   {
     method: 'PUT',
     pattern: 'courses/:id/lessons/order',
-    capability: 'content',
+    capability: 'course.editDraft',
     // Rejected as a mismatch once lessons have been added above; it is still not a 403 or 404.
     path: (f) => `/courses/${f.courseId}/lessons/order`,
     body: (f) => ({ ids: [f.lessonB, f.lessonA] }),
-  },
-  {
-    method: 'GET',
-    pattern: 'courses/:id/change-set',
-    capability: 'profile.read',
-    path: (f) => `/courses/${f.courseId}/change-set`,
-  },
-  // With no change set open these three answer 409 to someone who may review: not 403, not 404.
-  {
-    method: 'POST',
-    pattern: 'courses/:id/change-set/resolve',
-    capability: 'changeSet.review',
-    path: (f) => `/courses/${f.courseId}/change-set/resolve`,
-    body: (f) => ({ choices: [{ kind: 'edited', id: f.lessonA, keep: 'live', seen: 'then' }] }),
-  },
-  {
-    method: 'POST',
-    pattern: 'courses/:id/change-set/approve',
-    capability: 'changeSet.review',
-    path: (f) => `/courses/${f.courseId}/change-set/approve`,
-  },
-  {
-    method: 'POST',
-    pattern: 'courses/:id/change-set/discard',
-    capability: 'changeSet.review',
-    path: (f) => `/courses/${f.courseId}/change-set/discard`,
   },
   // ── classes ──
   { method: 'GET', pattern: 'classes', capability: 'class.read', path: () => '/classes' },
@@ -538,14 +499,39 @@ const ROUTES: Route[] = [
   {
     method: 'DELETE',
     pattern: 'artefacts/:id',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/artefacts/${f.textArtefactId}`,
   },
   {
     method: 'DELETE',
     pattern: 'lessons/:id',
-    capability: 'content',
+    capability: 'course.editDraft',
     path: (f) => `/lessons/${f.lessonA}`,
+  },
+  // After every content route: unpublishing a live course gives its lessons and items new IDs.
+  {
+    method: 'POST',
+    pattern: 'courses/:id/unpublish',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/unpublish`,
+  },
+  {
+    method: 'POST',
+    pattern: 'courses/:id/archive',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/archive`,
+  },
+  {
+    method: 'POST',
+    pattern: 'courses/:id/restore',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/restore`,
+  },
+  {
+    method: 'POST',
+    pattern: 'courses/:id/preview-clip',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/preview-clip`,
   },
   {
     method: 'DELETE',
@@ -576,19 +562,14 @@ let company: string
 /** An organisation that is still closed (ADR 017). */
 let closed: string
 
-const STATUSES: Status[] = ['draft', 'live']
+const STATUSES: Status[] = ['draft', 'live', 'archived']
 
-/** What the role table says about a route for an actor, on a course in this status. */
-function allowed(actor: Actor, route: Route, status: Status = 'draft'): boolean {
+/**
+ * What the role table says about a route for an actor. A course's status does not change it: an edit
+ * of a live or archived course answers 409 to someone who may edit drafts (ADR 021), not 403.
+ */
+function allowed(actor: Actor, route: Route): boolean {
   if (route.capability === 'membership') throw new Error('leaving has its own test')
-  if (route.capability === 'content') {
-    return status === 'live'
-      ? can(actor, 'course.editLive') || can(actor, 'course.proposeLiveEdit')
-      : can(actor, 'course.editDraft')
-  }
-  if (route.capability === 'details') {
-    return can(actor, status === 'live' ? 'course.editLive' : 'course.editDraft')
-  }
   if (route.capability === 'owner') return actor.role === 'owner' && can(actor, 'profile.edit')
   if (route.capability === 'instructor') {
     return can(actor, 'attendance.take') && actor.role === 'writer'
@@ -774,12 +755,12 @@ async function checkAgainstTable(
     profileId,
     await fixture(profileId, status),
     false,
-    (route) => allowed(actor, route, status),
+    (route) => allowed(actor, route),
   )
   const refused: string[] = []
   for (const [route, got] of statuses) {
     const where = `${label(route)} on a ${status} course`
-    if (allowed(actor, route, status)) {
+    if (allowed(actor, route)) {
       expect([401, 403, 404], where).not.toContain(got)
       expect(got, where).toBeLessThan(500)
     } else {
@@ -807,18 +788,21 @@ const MEMBER_ROUTES = [
   'DELETE members/:userId',
   'PATCH members/:userId',
 ]
-const REVIEW_ROUTES = [
-  'POST courses/:id/change-set/resolve',
-  'POST courses/:id/change-set/approve',
-  'POST courses/:id/change-set/discard',
-]
 const STRIPE_LINKS = [
   'POST stripe/onboarding-link',
   'POST stripe/login-link',
   'POST class-sales/accept',
   'POST class-sales/leave',
 ]
-const PUBLISHING = ['PUT courses/:id/price', 'POST courses/:id/publish', 'DELETE courses/:id']
+const PUBLISHING = [
+  'PUT courses/:id/price',
+  'POST courses/:id/publish',
+  'POST courses/:id/unpublish',
+  'POST courses/:id/archive',
+  'POST courses/:id/restore',
+  'POST courses/:id/preview-clip',
+  'DELETE courses/:id',
+]
 const EARNINGS = [
   'GET earnings',
   'GET earnings/reconcile',
@@ -915,12 +899,9 @@ describe('the role table, route by route', () => {
           ...PUBLISHING,
           'GET members',
           ...MEMBER_ROUTES,
-          ...REVIEW_ROUTES,
           ...CLASS_MANAGE_ROUTES,
           ...CLASS_REFUND,
           ...DISPUTE_ROUTES,
-          // a live course's details are not a writer's to change, even as a proposal
-          ...(status === 'live' ? ['PATCH courses/:id'] : []),
         ].sort(),
       )
     })
@@ -936,7 +917,6 @@ describe('the role table, route by route', () => {
           'POST courses',
           ...PUBLISHING,
           ...MEMBER_ROUTES,
-          ...REVIEW_ROUTES,
           ...CLASS_MANAGE_ROUTES,
           ...CLASS_REFUND,
           ...INSTRUCTOR_ROUTES,
@@ -963,7 +943,6 @@ describe('the role table, route by route', () => {
         'GET class-sales',
         'GET courses',
         'GET courses/:id',
-        'GET courses/:id/change-set',
       ].sort(),
     )
   })
@@ -982,7 +961,6 @@ describe('the role table, route by route', () => {
         'GET class-sales',
         'GET courses',
         'GET courses/:id',
-        'GET courses/:id/change-set',
       ].sort(),
     )
   })
@@ -1086,26 +1064,34 @@ describe('the role table, route by route', () => {
     }
   })
 
-  it('applies the live-course rule to content routes', async () => {
-    const live = await fixture(approved, 'live')
-    const path = `/api/teach/profiles/${approved}/lessons/${live.lessonA}`
-    // the owner and staff change the live lesson
-    for (const email of ['owner@example.com', 'root@example.com']) {
-      const res = await t.api('PATCH', path, {
-        token: await signIn(email),
-        body: { title: 'Edited while live' },
+  it('refuses every edit of a live and of an archived course, whoever makes it', async () => {
+    const edits = ROUTES.filter(
+      (route) => route.capability === 'course.editDraft' || route.capability === 'course.setPrice',
+    )
+    expect(edits).toHaveLength(12)
+    for (const status of ['live', 'archived'] as const) {
+      const f = await fixture(approved, status)
+      const before = await t.db.query.courses.findFirst({
+        where: { id: f.courseId },
+        with: { lessons: { with: { artefacts: { with: { quiz: true } }, prerequisites: true } } },
       })
-      expect(res.status).toBe(200)
-      expect(res.body.course.viewing).toBe('live')
+      for (const email of ['owner@example.com', 'writer@example.com', 'root@example.com'])
+        for (const route of edits) {
+          if (route.capability === 'course.setPrice' && email !== 'owner@example.com') continue
+          const res = await t.api(route.method, `/api/teach/profiles/${approved}${route.path(f)}`, {
+            token: await signIn(email),
+            body: route.body?.(f),
+          })
+          const where = `${email} ${label(route)} on a ${status} course`
+          expect(res.status, where).toBe(409)
+          expect(res.body.error.code, where).toBe(`course_${status}`)
+        }
+      expect(
+        await t.db.query.courses.findFirst({
+          where: { id: f.courseId },
+          with: { lessons: { with: { artefacts: { with: { quiz: true } }, prerequisites: true } } },
+        }),
+      ).toEqual(before)
     }
-    // a writer's edit is accepted too, but lands on a draft: the live lesson is as it was
-    const proposed = await t.api('PATCH', path, {
-      token: await signIn('writer@example.com'),
-      body: { title: 'Proposed by a writer' },
-    })
-    expect(proposed.status).toBe(200)
-    expect(proposed.body.course.viewing).toBe('draft')
-    const lesson = await t.db.query.lessons.findFirst({ where: { id: live.lessonA } })
-    expect(lesson?.title).toBe('Edited while live')
   })
 })

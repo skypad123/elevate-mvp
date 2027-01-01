@@ -1,11 +1,11 @@
 import type { CourseView } from '@elevate/core'
-import { Card, CardHeader, EmptyState } from '@elevate/web-ui'
+import { Card, CardHeader, cn, EmptyState } from '@elevate/web-ui'
 import { useCourseActions } from '../lib/courses'
 import { useSaveTracker } from '../lib/save-tracker'
 import { CourseMap } from './course-map'
 
 /** Per-lesson prerequisite picker next to a live picture of the resulting graph. */
-export function PrerequisitesEditor({ course }: { course: CourseView }) {
+export function PrerequisitesEditor({ course, locked }: { course: CourseView; locked: boolean }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
   if (course.lessons.length < 2) {
@@ -34,12 +34,16 @@ export function PrerequisitesEditor({ course }: { course: CourseView }) {
                   return (
                     <label
                       key={other.id}
-                      className="flex cursor-pointer items-center gap-2 text-small text-ink"
+                      className={cn(
+                        'flex items-center gap-2 text-small text-ink',
+                        locked || 'cursor-pointer',
+                      )}
                     >
                       <input
                         type="checkbox"
                         className="size-4 accent-[var(--brand)]"
                         checked={checked}
+                        disabled={locked}
                         onChange={(e) => {
                           const next = e.target.checked
                             ? [...lesson.prerequisiteIds, other.id]

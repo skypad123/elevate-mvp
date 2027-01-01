@@ -547,8 +547,7 @@ An address nobody has gets a new user; an existing user's name is not changed.
 
 A course card's hover preview is a 4-second clip of the course's video, fetched once from Mux and
 stored under `public/previews/` ([ADR 011](../docs/adr/011-course-preview-clips.md)). Clips are
-made when Support approves a course, when a change set is approved, and when someone saves the
-preview in Teach. They need `integrations.mux`; with the local video driver none is made. The API
+made when a teacher publishes a course, and when someone presses "Make clip" on a live one in Teach. They need `integrations.mux`; with the local video driver none is made. The API
 image has three commands for them, run as one-off tasks like the seed (the same `run-task` call,
 with a different command):
 

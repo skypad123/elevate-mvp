@@ -8,7 +8,7 @@
  *
  * Translated today: the whole learner app; navigation, the Settings/Preferences/Profile screens,
  * and the organisation screens of Teach and Support (the Teach dashboard and start page,
- * members, invitations, held changes, the form that opens an organisation, its plan, Support's
+ * members, invitations, the form that opens an organisation, its plan, Support's
  * organisation and plan screens), the sign-in and verify pages of Teach and Support, and the learner emails. Other
  * pages are still English. The `apiError` area words the API's
  * error codes (ADR 010).
@@ -19,7 +19,6 @@
  */
 import { apiErrorEn } from './areas/apiError.en'
 import { applicationEn } from './areas/application.en'
-import { changesEn } from './areas/changes.en'
 import { chromeEn } from './areas/chrome.en'
 import { commonEn } from './areas/common.en'
 import { domainEn } from './areas/domain.en'
@@ -70,7 +69,6 @@ export const enAreas: readonly Readonly<Record<string, string>>[] = [
   supportPlansEn,
   portalAuthEn,
   applicationEn,
-  changesEn,
   supportProfilesEn,
   supportStaffEn,
   supportProfileEn,
@@ -107,7 +105,6 @@ export const en = {
   ...supportPlansEn,
   ...portalAuthEn,
   ...applicationEn,
-  ...changesEn,
   ...supportProfilesEn,
   ...supportStaffEn,
   ...supportProfileEn,

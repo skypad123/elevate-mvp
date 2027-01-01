@@ -70,7 +70,7 @@ export const membersEn = {
   // The dialog that asks before a member is removed. {name} is the member's name or email.
   'members.remove.title': 'Remove {name}?',
   'members.remove.description':
-    'They lose access to this organisation at once. Courses and files they worked on stay with the organisation, and changes of theirs that are waiting for approval stay too.',
+    'They lose access to this organisation at once. Courses and files they worked on stay with the organisation.',
 
   // Toasts: a line shown for a few seconds once an action is done
   // A member's role was changed, or the owner confirmed an invitation. {name} is the person's

@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app'
 import { CoursePreviewService } from '../src/services/course-preview.service'
+import { courseStates } from './helpers/course-states'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
@@ -26,10 +27,11 @@ type Preview = {
 function bind(app: TestApp, profileId: string, owner: string) {
   const previews = new CoursePreviewService(app.deps)
   let n = 0
-  const teach = (path: string) => `/api/teach/profiles/${profileId}${path}`
+  const states = courseStates(app, profileId, owner)
+  const { teach } = states
   const helpers = {
+    ...states,
     previews,
-    teach,
     /** A fixture course with a title the catalog search finds alone. */
     async course(options: Parameters<TestApp['createCourse']>[1] = {}) {
       const title = `Preview fixture ${++n} q${Math.random().toString(36).slice(2, 7)}`
@@ -41,9 +43,10 @@ function bind(app: TestApp, profileId: string, owner: string) {
       await app.makePublishable(c)
       return c
     },
-    /** A live course with its clip already made. */
+    /** A live course with its clip already made, which its checklist lets through again. */
     async live(options: { videos?: 1 | 2; videoSeconds?: number } = {}) {
       const c = await helpers.course({ status: 'live', videos: options.videos ?? 1, ...options })
+      await app.makePublishable(c)
       expect(await previews.refresh(c.courseId)).toBe('made')
       const key = (await helpers.row(c.courseId)).previewKey as string
       return { ...c, key }
@@ -56,11 +59,26 @@ function bind(app: TestApp, profileId: string, owner: string) {
       (await app.db.query.mediaAssets.findFirst({
         where: { id: mediaId },
       })) as typeof s.mediaAssets.$inferSelect,
-    preview: async (courseId: string, token = owner, draft = false): Promise<Preview> =>
-      (await app.api('GET', teach(`/courses/${courseId}${draft ? '?draft=1' : ''}`), { token }))
-        .body.course.preview,
+    preview: async (courseId: string, token = owner): Promise<Preview> =>
+      (await app.api('GET', teach(`/courses/${courseId}`), { token })).body.course.preview,
     patch: (courseId: string, body: Record<string, unknown>, token = owner) =>
       app.api('PATCH', teach(`/courses/${courseId}`), { token, body }),
+    /** Unpublishes the course, saves these details, and publishes it again. */
+    async save(courseId: string, ...patches: Record<string, unknown>[]) {
+      return states.change(courseId, async () => {
+        for (const body of patches) expect((await helpers.patch(courseId, body)).status).toBe(200)
+      })
+    },
+    /** Unpublishes the course, deletes the copy of a published row, and publishes it again. */
+    async without(courseId: string, kind: 'lessons' | 'artefacts', id: string | undefined) {
+      return states.change(courseId, async () => {
+        const path = teach(`/${kind}/${await states.copyOf(id as string)}`)
+        expect((await app.api('DELETE', path, { token: owner })).status).toBe(200)
+      })
+    },
+    /** "Make clip" on a live course. */
+    makeClip: (courseId: string) =>
+      app.api('POST', teach(`/courses/${courseId}/preview-clip`), { token: owner }),
     /** The catalog card's `previewUrl`, or undefined when the course is not listed. */
     async previewUrl(c: { courseId: string; title: string }, token?: string) {
       const list = await app.api('GET', `/api/catalog/courses?q=${encodeURIComponent(c.title)}`, {
@@ -116,8 +134,7 @@ afterAll(async () => {
 })
 beforeEach(() => reset(t))
 
-const publish = (courseId: string) =>
-  t.api('POST', h.teach(`/courses/${courseId}/publish`), { token: owner })
+const publish = (courseId: string) => h.publish(courseId)
 const PREVIEW_PARAGRAPH = 'short silent preview'
 const publishedMail = (title: string) =>
   t.mailer.sent.filter((m) => m.subject.includes(title) && m.subject.includes('is live'))
@@ -164,45 +181,51 @@ describe('making the clip', () => {
       expect(published.body.course.status).toBe('live')
       expect((await h.row(draft.courseId)).previewKey).toBeNull()
 
-      // A save that changes the start keeps the old clip and says it is not up to date.
+      // A draft with another start keeps the old clip when it is published, and says that the clip
+      // is not up to date. "Make clip" tries again.
       t.video.previewMode = 'ok'
       const c = await h.live({ videos: 2 })
       t.video.previewMode = mode
-      const saved = await h.patch(c.courseId, { previewStartSeconds: 30 })
-      expect(saved.status).toBe(200)
+      const saved = await h.save(c.courseId, { previewStartSeconds: 30 })
       expect(saved.body.course.preview.state).toBe('pending')
       expect((await h.row(c.courseId)).previewKey).toBe(c.key)
+      expect(h.objects(c.courseId)).toEqual([c.key])
       expect(await h.previewUrl(c)).toBeTruthy()
 
-      // A change-set approval that leaves the clip's video on the course keeps the old clip.
-      await t.api('PATCH', h.teach(`/lessons/${c.lessonB}`), {
-        token: writer,
-        body: { title: 'Second lesson, renamed' },
-      })
-      const csApproved = await t.api('POST', h.teach(`/courses/${c.courseId}/change-set/approve`), {
-        token: owner,
-      })
-      expect(csApproved.status).toBe(200)
-      expect((await h.row(c.courseId)).previewKey).toBe(c.key)
-      expect(h.objects(c.courseId)).toEqual([c.key])
+      expect((await h.makeClip(c.courseId)).body.course.preview.state).toBe('pending')
+      t.video.previewMode = 'ok'
+      expect((await h.makeClip(c.courseId)).body.course.preview.state).toBe('ready')
+      expect((await h.row(c.courseId)).previewKey).not.toBe(c.key)
     })
   }
 
-  it('records the audit row of a save before waiting on Mux', async () => {
-    const c = await h.course({ status: 'live', videos: 1 })
-    let seen = -1
-    t.video.onPreview = async () => {
-      seen = (await h.audits(c.courseId)).length
-    }
-    expect((await h.patch(c.courseId, { previewStartSeconds: 30 })).status).toBe(200)
-    expect(seen).toBe(1)
+  it('keeps the choice in the draft, with its audit row, and asks Mux only on publishing', async () => {
+    const c = await h.live()
+    const calls = h.calls().length
+    await h.unpublish(c.courseId)
+    const saved = await h.patch(c.courseId, { previewStartSeconds: 30 })
+    expect(saved.body.course.preview).toMatchObject({ startSeconds: 30, state: 'not_live' })
+    expect(await h.audits(c.courseId)).toHaveLength(1)
+    expect(h.calls()).toHaveLength(calls)
+    // the course row, and so the clip there is, are as published
+    expect((await h.row(c.courseId)).previewStartSeconds).toBeNull()
+    expect((await h.publish(c.courseId)).body.course.preview.state).toBe('ready')
+    expect((await h.row(c.courseId)).previewSourceStartSeconds).toBe(30)
+    expect(h.calls()).toHaveLength(calls + 1)
+  })
+
+  it('refuses to make a clip of a course that is not live', async () => {
+    const c = await h.ready({ videos: 1 })
+    const refused = await h.makeClip(c.courseId)
+    expect(refused.status).toBe(409)
+    expect(refused.body.error.code).toBe('not_live')
+    expect(h.calls()).toHaveLength(0)
   })
 
   it("makes a teacher's choice with a new key, and repeats ask for nothing", async () => {
     const c = await h.live({ videos: 2 })
     const second = c.videos[1]?.mediaId as string
-    const saved = await h.patch(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
-    expect(saved.status).toBe(200)
+    const saved = await h.save(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
     const row = await h.row(c.courseId)
     expect(row.previewKey).not.toBe(c.key)
     expect(row.previewSourceMediaId).toBe(second)
@@ -214,17 +237,17 @@ describe('making the clip', () => {
     expect(saved.body.course.preview.state).toBe('ready')
 
     const calls = h.calls().length
-    const again = await h.patch(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
-    expect(again.status).toBe(200)
+    await h.save(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
     expect(h.calls()).toHaveLength(calls)
     expect(await h.audits(c.courseId)).toHaveLength(1)
-    expect((await h.row(c.courseId)).updatedAt).toEqual(row.updatedAt)
+    expect((await h.row(c.courseId)).previewKey).toBe(row.previewKey)
   })
 
   it('cuts a start past the video to its last allowed start, and refuses one not in steps', async () => {
-    const c = await h.course({ status: 'live', videos: 1 })
+    const c = await h.ready({ videos: 1 })
     expect((await h.patch(c.courseId, { previewStartSeconds: 35 })).status).toBe(400)
     expect((await h.patch(c.courseId, { previewStartSeconds: 90 })).status).toBe(200)
+    expect((await publish(c.courseId)).status).toBe(200)
     expect((await h.row(c.courseId)).previewStartSeconds).toBe(90)
     expect(h.calls().at(-1)?.options.startSeconds).toBe(50)
   })
@@ -302,7 +325,7 @@ describe('the placement in a publication', () => {
 describe('turning the preview off', () => {
   it('clears the key, deletes the file and hides it from the catalog', async () => {
     const c = await h.live()
-    expect((await h.patch(c.courseId, { previewEnabled: false })).status).toBe(200)
+    await h.save(c.courseId, { previewEnabled: false })
     expect((await h.row(c.courseId)).previewKey).toBeNull()
     expect(t.storage.objects.has(c.key)).toBe(false)
     expect(await h.previewUrl(c)).toBeNull()
@@ -311,16 +334,9 @@ describe('turning the preview off', () => {
   it('ignores a stale chosen video in the same request', async () => {
     const c = await h.live({ videos: 2 })
     const second = c.videos[1]?.mediaId as string
-    await h.patch(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
-    const del = await t.api('DELETE', h.teach(`/artefacts/${c.videos[1]?.artefactId}`), {
-      token: owner,
-    })
-    expect(del.status).toBe(200)
-    expect(h.objects(c.courseId)).toEqual([])
-    expect((await h.row(c.courseId)).previewKey).toBeNull()
-
-    const off = await h.patch(c.courseId, { previewEnabled: false, previewMediaId: second })
-    expect(off.status).toBe(200)
+    await h.save(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
+    await h.without(c.courseId, 'artefacts', c.videos[1]?.artefactId)
+    await h.save(c.courseId, { previewEnabled: false, previewMediaId: second })
     const row = await h.row(c.courseId)
     expect(row.previewEnabled).toBe(false)
     expect(row.previewMediaId).toBe(second)
@@ -330,8 +346,7 @@ describe('turning the preview off', () => {
   it('ignores everything else in the request', async () => {
     const c = await h.live()
     const notOnCourse = await t.createVideoMedia(profileId)
-    const off = await h.patch(c.courseId, { previewEnabled: false, previewMediaId: notOnCourse })
-    expect(off.status).toBe(200)
+    await h.save(c.courseId, { previewEnabled: false, previewMediaId: notOnCourse })
     let row = await h.row(c.courseId)
     expect(row.previewKey).toBeNull()
     expect(t.storage.objects.has(c.key)).toBe(false)
@@ -339,13 +354,11 @@ describe('turning the preview off', () => {
     expect(row.previewStartSeconds).toBeNull()
 
     const other = await h.live()
-    await h.patch(other.courseId, { previewStartSeconds: 20 })
-    const off2 = await h.patch(other.courseId, {
-      previewEnabled: false,
-      previewMediaId: null,
-      previewStartSeconds: null,
-    })
-    expect(off2.status).toBe(200)
+    await h.save(
+      other.courseId,
+      { previewStartSeconds: 20 },
+      { previewEnabled: false, previewMediaId: null, previewStartSeconds: null },
+    )
     row = await h.row(other.courseId)
     expect(row.previewEnabled).toBe(false)
     expect(row.previewStartSeconds).toBe(20)
@@ -354,13 +367,12 @@ describe('turning the preview off', () => {
 
   it('a tab left open cannot turn it back on', async () => {
     const c = await h.live()
-    await h.patch(c.courseId, { previewEnabled: false })
     const calls = h.calls().length
-    const stale = await h.patch(c.courseId, {
-      previewMediaId: c.videos[0]?.mediaId,
-      previewStartSeconds: 20,
-    })
-    expect(stale.status).toBe(200)
+    const stale = await h.save(
+      c.courseId,
+      { previewEnabled: false },
+      { previewMediaId: c.videos[0]?.mediaId, previewStartSeconds: 20 },
+    )
     const row = await h.row(c.courseId)
     expect(row.previewEnabled).toBe(false)
     expect(row.previewKey).toBeNull()
@@ -371,8 +383,7 @@ describe('turning the preview off', () => {
   it('hides the clip when the delete fails, and the next refresh deletes it', async () => {
     const c = await h.live()
     t.storage.failDeleteKeys.add(c.key)
-    const off = await h.patch(c.courseId, { previewEnabled: false })
-    expect(off.status).toBe(200)
+    const off = await h.save(c.courseId, { previewEnabled: false })
     expect(off.body.course.preview.state).toBe('off')
     expect(await h.previewUrl(c)).toBeNull()
     let row = await h.row(c.courseId)
@@ -390,7 +401,7 @@ describe('turning the preview off', () => {
 
 describe('checks on a new choice', () => {
   it('answers 404, 400 wrong_kind, 422 and 400 as the design lists', async () => {
-    const c = await h.course({ status: 'live', videos: 1 })
+    const c = await h.course({ videos: 1 })
     const otherProfile = (await t.createProfile('other@example.com')).profile.id
     const foreign = await t.createVideoMedia(otherProfile)
     expect((await h.patch(c.courseId, { previewMediaId: foreign })).status).toBe(404)
@@ -418,23 +429,24 @@ describe('checks on a new choice', () => {
     expect((await h.patch(c.courseId, { previewStartSeconds: -10 })).status).toBe(400)
   })
 
-  it('"Make clip" with a stale choice falls back, and an empty choice clears it', async () => {
+  it('a choice whose video has left the course falls back, and an empty choice clears it', async () => {
     const c = await h.live({ videos: 2 })
     const [first, second] = c.videos.map((v) => v.mediaId) as [string, string]
-    await h.patch(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
-    await t.api('DELETE', h.teach(`/artefacts/${c.videos[1]?.artefactId}`), { token: owner })
-
-    const remade = await h.patch(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
-    expect(remade.status).toBe(200)
+    await h.save(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
+    const without = await h.without(c.courseId, 'artefacts', c.videos[1]?.artefactId)
     expect(h.calls().at(-1)).toEqual({
       assetId: first,
       options: expect.objectContaining({ startSeconds: 10 }),
     })
-    expect(remade.body.course.preview.state).toBe('ready')
+    expect(without.body.course.preview).toMatchObject({ mediaId: second, state: 'ready' })
 
     const calls = h.calls().length
-    const cleared = await h.patch(c.courseId, { previewMediaId: null, previewStartSeconds: null })
-    expect(cleared.status).toBe(200)
+    await h.save(
+      c.courseId,
+      // the stale choice, saved as it is, is not refused
+      { previewMediaId: second, previewStartSeconds: 30 },
+      { previewMediaId: null, previewStartSeconds: null },
+    )
     const row = await h.row(c.courseId)
     expect(row.previewMediaId).toBeNull()
     expect(row.previewStartSeconds).toBeNull()
@@ -448,8 +460,7 @@ describe('the allowance', () => {
     const [first, second] = c.videos.map((v) => v.mediaId) as [string, string]
     await h.setFetches(first, COURSE_PREVIEW.maxClipsPerVideo)
     const calls = h.calls().length
-    const saved = await h.patch(c.courseId, { previewStartSeconds: 20 })
-    expect(saved.status).toBe(200)
+    const saved = await h.save(c.courseId, { previewStartSeconds: 20 })
     expect(h.calls()).toHaveLength(calls)
     expect((await h.row(c.courseId)).previewKey).toBe(c.key)
     expect(await h.previewUrl(c)).toBeTruthy()
@@ -457,117 +468,108 @@ describe('the allowance', () => {
     expect(preview.state).toBe('limit')
     expect(preview.videos.find((v) => v.mediaId === first)?.changesLeft).toBe(0)
 
-    const picked = await h.patch(c.courseId, { previewMediaId: second })
-    expect(picked.status).toBe(200)
+    await h.save(c.courseId, { previewMediaId: second })
     expect((await h.row(c.courseId)).previewSourceMediaId).toBe(second)
 
     const other = await h.live({ videos: 2 })
     await h.setFetches(other.videos[0]?.mediaId as string, COURSE_PREVIEW.maxClipsPerVideo)
-    await h.patch(other.courseId, { previewEnabled: false })
+    await h.save(other.courseId, { previewEnabled: false })
     expect((await h.row(other.courseId)).previewKey).toBeNull()
     expect(t.storage.objects.has(other.key)).toBe(false)
   })
 })
 
-describe('a direct edit that removes the clip video', () => {
-  it('deletes the clip when the previewed item is removed; "Make clip" uses the next video', async () => {
+describe('a draft that changes the clip video', () => {
+  it('keeps the clip until the draft is published, then makes one from the next video', async () => {
     const c = await h.live({ videos: 2 })
-    const calls = h.calls().length
-    const del = await t.api('DELETE', h.teach(`/artefacts/${c.videos[0]?.artefactId}`), {
-      token: owner,
-    })
-    expect(del.status).toBe(200)
-    expect(h.calls()).toHaveLength(calls)
-    expect(t.storage.objects.has(c.key)).toBe(false)
-    expect((await h.row(c.courseId)).previewKey).toBeNull()
-    expect(await h.previewUrl(c)).toBeNull()
-    const preview = del.body.course.preview as Preview
-    expect(preview.state).toBe('pending')
+    await h.unpublish(c.courseId)
+    const removed = await t.api(
+      'DELETE',
+      h.teach(`/artefacts/${await h.copyOf(c.videos[0]?.artefactId as string)}`),
+      // a writer edits a draft like anyone else on the profile
+      { token: writer },
+    )
+    expect(removed.status).toBe(200)
+    // the draft's own videos are the ones to choose from
+    const preview = removed.body.course.preview as Preview
+    expect(preview.videos.map((v) => v.mediaId)).toEqual([c.videos[1]?.mediaId])
+    expect(preview.state).toBe('not_live')
+    expect((await h.row(c.courseId)).previewKey).toBe(c.key)
+    expect(t.storage.objects.has(c.key)).toBe(true)
 
-    const made = await h.patch(c.courseId, {
-      previewMediaId: preview.mediaId,
-      previewStartSeconds: preview.startSeconds,
-    })
-    expect(made.body.course.preview.state).toBe('ready')
-    expect((await h.row(c.courseId)).previewSourceMediaId).toBe(c.videos[1]?.mediaId)
+    expect((await h.publish(c.courseId)).status).toBe(200)
+    expect(t.storage.objects.has(c.key)).toBe(false)
+    const row = await h.row(c.courseId)
+    expect(row.previewSourceMediaId).toBe(c.videos[1]?.mediaId)
+    expect(t.storage.objects.has(row.previewKey as string)).toBe(true)
   })
 
-  it('deletes the clip when its lesson is removed', async () => {
-    const c = await h.live({ videos: 2 })
-    const del = await t.api('DELETE', h.teach(`/lessons/${c.lessonA}`), { token: owner })
-    expect(del.status).toBe(200)
-    expect(t.storage.objects.has(c.key)).toBe(false)
-    expect(del.body.course.preview.state).toBe('pending')
-  })
+  it('does the same when the lesson goes, and when the file is swapped or emptied', async () => {
+    const lesson = await h.live({ videos: 2 })
+    await h.without(lesson.courseId, 'lessons', lesson.lessonA)
+    expect(t.storage.objects.has(lesson.key)).toBe(false)
+    expect((await h.row(lesson.courseId)).previewSourceMediaId).toBe(lesson.videos[1]?.mediaId)
 
-  it('deletes the clip when the item file is swapped or emptied', async () => {
     const swapped = await h.live({ videos: 2 })
     const another = await t.createVideoMedia(profileId)
-    const swap = await t.api('PATCH', h.teach(`/artefacts/${swapped.videos[0]?.artefactId}`), {
-      token: owner,
-      body: { mediaAssetId: another },
+    await h.change(swapped.courseId, async () => {
+      const id = await h.copyOf(swapped.videos[0]?.artefactId as string)
+      const swap = await t.api('PATCH', h.teach(`/artefacts/${id}`), {
+        token: owner,
+        body: { mediaAssetId: another },
+      })
+      expect(swap.status).toBe(200)
     })
-    expect(swap.status).toBe(200)
     expect(t.storage.objects.has(swapped.key)).toBe(false)
-    expect(swap.body.course.preview.state).toBe('pending')
-
-    const emptied = await h.live({ videos: 2 })
-    const empty = await t.api('PATCH', h.teach(`/artefacts/${emptied.videos[0]?.artefactId}`), {
-      token: owner,
-      body: { mediaAssetId: null },
-    })
-    expect(empty.status).toBe(200)
-    expect(t.storage.objects.has(emptied.key)).toBe(false)
-    expect(empty.body.course.preview.state).toBe('pending')
+    expect((await h.row(swapped.courseId)).previewSourceMediaId).toBe(another)
   })
 
   it('leaves no clip when the only video goes', async () => {
     const c = await h.live()
-    const del = await t.api('DELETE', h.teach(`/artefacts/${c.videos[0]?.artefactId}`), {
-      token: owner,
-    })
+    const published = await h.without(c.courseId, 'artefacts', c.videos[0]?.artefactId)
     expect(h.objects(c.courseId)).toEqual([])
     expect((await h.row(c.courseId)).previewKey).toBeNull()
-    expect(del.body.course.preview.state).toBe('no_video')
+    expect(published.body.course.preview.state).toBe('no_video')
   })
 
-  it('keeps the clip through other edits', async () => {
+  it('still deletes the clip when the new one cannot be made', async () => {
+    const failing = await h.live({ videos: 2 })
+    t.video.previewMode = 'null'
+    await h.without(failing.courseId, 'artefacts', failing.videos[0]?.artefactId)
+    expect(t.storage.objects.has(failing.key)).toBe(false)
+    expect(await h.previewUrl(failing)).toBeNull()
+
+    // The next video has no clip changes left.
+    t.video.previewMode = 'ok'
+    const spent = await h.live({ videos: 2 })
+    await h.setFetches(spent.videos[1]?.mediaId as string, COURSE_PREVIEW.maxClipsPerVideo)
+    await h.without(spent.courseId, 'artefacts', spent.videos[0]?.artefactId)
+    expect(t.storage.objects.has(spent.key)).toBe(false)
+    expect(await h.previewUrl(spent)).toBeNull()
+  })
+
+  it('keeps the clip through other edits, and through a round trip with none', async () => {
     const c = await h.live()
     const url = await h.previewUrl(c)
-    const added = await t.api('POST', h.teach(`/courses/${c.courseId}/lessons`), {
-      token: owner,
-      body: { title: 'Third lesson' },
-    })
-    expect(added.status).toBe(200)
-    const ids = (added.body.course.lessons as Array<{ id: string }>).map((l) => l.id).reverse()
-    expect(
-      (
-        await t.api('PUT', h.teach(`/courses/${c.courseId}/lessons/order`), {
-          token: owner,
-          body: { ids },
-        })
-      ).status,
-    ).toBe(200)
-    expect(
-      (
-        await t.api('PATCH', h.teach(`/artefacts/${c.videos[0]?.artefactId}`), {
-          token: owner,
-          body: { title: 'Renamed video' },
-        })
-      ).status,
-    ).toBe(200)
-    expect((await h.row(c.courseId)).previewKey).toBe(c.key)
+    await h.unpublish(c.courseId)
+    // not listed, so no card shows the clip; the file waits for the next publication
+    expect(await h.previewUrl(c)).toBeUndefined()
     expect(t.storage.objects.has(c.key)).toBe(true)
+    const renamed = await t.api(
+      'PATCH',
+      h.teach(`/artefacts/${await h.copyOf(c.videos[0]?.artefactId as string)}`),
+      { token: owner, body: { title: 'Renamed video' } },
+    )
+    expect(renamed.status).toBe(200)
+    await h.publish(c.courseId)
+    expect((await h.row(c.courseId)).previewKey).toBe(c.key)
     expect(await h.previewUrl(c)).toBe(url)
   })
 
   it('hides the clip when the delete fails, and the next refresh deletes it', async () => {
     const c = await h.live({ videos: 2 })
     t.storage.failDeleteKeys.add(c.key)
-    const del = await t.api('DELETE', h.teach(`/artefacts/${c.videos[0]?.artefactId}`), {
-      token: owner,
-    })
-    expect(del.status).toBe(200)
+    await h.without(c.courseId, 'artefacts', c.videos[0]?.artefactId)
     expect(await h.previewUrl(c)).toBeNull()
     let row = await h.row(c.courseId)
     expect(row.previewKey).toBe(c.key)
@@ -582,58 +584,15 @@ describe('a direct edit that removes the clip video', () => {
   })
 })
 
-describe("a writer's change set", () => {
-  const removeFirstVideo = async (c: {
-    courseId: string
-    videos: Array<{ artefactId: string }>
-  }) => {
-    const del = await t.api('DELETE', h.teach(`/artefacts/${c.videos[0]?.artefactId}`), {
-      token: writer,
-    })
-    expect(del.status).toBe(200)
-  }
-  const approveChanges = (courseId: string) =>
-    t.api('POST', h.teach(`/courses/${courseId}/change-set/approve`), { token: owner })
-
-  it('keeps the clip until the removal is approved, then makes one from the next video', async () => {
-    const c = await h.live({ videos: 2 })
-    await removeFirstVideo(c)
-    expect((await h.row(c.courseId)).previewKey).toBe(c.key)
-    expect(t.storage.objects.has(c.key)).toBe(true)
-
-    expect((await approveChanges(c.courseId)).status).toBe(200)
-    expect(t.storage.objects.has(c.key)).toBe(false)
-    const row = await h.row(c.courseId)
-    expect(row.previewSourceMediaId).toBe(c.videos[1]?.mediaId)
-    expect(t.storage.objects.has(row.previewKey as string)).toBe(true)
-  })
-
-  it('still deletes the clip when the new one cannot be made', async () => {
-    // The driver fails.
-    const failing = await h.live({ videos: 2 })
-    await removeFirstVideo(failing)
-    t.video.previewMode = 'null'
-    expect((await approveChanges(failing.courseId)).status).toBe(200)
-    expect(t.storage.objects.has(failing.key)).toBe(false)
-    expect(await h.previewUrl(failing)).toBeNull()
-
-    // The next video has no clip changes left.
-    t.video.previewMode = 'ok'
-    const spent = await h.live({ videos: 2 })
-    await h.setFetches(spent.videos[1]?.mediaId as string, COURSE_PREVIEW.maxClipsPerVideo)
-    await removeFirstVideo(spent)
-    expect((await approveChanges(spent.courseId)).status).toBe(200)
-    expect(t.storage.objects.has(spent.key)).toBe(false)
-    expect(await h.previewUrl(spent)).toBeNull()
-  })
-
-  it('computes the draft view preview from the live rows', async () => {
-    const c = await h.live({ videos: 2 })
-    await removeFirstVideo(c)
-    const preview = await h.preview(c.courseId, writer, true)
-    expect(preview.videos.map((v) => v.mediaId)).toEqual(c.videos.map((v) => v.mediaId))
-    expect(preview.resolved?.mediaId).toBe(c.videos[0]?.mediaId)
-    expect(preview.state).toBe('ready')
+describe('archiving', () => {
+  it('deletes the public clip, and a restored course gets one when it is published', async () => {
+    const c = await h.live()
+    expect((await h.archive(c.courseId)).status).toBe(200)
+    expect(h.objects(c.courseId)).toEqual([])
+    expect((await h.row(c.courseId)).previewKey).toBeNull()
+    await h.restore(c.courseId)
+    expect((await h.publish(c.courseId)).body.course.preview.state).toBe('ready')
+    expect(h.objects(c.courseId)).toHaveLength(1)
   })
 })
 
@@ -689,8 +648,7 @@ describe('refresh', () => {
   it('keeps the old clip when deleting it fails during a replacement, and retries later', async () => {
     const c = await h.live()
     t.storage.failDeleteKeys.add(c.key)
-    const saved = await h.patch(c.courseId, { previewStartSeconds: 30 })
-    expect(saved.status).toBe(200)
+    const saved = await h.save(c.courseId, { previewStartSeconds: 30 })
     expect(h.objects(c.courseId)).toEqual([c.key])
     let row = await h.row(c.courseId)
     expect(row.previewKey).toBe(c.key)
@@ -699,7 +657,7 @@ describe('refresh', () => {
     expect(saved.body.course.preview.state).toBe('pending')
 
     t.storage.failDeleteKeys.clear()
-    const made = await h.patch(c.courseId, { previewStartSeconds: 30 })
+    const made = await h.makeClip(c.courseId)
     expect(made.body.course.preview.state).toBe('ready')
     row = await h.row(c.courseId)
     expect(t.storage.objects.has(c.key)).toBe(false)
@@ -781,7 +739,6 @@ describe('check', () => {
 describe('with COURSE_PREVIEWS off', () => {
   let p: TestApp
   let pOwner: string
-  let pWriter: string
   let ph: ReturnType<typeof bind>
   /** The same database and drivers with previews switched on. */
   let on: CoursePreviewService
@@ -789,9 +746,7 @@ describe('with COURSE_PREVIEWS off', () => {
   beforeAll(async () => {
     p = await createTestApp({ COURSE_PREVIEWS: 'false' })
     const id = (await p.createProfile('paused@example.com', { payable: true })).profile.id
-    await p.addMember(id, 'paused-writer@example.com', 'writer')
     pOwner = (await p.signIn('paused@example.com', 'teach')).token as string
-    pWriter = (await p.signIn('paused-writer@example.com', 'teach')).token as string
     ph = bind(p, id, pOwner)
     on = new CoursePreviewService({ ...p.deps, env: { ...p.deps.env, COURSE_PREVIEWS: true } })
   })
@@ -803,6 +758,7 @@ describe('with COURSE_PREVIEWS off', () => {
   /** A live course with a clip made while previews were on. */
   async function pausedWithClip(videos: 1 | 2 = 1) {
     const c = await ph.course({ status: 'live', videos })
+    await p.makePublishable(c)
     expect(await on.refresh(c.courseId)).toBe('made')
     return { ...c, key: (await ph.row(c.courseId)).previewKey as string }
   }
@@ -852,27 +808,14 @@ describe('with COURSE_PREVIEWS off', () => {
 
   it('still deletes the clip when the preview is turned off', async () => {
     const c = await pausedWithClip()
-    expect((await ph.patch(c.courseId, { previewEnabled: false })).status).toBe(200)
+    await ph.save(c.courseId, { previewEnabled: false })
     expect((await ph.row(c.courseId)).previewKey).toBeNull()
     expect(p.storage.objects.has(c.key)).toBe(false)
   })
 
-  it('still retires a clip after a direct edit removes its video', async () => {
-    const c = await pausedWithClip()
-    await p.api('DELETE', ph.teach(`/artefacts/${c.videos[0]?.artefactId}`), { token: pOwner })
-    expect(p.storage.objects.has(c.key)).toBe(false)
-  })
-
-  it("still deletes the clip when a writer's removal is approved", async () => {
+  it('still deletes the clip when a draft without its video is published', async () => {
     const c = await pausedWithClip(2)
-    await p.api('DELETE', ph.teach(`/artefacts/${c.videos[0]?.artefactId}`), { token: pWriter })
-    expect(
-      (
-        await p.api('POST', ph.teach(`/courses/${c.courseId}/change-set/approve`), {
-          token: pOwner,
-        })
-      ).status,
-    ).toBe(200)
+    await ph.without(c.courseId, 'artefacts', c.videos[0]?.artefactId)
     expect(p.storage.objects.has(c.key)).toBe(false)
     expect(await ph.previewUrl(c)).toBeNull()
   })

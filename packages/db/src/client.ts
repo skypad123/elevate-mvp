@@ -19,7 +19,7 @@ export function createPool(connectionString: string): pg.Pool {
 
 /**
  * `db` is the full client. `learnerDb` shares its pool but knows course content only through the
- * live views, so learner-facing services cannot read a writer's draft rows through it.
+ * live views, so learner-facing services cannot read a course's draft rows through it.
  */
 export function createDb(connectionString: string): {
   db: Db

@@ -3,6 +3,8 @@
 **Status:** accepted · 2026-11-12
 
 > **Since [ADR 017](017-open-teaching.md):** a profile opens when its form is sent, and Support approves neither profiles nor courses.
+>
+> **Since [ADR 021](021-course-states.md):** a live course is not edited by anyone, so a writer's edits are no longer held for approval.
 
 The design, its alternatives and the step-by-step plan are in
 [`docs/designs/teacher-profiles.md`](../designs/teacher-profiles.md). This record keeps the

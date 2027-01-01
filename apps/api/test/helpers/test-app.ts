@@ -453,7 +453,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     profileId: string,
     options: {
       title?: string
-      status?: 'draft' | 'live'
+      status?: 'draft' | 'live' | 'archived'
       priceCents?: number
       videos?: 0 | 1 | 2
       videoSeconds?: number
@@ -470,7 +470,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
         category: 'craft-making',
         status,
         priceCents: options.priceCents ?? 5000,
-        ...(status === 'live' ? { publishedAt: clock } : {}),
+        ...(status === 'draft' ? {} : { publishedAt: clock }),
       })
       .returning()
     if (!course) throw new Error('failed to create course')

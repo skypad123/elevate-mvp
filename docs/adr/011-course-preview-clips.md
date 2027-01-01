@@ -3,6 +3,8 @@
 **Status:** proposed · 2026-11-22
 
 > **Since [ADR 017](017-open-teaching.md):** the clip is made when the teacher publishes the course, not when Support approves it.
+>
+> **Since [ADR 021](021-course-states.md):** a live course is not edited. The clip is made or replaced when the course is published, deleted when it is archived, and "Make clip" on a live course tries again after Mux failed.
 
 The design, its alternatives and the step-by-step plan are in
 [`docs/designs/learner-hover-preview.md`](../designs/learner-hover-preview.md). This record keeps

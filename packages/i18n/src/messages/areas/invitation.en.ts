@@ -53,5 +53,5 @@ export const invitationEn = {
   'invitation.toast.joined.writer': 'You joined {profile} as a writer',
   // The toast's second line, for a writer
   'invitation.toast.joined.writer.note':
-    'Edits you make to a live course go to the owner or a manager for approval before learners see them.',
+    'You can edit any course that is a draft. The owner or a manager publishes it.',
 } as const

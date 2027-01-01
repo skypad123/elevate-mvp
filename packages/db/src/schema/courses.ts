@@ -1,4 +1,4 @@
-import type { ChangeSetChoice, PrerequisiteLink, QuizQuestion, RichTextDoc } from '@elevate/core'
+import type { CourseStatus, QuizQuestion, RichTextDoc } from '@elevate/core'
 import { isNull, sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
@@ -44,8 +44,8 @@ export const courses = snakeCase.table(
     previewSourceStartSeconds: integer(),
     priceCents: integer().notNull().default(0),
     currency: text().notNull().default('sgd'),
-    /** `draft` or `live`: the enum's other two are from before ADR 017 and nothing writes them. */
-    status: courseStatusEnum().$type<'draft' | 'live'>().notNull().default('draft'),
+    /** ADR 021. The enum's other two values are from before ADR 017 and nothing writes them. */
+    status: courseStatusEnum().$type<CourseStatus>().notNull().default('draft'),
     /** With `submittedAt`, `reviewedAt` and `reviewedBy`: kept from when Support reviewed courses. */
     rejectionReason: text(),
     /** Scheme fields exist from day one but stay null until SkillsFuture / Culture Pass work. */
@@ -72,11 +72,28 @@ export const courses = snakeCase.table(
   ],
 )
 
+/** What the draft of a published course changes about the course itself. An absent field is as published. */
+export type DraftDetails = Partial<{
+  title: string
+  summary: string | null
+  descriptionJson: RichTextDoc | null
+  category: string
+  thumbnailMediaId: string | null
+  priceCents: number
+  previewEnabled: boolean
+  previewMediaId: string | null
+  previewStartSeconds: number | null
+}>
+
 /**
- * A writer's pending edits to a live course. While it is open, the course's lessons, artefacts,
- * quizzes and prerequisite links exist twice: the live rows learners read, and draft rows that
- * carry this change set's ID. Approval applies the drafts to the live rows; a course has at most
- * one open change set.
+ * The draft copy of a course that was published before (ADR 021). Unpublishing opens it: the
+ * course's lessons, artefacts, quizzes and prerequisite links then exist twice, as the published
+ * rows that its learners keep, and as draft rows that carry this row's ID. Publishing applies the
+ * drafts to the published rows and closes it. A course has at most one open copy, and a live course
+ * or one that was never published has none.
+ *
+ * The table and its columns are named for what they held before: a writer's edits to a live course,
+ * waiting for approval.
  */
 export const courseChangeSets = snakeCase.table(
   'course_change_sets',
@@ -88,18 +105,13 @@ export const courseChangeSets = snakeCase.table(
     openedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     status: changeSetStatusEnum().notNull().default('open'),
     openedAt: createdAt(),
-    /** The newest `updated_at` among the live rows when the copy was made. */
-    openedAtSnapshot: ts().notNull(),
-    /** The live prerequisite links when the copy was made, by live lesson ID. */
-    openedPrerequisites: jsonb().$type<PrerequisiteLink[]>().notNull().default(sql`'[]'::jsonb`),
-    /**
-     * A fingerprint of each draft row as it was copied, by draft ID, and of each draft lesson's
-     * prerequisites under `links:<draft lesson ID>`. A draft whose fingerprint still matches is one
-     * the writer did not change, so a live edit to it is not a clash.
-     */
-    openedFingerprints: jsonb().$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`),
-    /** The approver's choice for each conflict, kept until approval. */
-    resolutions: jsonb().$type<ChangeSetChoice[]>().notNull().default(sql`'[]'::jsonb`),
+    /** The title, price and other details as the draft has them; the course row keeps the published ones. */
+    details: jsonb().$type<DraftDetails>().notNull().default(sql`'{}'::jsonb`),
+    // The next four are from before ADR 021 and nothing reads them.
+    openedAtSnapshot: ts().notNull().defaultNow(),
+    openedPrerequisites: jsonb().notNull().default(sql`'[]'::jsonb`),
+    openedFingerprints: jsonb().notNull().default(sql`'{}'::jsonb`),
+    resolutions: jsonb().notNull().default(sql`'[]'::jsonb`),
     decidedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     decidedAt: ts(),
   },
@@ -112,13 +124,13 @@ export const courseChangeSets = snakeCase.table(
 )
 
 /**
- * The columns that make a row a draft. All four are empty on a live row.
+ * The columns that make a row a draft. All four are empty on a published row.
  *
- * - `changeSetId`: the change set the draft belongs to; the draft goes when the change set does.
- * - `sourceId`: the live row a draft was copied from. Null for a new draft, and set to null if
- *   that live row is deleted.
- * - `copiedFromLive`: tells a copy whose live row was deleted apart from a new draft.
- * - `removed`: the writer removed this copied row; approval deletes its live row.
+ * - `changeSetId`: the draft copy the row belongs to; the row goes when the copy does.
+ * - `sourceId`: the published row it stands for. Null for one that was added to the draft, which
+ *   keeps its own ID when it is published.
+ * - `copiedFromLive`: it was copied from a published row.
+ * - `removed`: from before ADR 021; nothing sets it.
  */
 const draftColumns = (self: () => AnyPgColumn) => ({
   changeSetId: uuid().references(() => courseChangeSets.id, { onDelete: 'cascade' }),
@@ -127,7 +139,7 @@ const draftColumns = (self: () => AnyPgColumn) => ({
   copiedFromLive: boolean().notNull().default(false),
 })
 
-/** A live row carries no draft fields. */
+/** A published row carries no draft fields. */
 const liveRowIsClean = (t: {
   changeSetId: AnyPgColumn
   sourceId: AnyPgColumn
@@ -233,7 +245,7 @@ export const quizzes = snakeCase.table(
 // ── What learners read ───────────────────────────────────────────────────────
 //
 // Each view is its table without the draft rows. Learner-facing code reads course content only
-// through these (see `learner-relations.ts`), so a writer's pending edits cannot reach a learner.
+// through these (see `learner-relations.ts`), so the draft of a published course cannot reach a learner.
 
 export const liveLessons = snakeCase
   .view('live_lessons')

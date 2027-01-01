@@ -10,7 +10,7 @@
  * - owner 所有者 · manager 管理员 · writer 撰稿人 · member 成员 · invitation 邀请
  * - learner 学员 · teacher 教师 · Elevate staff Elevate 员工
  * - course 课程 · lesson 课时 · item (video, audio, text, quiz) 内容 · quiz 测验 · prerequisite 先修课时
- * - live 已上线 · draft 草稿 · changes 更改 · clash 冲突 · approve 批准 · reject 拒绝 · discard 放弃
+ * - live 已上线 · draft 草稿 · archived 已归档 · unpublish 下线 · changes 更改
  * - application 申请 · review 审核 · payout account 收款账户 · earnings 收入 · commission 佣金
  * - legal name 法定名称 · legal-name check 法定名称核对 · sign in 登录 · sign out 退出登录
  * - business profile (the ACRA document a company uploads) 商业档案 · Stripe onboarding 开通
@@ -36,7 +36,6 @@
 import type { Messages } from '../types'
 import { apiErrorZh } from './areas/apiError.zh'
 import { applicationZh } from './areas/application.zh'
-import { changesZh } from './areas/changes.zh'
 import { chromeZh } from './areas/chrome.zh'
 import { commonZh } from './areas/common.zh'
 import { domainZh } from './areas/domain.zh'
@@ -87,7 +86,6 @@ export const zhAreas: readonly Readonly<Record<string, string>>[] = [
   supportPlansZh,
   portalAuthZh,
   applicationZh,
-  changesZh,
   supportProfilesZh,
   supportStaffZh,
   supportProfileZh,
@@ -124,7 +122,6 @@ export const zh: Partial<Messages> = {
   ...supportPlansZh,
   ...portalAuthZh,
   ...applicationZh,
-  ...changesZh,
   ...supportProfilesZh,
   ...supportStaffZh,
   ...supportProfileZh,

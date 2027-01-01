@@ -641,7 +641,8 @@ export class ClassPlanService {
 
 /**
  * One audit row per class whose plan holds a live lesson that is being deleted (D10), for the two
- * places a live lesson is deleted: a direct course edit and a published change set. It deletes
+ * places one is deleted: an edit of a course that was never published, and the publishing of a draft
+ * without it. It deletes
  * nothing: the database removes the plan rows with the lesson. Answers the number of rows written.
  */
 export async function recordPlannedLessonDeleted(
@@ -650,7 +651,7 @@ export async function recordPlannedLessonDeleted(
     lessonId: string
     title: string
     actorId: string
-    via: 'course_edit' | 'change_set'
+    via: 'course_edit' | 'publish'
   },
 ): Promise<number> {
   const rows = await tx

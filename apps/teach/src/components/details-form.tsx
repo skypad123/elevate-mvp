@@ -24,6 +24,7 @@ import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
 import { PreviewCard } from './preview-card'
 
+/** The course's own details and price. `locked` shows them and lets nothing be changed. */
 export function DetailsForm({ course, locked }: { course: CourseView; locked: boolean }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
@@ -166,7 +167,11 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
               inputMode="decimal"
               value={price}
               disabled={locked || !canSetPrice}
-              hint={canSetPrice ? undefined : 'Only the owner or a manager can change the price.'}
+              hint={
+                locked || canSetPrice
+                  ? undefined
+                  : 'Only the owner or a manager can change the price.'
+              }
               error={priceCents === null ? 'Enter a valid amount' : undefined}
               onChange={(e) => {
                 setPrice(e.target.value)
@@ -202,9 +207,11 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
         <PreviewCard course={course} locked={locked} />
         <div className="flex items-center justify-end gap-3 2xl:col-span-full">
           {dirty ? <span className="text-small text-warning">Unsaved changes</span> : null}
-          <Button type="submit" loading={busy} disabled={locked || !dirty || priceCents === null}>
-            Save details
-          </Button>
+          {locked ? null : (
+            <Button type="submit" loading={busy} disabled={!dirty || priceCents === null}>
+              Save details
+            </Button>
+          )}
         </div>
       </div>
     </form>

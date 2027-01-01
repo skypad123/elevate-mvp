@@ -16,10 +16,6 @@ export const teachShellEn = {
   // The last entry: opens the form for a new organisation
   'switcher.create': 'Open another organisation',
 
-  // The count beside "Courses" in the navigation, read out by screen readers
-  'teachNav.changesWaiting.one': '1 course has changes waiting for approval',
-  'teachNav.changesWaiting.other': '{count} courses have changes waiting for approval',
-
   // The banner Elevate staff see above every page of an organisation that is not theirs
   // In bold, and followed by the body in the same paragraph
   'staffBanner.title': 'You are acting as Elevate staff.',
@@ -58,17 +54,12 @@ export const teachShellEn = {
   'dashboard.stat.sales.hint': 'Paid enrolments across your courses',
   'dashboard.stat.net': 'Net earnings',
   'dashboard.stat.net.hint': 'After Stripe fees and commission · see earnings',
-  'dashboard.stat.waiting': 'Changes waiting',
-  'dashboard.stat.waiting.hint': 'Live courses with edits that need approval',
-  // A card for the owner and managers, listing live courses with a writer's edits to approve
-  'dashboard.review.title': 'Waiting for your approval',
-  'dashboard.review.description':
-    'A writer changed these live courses. Learners see the changes once you approve them.',
-  'dashboard.review.action': 'Review changes',
+  'dashboard.stat.drafts': 'Drafts',
+  'dashboard.stat.drafts.hint': 'Courses you can edit now',
   'dashboard.courses.description': 'Build a course, then publish it yourself.',
   // The same card for someone who cannot create courses (a writer)
   'dashboard.courses.description.writer':
-    'Edit this organisation’s courses. Changes to a live course wait for approval.',
+    'Edit this organisation’s drafts. The owner or a manager publishes them.',
   'dashboard.courses.loadFailed': 'Could not load courses',
   'dashboard.courses.empty.title': 'No courses yet',
   'dashboard.courses.empty.body': 'Create a course, add lessons and content, then publish it.',
@@ -76,6 +67,4 @@ export const teachShellEn = {
     'This organisation has no courses yet. The owner or a manager creates them.',
   'dashboard.courses.open': 'Go to courses',
   'dashboard.courses.all': 'All {count} courses',
-  // Badge on a course with a writer's edits waiting
-  'dashboard.courses.changesWaiting': 'Changes waiting',
 } as const

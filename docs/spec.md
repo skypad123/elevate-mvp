@@ -35,11 +35,11 @@
 
 - **Artefact** — atomic learning unit: `video | audio | text | quiz`. Timeline-ordered within a lesson.
 - **Lesson** — ordered collection of artefacts; prerequisites = other lesson IDs (a course is a **flowchart/DAG**, not a list).
-- **Organisation** (`profile`) — what learners buy from; its own record, separate from the users who run it. Exactly one owner; managers and writers are members. A writer's edits to a live course wait for an owner or manager to approve them.
+- **Organisation** (`profile`) — what learners buy from; its own record, separate from the users who run it. Exactly one owner; managers and writers are members. A writer edits drafts; the owner or a manager publishes them.
 - **Plan** — monthly price, yearly price, seats and storage; draft, scheduled, published, ending or discontinued, by its two times. For everyone, or for one organisation.
 - **Subscription** — the plan an organisation is on, and those it has been on.
 - **Payout account** — the Stripe account a profile is paid through. Every payment records the account it paid.
-- **Course** — collection of lessons; belongs to a profile; price, status (`draft → live`), scheme fields **present but null**: `scheme_status`, `scheme_type`.
+- **Course** — collection of lessons; belongs to a profile; price, status (`draft`, `live`, `archived`; only a draft is edited, and enrolled learners keep the version published last, [ADR 021](adr/021-course-states.md)), scheme fields **present but null**: `scheme_status`, `scheme_type`.
 - **Enrollment** — learner↔course. `class_id` null is a self-paced enrollment; a value is a class enrollment, a separate row from a self-paced enrollment of the same course. The `mode` column and the `attendance_records[]` field are superseded and unused.
 - **Class** — one run of a course: dates split into blocks, an instructor, seats, a venue or remote. Belongs to a profile. A published or cancelled class has ended when its last block's end time has passed; that is read from the blocks and not stored.
 - **Attendance** — lives in `attendance_events`, one row per refused attempt, check-in, overturn, manual mark, dispute or dispute decision. The API never changes or deletes a row; a correction is a new row that points at the row it corrects. A location reading's coordinates sit beside the event in `attendance_event_locations`.
@@ -62,7 +62,7 @@
 2. **Media pipeline** — direct-to-storage uploads, transcoding via Mux or Cloudflare Stream (no custom pipeline), signed URLs for playback.
 3. **Stripe scaffold** — Stripe Connect (destination charges); application fee = per-profile commission field (~2.9% + S$0.50 netted from gross first). Test mode from the start.
 4. **Teacher onboarding** — one form (name, headline, bio, site address) opens the organisation at once; in-app Stripe Connect onboarding link, which first asks whether a person or a company is paid. A company gives its UEN and legal name there.
-5. **Course Builder** (Teach) — create course → lessons → artefacts; video upload, rich-text artefact, reorder, prerequisite config, quiz authoring (MCQ, single attempt window, teacher-set pass mark); submit → `pending_review`. The owner can invite writers by email and managers; a writer builds courses but cannot price, publish or see earnings, and a writer's edits to a live course wait for the owner or a manager to approve them.
+5. **Course Builder** (Teach) — create course → lessons → artefacts; video upload, rich-text artefact, reorder, prerequisite config, quiz authoring (MCQ, single attempt window, teacher-set pass mark); publish. A live course is unpublished before it is changed, and a course no longer offered is archived ([ADR 021](adr/021-course-states.md)). The owner can invite writers by email and managers; a writer builds courses but cannot price, publish, unpublish or see earnings.
 6. **Publishing** — the teacher publishes a course once its readiness checklist passes. Nobody at Elevate vets a profile or a course (ADR 017).
 7. **Course site + Course detail** (Learner) — each profile's own site ([ADR 016](adr/016-course-sites.md)): the teacher's introduction, card grid of their courses only, search, category filters, newest/most-enrolled ranking (no recommendation engine); detail = syllabus tree, instructor bio, net-fee price, enrol CTA.
 8. **Checkout** — Stripe Checkout / Payment Element, promo code field, receipt email. Web only.

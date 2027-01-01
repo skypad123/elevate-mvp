@@ -1,6 +1,7 @@
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { courseStates } from './helpers/course-states'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
@@ -30,6 +31,11 @@ const LATER = { startMs: 2 * DAY, endMs: 2 * DAY + HOUR }
 
 type Lesson = { id: string }
 type PlanSet = { blockId: string | null; started: boolean; lessons: Lesson[] }
+
+const SOME_TEXT = {
+  type: 'doc',
+  content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Some words.' }] }],
+}
 
 beforeAll(async () => {
   t = await createTestApp()
@@ -148,26 +154,25 @@ describe('reading and saving the plan', () => {
     expect(entries[0]?.metadata).toEqual({ added: 0, moved: 1, removed: 1 })
   })
 
-  it('refuses a lesson of another course, and a writer’s draft lesson', async () => {
+  it('refuses a lesson of another course, and a lesson that is only in the draft', async () => {
     const c = await newClass({ blocks: [TOMORROW] })
     const other = await t.createCourse(profileId, { status: 'live' })
     const foreign = await putPlan(c.classId, [{ lessonId: other.lessonA, blockId: null }])
     expectRefused(foreign, 422, 'lesson_not_in_course')
     expect(foreign.body.error.details).toEqual({ lessonIds: [other.lessonA] })
 
-    const proposed = await t.api(
+    const states = courseStates(t, profileId, owner)
+    expect((await states.unpublish(courseId)).status).toBe(200)
+    const added = await t.api(
       'POST',
       `/api/teach/profiles/${profileId}/courses/${courseId}/lessons`,
       {
         token: writer,
-        body: { title: 'Proposed by the writer' },
+        body: { title: 'Only in the draft' },
       },
     )
-    expect(proposed.status).toBe(200)
-    const draft = await t.db.query.lessons.findFirst({
-      where: { title: 'Proposed by the writer', changeSetId: { isNotNull: true } },
-    })
-    if (!draft) throw new Error('the writer’s lesson was not drafted')
+    expect(added.status).toBe(200)
+    const draft = added.body.course.lessons.at(-1)
     const drafted = await putPlan(c.classId, [
       { lessonId: lessonA, blockId: null },
       { lessonId: draft.id, blockId: null },
@@ -175,6 +180,10 @@ describe('reading and saving the plan', () => {
     expectRefused(drafted, 422, 'lesson_not_in_course')
     expect(drafted.body.error.details).toEqual({ lessonIds: [draft.id] })
     expect(await planRows(c.classId)).toEqual([])
+    // the published lessons can still be planned, and the other cases want the course on sale
+    const published = await putPlan(c.classId, [{ lessonId: lessonA, blockId: c.blockId }])
+    expect(published.status).toBe(200)
+    await t.db.update(s.courses).set({ status: 'live' }).where(eq(s.courses.id, courseId))
   })
 
   it('refuses a block of another class, a lesson listed twice, and a cancelled class', async () => {
@@ -340,9 +349,12 @@ describe('the minimum (D19, S44)', () => {
 })
 
 describe('the course and the class', () => {
-  it('counts a lesson the owner adds to the course, and leaves it out of the plan', async () => {
+  it('counts a lesson added to the course once it is published, and leaves it out of the plan', async () => {
     // Its own course, so the new lesson reaches no other case.
     const course = await t.createCourse(profileId, { status: 'live' })
+    await t.makePublishable(course)
+    await t.makePayable(profileId)
+    const states = courseStates(t, profileId, owner)
     const c = await t.createClass(profileId, course.courseId, {
       plan: false,
       status: 'draft',
@@ -354,12 +366,23 @@ describe('the course and the class', () => {
     expect((await getPlan(c.classId)).body.plan.coverage).toEqual({ planned: 1, course: 2 })
     expect(await detailOf()).toEqual({ lessons: 1, courseLessons: 2, files: 0 })
 
-    const added = await t.api(
-      'POST',
-      `/api/teach/profiles/${profileId}/courses/${course.courseId}/lessons`,
-      { token: owner, body: { title: 'Added by the owner' } },
-    )
-    expect(added.status).toBe(200)
+    await states.change(course.courseId, async () => {
+      const added = await t.api('POST', states.teach(`/courses/${course.courseId}/lessons`), {
+        token: owner,
+        body: { title: 'Added by the owner' },
+      })
+      const lessonId = added.body.course.lessons.at(-1).id
+      const item = await t.api('POST', states.teach(`/lessons/${lessonId}/artefacts`), {
+        token: owner,
+        body: { type: 'text', title: 'Something to read' },
+      })
+      const itemId = item.body.course.lessons.at(-1).artefacts[0].id
+      await t.api('PATCH', states.teach(`/artefacts/${itemId}`), {
+        token: owner,
+        body: { contentJson: SOME_TEXT },
+      })
+      expect(await detailOf()).toEqual({ lessons: 1, courseLessons: 2, files: 0 })
+    })
     const lesson = await t.db.query.lessons.findFirst({
       where: { courseId: course.courseId, title: 'Added by the owner' },
     })

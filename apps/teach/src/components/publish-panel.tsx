@@ -14,12 +14,13 @@ import {
   useToast,
   WithAside,
 } from '@elevate/web-ui'
-import { CheckCircle2, ExternalLink, Send, XCircle } from 'lucide-react'
+import { CheckCircle2, Send, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
+import { wasPublished } from './course-state'
 
 type Tab = 'curriculum' | 'map' | 'details' | 'publish'
 
@@ -47,11 +48,12 @@ export function PublishPanel({
   onGoTo: (tab: Tab) => void
 }) {
   const actions = useCourseActions(course.id)
-  const { path, can, profile } = useCurrentProfile()
-  const { track } = useSaveTracker()
+  const { path, can } = useCurrentProfile()
+  const { track, pending } = useSaveTracker()
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
   const { checklist } = course
+  const again = wasPublished(course)
   const lessonTitle = new Map(course.lessons.map((l) => [l.id, l.title]))
   const totalItems = course.lessons.reduce((n, l) => n + l.artefacts.length, 0)
   const previewLine = cardPreviewLine(course)
@@ -68,8 +70,10 @@ export function PublishPanel({
       await track(actions.publishCourse())
       toast({
         tone: 'success',
-        title: 'Your course is live',
-        description: 'Learners can find it on your course site now.',
+        title: again ? 'Your changes are live' : 'Your course is live',
+        description: again
+          ? 'The course is back on your course site, and its learners have the new version.'
+          : 'Learners can find it on your course site now.',
       })
     } catch {
       // toasted by actions
@@ -99,15 +103,12 @@ export function PublishPanel({
               </Button>
             </div>
           ) : null}
-          {course.status === 'live' ? (
-            <a
-              href={`${profile?.siteUrl ?? ''}/course/${course.slug}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 text-small font-semibold text-brand-fg hover:underline"
-            >
-              View the live course page <ExternalLink className="size-3.5" />
-            </a>
+          {course.status !== 'draft' ? (
+            <p className="text-small text-ink-secondary">
+              {course.status === 'live'
+                ? 'Learners find it on your course site and can enrol.'
+                : 'It is not on your course site. Restore it to draft before you publish it.'}
+            </p>
           ) : can('course.publish') ? (
             <div className="space-y-2">
               <Button
@@ -116,14 +117,16 @@ export function PublishPanel({
                 className="w-full"
                 icon={Send}
                 loading={busy}
-                disabled={!checklist.ok}
+                // A save on its way belongs to what is published.
+                disabled={!checklist.ok || pending > 0}
                 onClick={publish}
               >
-                Publish
+                {again ? 'Publish changes' : 'Publish'}
               </Button>
               <p className="text-note text-ink-tertiary">
-                It goes on your course site at once. You can edit a live course, but you cannot take
-                it down.
+                {again
+                  ? 'It goes back on your course site, and everyone enrolled gets the new version. Progress in a lesson or item you deleted is deleted with it.'
+                  : 'It goes on your course site at once. To change it later, unpublish it first.'}
               </p>
             </div>
           ) : (
@@ -142,7 +145,7 @@ export function PublishPanel({
         {checklist.ok ? (
           <p className="flex items-center gap-2 text-body text-success">
             <CheckCircle2 className="size-5" />{' '}
-            {course.status === 'live' ? 'Everything passes.' : 'Ready to publish.'}
+            {course.status === 'draft' ? 'Ready to publish.' : 'Everything passes.'}
           </p>
         ) : (
           <ul className="space-y-2">

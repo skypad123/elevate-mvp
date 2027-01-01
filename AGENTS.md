@@ -30,7 +30,12 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Money is integer cents; the only fee computation lives in `packages/core/src/domain/money.ts`.
 - Nobody at Elevate vets a teaching profile or a course (ADR 017). Sending the form opens the profile
   (`approved`), and a course reaches `live` only through Teach's publish route (`course.publish`,
-  `CoursesService.publish`), which needs the readiness checklist to pass. Nothing takes it back.
+  `CoursesService.publish`), which needs the readiness checklist to pass.
+- A course is `draft`, `live` or `archived`, and only a draft is edited, whoever edits it (ADR 021): every
+  edit goes through `CoursesService.editing`, `editingLesson` or `editingArtefact`, which lock the course
+  and answer 409 `course_live` or `course_archived`. Unpublished means `draft` with `published_at`
+  set. Its learners keep the version published last, so nothing they have may depend on
+  `courses.status` being `live`: that decides only what is listed, shown to visitors and sold.
 - What people read is "organisation"; the code, database and routes say `profile`, and both mean the
   same (ADR 018). No text says "profile" for it, except the held-payout terms, whose text is
   versioned. An organisation is not a person's or a company's: nothing reads `profiles.type`. Who is
@@ -105,9 +110,10 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   a new route also needs a row in `apps/api/test/role-routes.test.ts`.
 - A lookup of a course, lesson or artefact for Teach filters by the actor's profile in the same
   query and answers 404 when it is not there. Money queries select payments by `payout_account_id`.
-- `lessons`, `artefacts`, `quizzes` and `lesson_prerequisites` hold a writer's draft rows beside
-  the live ones (a row with a `change_set_id` is a draft). Only `courses.service.ts` and
-  `change-sets.service.ts` touch those tables. Everything a learner is shown or sold reads the live
+- `lessons`, `artefacts`, `quizzes` and `lesson_prerequisites` hold an unpublished course's draft rows
+  beside the published ones (a row with a `change_set_id` is a draft), and its changed details and price are in
+  `course_change_sets.details`. Only `courses.service.ts` and `course-drafts.service.ts` touch those
+  tables. Everything a learner is shown or sold reads the live
   views through `deps.learnerDb`, whose relation keys are `liveLessons`, `liveArtefacts`,
   `liveQuiz` and `livePrerequisites`; `apps/api/test/schema-guard.test.ts` fails on anything else.
 - Course media belongs to a profile. A file put on a course is looked up with
@@ -135,10 +141,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   code email uses the request's `locale`. See ADR 010. A new string in a learner email is a key in
   the `email` area. Teacher and Support emails stay English.
 - A course's hover-preview clip is made, replaced or cleared only by `CoursePreviewService`. A clip
-  always gets a new `public/previews/` key, because public files are cached as immutable. A direct
-  edit to a live course's lessons or items finishes through `CoursesService.edited`, which deletes a
-  clip whose video has left the course; nothing checks that again when the catalog is read
-  (ADR 011).
+  always gets a new `public/previews/` key, because public files are cached as immutable. Publishing makes or replaces it and
+  archiving deletes it; nothing checks it again when the catalog is read (ADR 011, ADR 021).
 - Only `attendance.service.ts` inserts into `attendance_events` and `attendance_event_locations`,
   and nothing updates or deletes `attendance_events`; a correction is a new row
   (`apps/api/test/class-guards.test.ts`, ADR 012). The one delete is `eraseCoordinates`, which
@@ -229,7 +233,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   after the commit; a failure there is logged and the certificate is still answered. Nothing in
   the product revokes a class certificate, and it is read whatever the seat's state.
   `issueForEnrollment` is for self-paced enrollments only.
-- A path that deletes a live lesson (`CoursesService.removeLesson`, the approval of a change set)
+- A path that deletes a published lesson (`CoursesService.removeLesson`, `applyDraft` when a course is
+  published)
   first writes one `class.plan_lesson_deleted` audit entry for each class that plans the lesson,
   in the deleting transaction. The database removes the plan rows.
 - The certificates task (`apps/api/src/class-certificates.ts`) has its own lock, schedule,
