@@ -19,12 +19,15 @@ export function StatGrid({ className, ...rest }: HTMLAttributes<HTMLDivElement>)
   )
 }
 
-/** Cards of one kind. Another column appears as soon as there is room; the last row stays left. */
+/**
+ * Cards of one kind. Another column appears as soon as there is room; the last row stays left. On
+ * the widest windows the cards themselves grow, so that a few of them do not huddle at one side.
+ */
 export function CardGrid({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        'grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4 2xl:gap-5',
+        'grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4 2xl:gap-5 3xl:grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))]',
         className,
       )}
       {...rest}
