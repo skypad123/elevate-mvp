@@ -135,7 +135,7 @@ describe('saving and reading', () => {
     expect((await getJoining(c.classId, otherWriter)).status).toBe(404)
     expect((await putJoining(c.classId, { url: LINK }, writer)).status).toBe(403)
 
-    const company = (await t.createProfile('boss@example.com', { type: 'corporate' })).profile.id
+    const company = (await t.createProfile('boss@example.com', { company: true })).profile.id
     await t.addMember(company, 'manager@example.com', 'manager')
     const manager = (await t.signIn('manager@example.com', 'teach')).token as string
     const theirCourse = await t.createCourse(company, { status: 'live' })

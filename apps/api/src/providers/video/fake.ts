@@ -46,6 +46,13 @@ export class FakeVideoProvider implements VideoProvider {
     }
   }
 
+  /** The media IDs of the videos deleted so far. */
+  readonly deleted: string[] = []
+
+  async deleteAsset(asset: MediaAssetRow): Promise<void> {
+    this.deleted.push(asset.id)
+  }
+
   async parseWebhook(rawBody: string, headers: Headers): Promise<VideoWebhookEvent> {
     if (headers.get('mux-signature') !== 'fake-valid') throw new Error('invalid signature')
     const parsed = JSON.parse(rawBody) as VideoWebhookEvent

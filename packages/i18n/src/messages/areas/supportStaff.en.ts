@@ -29,7 +29,7 @@ export const supportStaffEn = {
     'They can look up organisations, people and transactions, change a course site’s address and record legal-name checks. The change is recorded in the audit log.',
   'staff.change.superAdmin.title': 'Make {name} a super admin?',
   'staff.change.superAdmin.effect':
-    'On top of what a support agent does, they can change commission, issue refunds, manage staff, recover profile owners and act inside any teaching profile. The change is recorded in the audit log.',
+    'On top of what a support agent does, they can change commission, issue refunds, manage staff, recover organisation owners and act inside any organisation. The change is recorded in the audit log.',
   // Button that confirms either
   'staff.change.confirm': 'Change access',
   // The dialog that takes all access away

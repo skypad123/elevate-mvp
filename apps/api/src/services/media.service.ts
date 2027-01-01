@@ -14,6 +14,7 @@ import { hasRole, type SessionUser } from '../middleware/auth'
 import { extensionFor, isPublicKey } from '../providers/storage'
 import { patchForVideoEvent, type VideoWebhookEvent, videoEventRef } from '../providers/video'
 import { loadActor } from './auth.service'
+import { PlansService } from './plans.service'
 
 type MediaAssetRow = typeof s.mediaAssets.$inferSelect
 
@@ -33,7 +34,7 @@ export class MediaService {
 
   /**
    * With `profileId` the file becomes that profile's course media, which everyone on the profile
-   * can then use; the caller needs `media.upload` there. Without it the file is the caller's own
+   * can then use; the caller needs `media.upload` there, and it has to fit in the plan's storage. Without it the file is the caller's own
    * (an avatar, a teaching sample).
    */
   async createUpload(user: SessionUser, input: CreateUpload): Promise<UploadInstructions> {
@@ -41,8 +42,9 @@ export class MediaService {
     const profileId = input.profileId ?? null
     if (profileId) {
       const actor = await loadActor(this.deps, user, profileId)
-      if (!actor) throw errors.notFound('Profile')
+      if (!actor) throw errors.notFound('Organisation')
       if (!can(actor, 'media.upload')) throw errors.forbidden()
+      await new PlansService(this.deps).assertStorage(profileId, input.sizeBytes)
     }
     const id = randomUUID()
     const storageKey = this.keyFor(user, id, input)

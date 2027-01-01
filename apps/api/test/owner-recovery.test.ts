@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
- * CUJ 7 and section 11: Support recovers a profile whose owner can no longer sign in. A personal
- * profile's owner gets a new address; a corporate profile gets a new owner. `super_admin` only.
+ * CUJ 7 and section 11: Support recovers an organisation whose owner can no longer sign in. The
+ * owner gets a new address, or the organisation gets a new owner. `super_admin` only.
  */
 let t: TestApp
 let root: string
@@ -42,7 +42,7 @@ afterAll(async () => {
   await t.close()
 })
 
-describe('recovering a personal profile', () => {
+describe('giving the owner a new address', () => {
   it('moves the owner to a new address: same account, old sessions ended', async () => {
     // the owner signed up the usual way, so the account has its email sign-in identity
     const oldSession = await signIn('lost@example.com')
@@ -78,7 +78,7 @@ describe('recovering a personal profile', () => {
     })
     expect(audit).toHaveLength(1)
     expect(audit[0]?.metadata).toMatchObject({
-      kind: 'personal',
+      kind: 'email',
       userId: user.id,
       fromEmail: 'lost@example.com',
       toEmail: 'found@example.com',
@@ -98,24 +98,16 @@ describe('recovering a personal profile', () => {
     expect(taken.body.error.code).toBe('email_taken')
     const same = await recover(profile.id, root, { newEmail: 'careful@example.com' })
     expect(same.body.error.code).toBe('same_email')
-    // a personal profile is not recovered by naming a new owner
-    const wrong = await recover(profile.id, root, {
-      newOwnerUserId: (await t.ensureUser('occupied@example.com')).id,
-      authorisationMediaId: await uploadPdf(root),
-      removePreviousOwner: false,
-    })
-    expect(wrong.status).toBe(400)
-    expect(wrong.body.error.code).toBe('wrong_recovery')
     const row = await t.db.query.users.findFirst({ where: { email: 'careful@example.com' } })
     expect(row).toBeDefined()
   })
 })
 
-describe('recovering a corporate profile (CUJ 7)', () => {
+describe('naming a new owner (CUJ 7)', () => {
   it('makes another user the owner and keeps the previous owner as a manager', async () => {
     const { profile, user: previous } = await t.createProfile('departed@example.com', {
       displayName: 'Dough Co',
-      type: 'corporate',
+      company: true,
     })
     // the person the company names is already on the profile, as a writer
     const next = await t.addMember(profile.id, 'successor@example.com', 'writer')
@@ -168,7 +160,7 @@ describe('recovering a corporate profile (CUJ 7)', () => {
       where: { profileId: profile.id, action: 'profile.recover_owner' },
     })
     expect(audit[0]?.metadata).toMatchObject({
-      kind: 'corporate',
+      kind: 'owner',
       fromUserId: previous.id,
       toUserId: next.id,
       authorisationMediaId: authorisation,
@@ -188,7 +180,6 @@ describe('recovering a corporate profile (CUJ 7)', () => {
   it('removes the previous owner when the company asks for that', async () => {
     const { profile, user: previous } = await t.createProfile('gone@example.com', {
       displayName: 'Glaze Works',
-      type: 'corporate',
     })
     const next = await t.ensureUser('newcomer@example.com')
     const res = await recover(profile.id, root, {
@@ -206,13 +197,13 @@ describe('recovering a corporate profile (CUJ 7)', () => {
       (await t.api('GET', `/api/teach/profiles/${profile.id}/profile`, { token: again })).status,
     ).toBe(404)
     const notice = mailTo('gone@example.com').find((m) => m.subject.includes('no longer the owner'))
-    expect(notice?.text).toContain('removed from the profile')
+    expect(notice?.text).toContain('removed from the organisation')
     expect(previous.id).not.toBe(next.id)
   })
 
   it('needs a real user, a different one, and an authorisation the admin uploaded', async () => {
     const { profile, user: owner } = await t.createProfile('steady@example.com', {
-      type: 'corporate',
+      company: true,
     })
     const next = await t.ensureUser('candidate@example.com')
     const authorisation = await uploadPdf(root)
@@ -238,9 +229,6 @@ describe('recovering a corporate profile (CUJ 7)', () => {
     expect((await recover(profile.id, root, { ...body, authorisationMediaId: image })).status).toBe(
       400,
     )
-    // a company profile is not recovered by changing an address
-    const wrong = await recover(profile.id, root, { newEmail: 'new@example.com' })
-    expect(wrong.body.error.code).toBe('wrong_recovery')
 
     const unchanged = await t.db.query.profiles.findFirst({ where: { id: profile.id } })
     expect(unchanged?.ownerUserId).toBe(owner.id)

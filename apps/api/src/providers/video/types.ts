@@ -39,6 +39,8 @@ export interface VideoProvider {
   refreshStatus(asset: MediaAssetRow): Promise<VideoAssetPatch | null>
   /** Short-lived playback URLs for an asset that is ready. */
   signPlayback(asset: MediaAssetRow): Promise<Extract<PlaybackInfo, { kind: 'video' }>>
+  /** Removes the video for good. One that the provider no longer has is not an error. */
+  deleteAsset(asset: MediaAssetRow): Promise<void>
   /** Verifies and parses a webhook delivery. Throws on a bad signature. */
   parseWebhook(rawBody: string, headers: Headers): Promise<VideoWebhookEvent>
   /**

@@ -1,8 +1,7 @@
 import {
   ANALYTICS_EVENTS,
-  type CorporateApplication,
+  type OpenOrganisation,
   type Page,
-  type PersonalApplication,
   type ProfileSummary,
   type ProfileView,
   type SupportPayoutAccount,
@@ -27,6 +26,7 @@ import { EarningsService } from './earnings.service'
 import { LegalEntitiesService, legalEntityView } from './legal-entities.service'
 import { MediaService } from './media.service'
 import { MembersService } from './members.service'
+import { PlansService } from './plans.service'
 
 type ProfileRow = typeof s.profiles.$inferSelect
 type PayoutAccountRow = typeof s.payoutAccounts.$inferSelect
@@ -41,13 +41,10 @@ type ProfileWithRelations = ProfileRow & {
   legalEntity: LegalEntityRow | null
 }
 
-/** What the form says about the profile itself: the same for a person and for a company. */
-type ProfileFields = Pick<PersonalApplication, 'displayName' | 'headline' | 'bio' | 'siteSlug'>
-
 export type ProfilesQuery = {
   q?: string
   status?: ProfileRow['status']
-  type?: ProfileRow['type']
+  planId?: string
   cursor?: string
   limit: number
 }
@@ -58,6 +55,19 @@ export function openedAt(
 ): Date | null {
   return profile.status === 'approved' ? (profile.reviewedAt ?? profile.appliedAt) : null
 }
+
+/** The company that is paid. Details given for one do not count once a person is paid instead. */
+function paidCompany(profile: {
+  legalEntity: LegalEntityRow | null
+  payoutAccount: Pick<PayoutAccountRow, 'businessType'> | null
+}): LegalEntityRow | null {
+  return profile.payoutAccount?.businessType === 'individual' ? null : profile.legalEntity
+}
+
+const pickPlan = ({ plan }: { plan: { id: string; name: string } }) => ({
+  id: plan.id,
+  name: plan.name,
+})
 
 function encodeCursor(appliedAt: Date, id: string): string {
   return Buffer.from(JSON.stringify([appliedAt.toISOString(), id])).toString('base64url')
@@ -96,25 +106,25 @@ function payoutAccountView(
 }
 
 /**
- * The picture shown for a profile. Its own avatar wins. A personal profile without one falls back
- * to its owner's avatar, so a teacher who never set one looks as they did before profiles existed.
- * A corporate profile without one has none, and clients draw initials.
+ * The picture shown for an organisation. Its own wins. One without falls back to its owner's, so a
+ * teacher who never set one still has a face, unless a company is paid: then the owner's own
+ * picture is not the organisation's, and clients draw initials.
  */
 export async function profileAvatarUrl(
   media: MediaService,
-  profile: Pick<ProfileRow, 'type'> & {
+  profile: Pick<ProfileRow, 'legalEntityId'> & {
     avatar: Pick<MediaAssetRow, 'storageKey' | 'status'> | null
     owner: { avatarUrl: string | null }
   },
 ): Promise<string | null> {
   const own = await media.publicUrl(profile.avatar)
   if (own) return own
-  return profile.type === 'personal' ? profile.owner.avatarUrl : null
+  return profile.legalEntityId ? null : profile.owner.avatarUrl
 }
 
 /**
- * Teaching profiles: opening one, the profile itself, and what Support sees and sets. Nobody reviews
- * a profile before it opens (ADR 017).
+ * Organisations: opening one, its own page, and what Support sees and sets. Nobody reviews one before
+ * it opens (ADR 017), and each starts on the default plan (ADR 018).
  */
 export class ProfilesService {
   private readonly media: MediaService
@@ -122,12 +132,14 @@ export class ProfilesService {
   private readonly earnings: EarningsService
   private readonly entities: LegalEntitiesService
   private readonly members: MembersService
+  private readonly plans: PlansService
   constructor(private readonly deps: Deps) {
     this.media = new MediaService(deps)
     this.courses = new CoursesService(deps)
     this.earnings = new EarningsService(deps)
     this.entities = new LegalEntitiesService(deps)
     this.members = new MembersService(deps)
+    this.plans = new PlansService(deps)
   }
 
   private async load(profileId: string): Promise<ProfileWithRelations> {
@@ -135,7 +147,7 @@ export class ProfilesService {
       where: { id: profileId },
       with: { owner: true, payoutAccount: true, avatar: true, logo: true, legalEntity: true },
     })
-    if (!profile) throw errors.notFound('Profile')
+    if (!profile) throw errors.notFound('Organisation')
     return profile
   }
 
@@ -144,9 +156,9 @@ export class ProfilesService {
     actingAsStaff: boolean,
   ): Promise<ProfileView> {
     const account = profile.payoutAccount
+    const company = paidCompany(profile)
     return {
       id: profile.id,
-      type: profile.type,
       status: profile.status,
       displayName: profile.displayName,
       siteSlug: profile.siteSlug,
@@ -176,7 +188,7 @@ export class ProfilesService {
             activated: !!account.activatedAt,
           }
         : null,
-      legalEntity: profile.legalEntity ? legalEntityView(profile.legalEntity) : null,
+      legalEntity: company ? legalEntityView(company) : null,
       owner: { id: profile.owner.id, email: profile.owner.email, name: profile.owner.name },
       actingAsStaff,
       classesEnabled: this.deps.env.CLASSES,
@@ -196,37 +208,53 @@ export class ProfilesService {
   }
 
   /**
-   * Opens the user's personal profile: its site is up and it can teach from here on. A profile that
-   * is still closed from when Support decided (ADR 017) is opened by sending its form again.
+   * Opens a new organisation owned by the user: its site is up and it can teach from here on. A
+   * person may own several. Who is paid is asked later, with payments.
    */
-  async open(user: SessionUser, input: PersonalApplication): Promise<ProfileView> {
+  async open(user: SessionUser, input: OpenOrganisation): Promise<ProfileView> {
     const { db, env } = this.deps
-    const existing = await db.query.profiles.findFirst({
-      where: { ownerUserId: user.id, type: 'personal' },
+    const values = await this.openValues(input, null)
+    const profileId = await db.transaction(async (tx) => {
+      const [saved] = await tx
+        .insert(s.profiles)
+        .values({
+          ownerUserId: user.id,
+          commissionBps: env.DEFAULT_COMMISSION_BPS,
+          ...values,
+        })
+        .returning()
+      if (!saved) throw new Error('failed to save the profile')
+      await this.plans.start(tx, saved.id)
+      return saved.id
     })
-    if (existing?.status === 'approved')
-      throw errors.conflict('profile_exists', 'You already have a teaching profile')
-    const values = await this.openValues(input, existing ?? null)
-    const [saved] = existing
-      ? await db.update(s.profiles).set(values).where(eq(s.profiles.id, existing.id)).returning()
-      : await db
-          .insert(s.profiles)
-          .values({
-            type: 'personal',
-            ownerUserId: user.id,
-            commissionBps: env.DEFAULT_COMMISSION_BPS,
-            ...values,
-          })
-          .returning()
-    if (!saved) throw new Error('failed to save the profile')
+    return this.opened(user, profileId)
+  }
 
-    if (!user.name)
-      await db.update(s.users).set({ name: input.displayName }).where(eq(s.users.id, user.id))
-    return this.opened(user, saved.id)
+  /**
+   * The owner opens an organisation that is still closed from when Support decided (ADR 017), by
+   * sending its form again. It is updated in place.
+   */
+  async reopen(
+    user: SessionUser,
+    actor: ProfileActor,
+    input: OpenOrganisation,
+  ): Promise<ProfileView> {
+    if (actor.role !== 'owner') {
+      throw errors.forbidden('Only the owner of this organisation can open it')
+    }
+    const profile = await this.load(actor.profileId)
+    if (profile.status === 'approved') {
+      throw errors.conflict('already_open', 'This organisation is already open')
+    }
+    await this.deps.db
+      .update(s.profiles)
+      .set(await this.openValues(input, profile))
+      .where(eq(s.profiles.id, profile.id))
+    return this.opened(user, profile.id)
   }
 
   /** What the form writes to the profile: its own fields, its site's address, and that it is open. */
-  private async openValues(input: ProfileFields, existing: ProfileRow | null) {
+  private async openValues(input: OpenOrganisation, existing: ProfileRow | null) {
     return {
       siteSlug: await this.siteSlugFor(
         input.displayName,
@@ -254,17 +282,12 @@ export class ProfilesService {
       entityType: 'profile',
       entityId: profileId,
       profileId,
-      metadata: {
-        siteSlug: view.siteSlug,
-        ...(view.legalEntity
-          ? { uen: view.legalEntity.uen, legalName: view.legalEntity.legalName }
-          : {}),
-      },
+      metadata: { siteSlug: view.siteSlug },
     })
     await trackEvent(this.deps, {
       userId: user.id,
       name: ANALYTICS_EVENTS.teacherOpened,
-      properties: { profileId, type: view.type },
+      properties: { profileId },
     })
     await mailer.send(
       simpleEmail({
@@ -272,9 +295,7 @@ export class ProfilesService {
         title: 'Welcome to Elevate Teach',
         paragraphs: [
           `${view.displayName} is open on Elevate. Your course site is ${view.siteUrl}. Learners will find your live courses there, and only yours.`,
-          view.legalEntity
-            ? `Next: build your first course, and connect a Stripe account in the name of ${view.legalEntity.legalName} so learners can pay the company.`
-            : 'Next: build your first course, and connect your Stripe account so learners can pay you.',
+          'Next: build your first course, and connect a Stripe account, yours or your company’s, so learners can pay.',
           'You publish a course yourself when it is ready. Nobody at Elevate reviews it first.',
         ],
         cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'Open Elevate Teach' },
@@ -290,7 +311,7 @@ export class ProfilesService {
       columns: { id: true },
     })
     if (holder && holder.id !== exceptProfileId)
-      throw errors.conflict('site_address_taken', 'Another profile already has that address')
+      throw errors.conflict('site_address_taken', 'Another organisation already has that address')
   }
 
   /**
@@ -319,89 +340,6 @@ export class ProfilesService {
       if (!holder) return siteSlug
     }
     throw needed
-  }
-
-  /**
-   * Opens a company's profile: the profile (`corporate`) and its legal entity are created together.
-   * The company is as its owner states it: the UEN's format is checked and nothing else, so
-   * `legal_entities.check_status` stays `pending`. A UEN that any profile already holds, whatever
-   * that profile's status, is refused.
-   */
-  async openCorporate(user: SessionUser, input: CorporateApplication): Promise<ProfileView> {
-    const { db, env } = this.deps
-    const values = await this.openValues(input, null)
-    await this.entities.assertUenFree(input.uen)
-
-    const profileId = await db.transaction(async (tx) => {
-      // Two forms with one UEN at the same moment: the unique index lets one through.
-      const [entity] = await tx
-        .insert(s.legalEntities)
-        .values({ uen: input.uen, legalName: input.legalName, entityType: input.entityType })
-        .onConflictDoNothing()
-        .returning()
-      if (!entity) {
-        throw errors.conflict(
-          'uen_in_use',
-          'A company with this UEN already has a profile on Elevate. Contact Elevate Support if that is your company.',
-        )
-      }
-      const [profile] = await tx
-        .insert(s.profiles)
-        .values({
-          type: 'corporate',
-          ownerUserId: user.id,
-          legalEntityId: entity.id,
-          commissionBps: env.DEFAULT_COMMISSION_BPS,
-          ...values,
-        })
-        .returning()
-      if (!profile) throw new Error('failed to save the profile')
-      return profile.id
-    })
-    return this.opened(user, profileId)
-  }
-
-  /**
-   * The owner of a corporate profile that is still closed from when Support decided (ADR 017) opens
-   * it. The profile and its legal entity are updated in place. The UEN can change only to one no
-   * other profile holds. An earlier rejection reason stays in the audit log.
-   */
-  async reopenCorporate(
-    user: SessionUser,
-    actor: ProfileActor,
-    input: CorporateApplication,
-  ): Promise<ProfileView> {
-    const { db } = this.deps
-    if (actor.role !== 'owner') {
-      throw errors.forbidden('Only the owner of this profile can open it')
-    }
-    const profile = await this.load(actor.profileId)
-    const entity = profile.legalEntity
-    if (profile.type !== 'corporate' || !entity) {
-      throw errors.conflict('not_corporate', 'This is not a company profile')
-    }
-    if (profile.status === 'approved') {
-      throw errors.conflict('already_open', 'This company profile is already open')
-    }
-    const values = await this.openValues(input, profile)
-    await this.entities.assertUenFree(input.uen, entity.id)
-
-    await db.transaction(async (tx) => {
-      await tx
-        .update(s.legalEntities)
-        .set({
-          uen: input.uen,
-          legalName: input.legalName,
-          entityType: input.entityType,
-          checkStatus: 'pending',
-          checkedBy: null,
-          checkedAt: null,
-          rejectionReason: null,
-        })
-        .where(eq(s.legalEntities.id, entity.id))
-      await tx.update(s.profiles).set(values).where(eq(s.profiles.id, profile.id))
-    })
-    return this.opened(user, profile.id)
   }
 
   async updateProfile(
@@ -487,7 +425,9 @@ export class ProfilesService {
     const rows = await db.query.profiles.findMany({
       where: {
         ...(query.status ? { status: query.status } : {}),
-        ...(query.type ? { type: query.type } : {}),
+        ...(query.planId
+          ? { subscriptions: { planId: query.planId, endedAt: { isNull: true as const } } }
+          : {}),
         RAW: (profile) => and(...conditionsFor(profile)) ?? EmptyFilter,
       },
       with: {
@@ -496,30 +436,37 @@ export class ProfilesService {
         legalEntity: true,
         courses: { columns: { status: true, enrolCount: true } },
         memberships: { columns: { userId: true } },
+        subscriptions: {
+          where: { endedAt: { isNull: true } },
+          columns: { id: true },
+          with: { plan: { columns: { id: true, name: true } } },
+        },
       },
       orderBy: { appliedAt: 'desc', id: 'desc' },
       limit: query.limit + 1,
     })
-    const items = rows.slice(0, query.limit).map(
-      (p): SupportProfileSummary => ({
-        id: p.id,
-        type: p.type,
-        status: p.status,
-        displayName: p.displayName,
-        siteSlug: p.siteSlug,
-        ownerId: p.owner.id,
-        ownerEmail: p.owner.email,
-        ownerName: p.owner.name,
-        commissionBps: p.commissionBps,
-        payable: isPayable(p.payoutAccount),
-        uen: p.legalEntity?.uen ?? null,
-        legalName: p.legalEntity?.legalName ?? null,
-        courseCount: p.courses.length,
-        liveCourseCount: p.courses.filter((c) => c.status === 'live').length,
-        enrolCount: p.courses.reduce((n, c) => n + c.enrolCount, 0),
-        memberCount: p.memberships.length,
-        openedAt: openedAt(p)?.toISOString() ?? null,
-      }),
+    const items = await Promise.all(
+      rows.slice(0, query.limit).map(
+        async (p): Promise<SupportProfileSummary> => ({
+          id: p.id,
+          plan: p.subscriptions[0]?.plan ?? pickPlan(await this.plans.current(p.id)),
+          status: p.status,
+          displayName: p.displayName,
+          siteSlug: p.siteSlug,
+          ownerId: p.owner.id,
+          ownerEmail: p.owner.email,
+          ownerName: p.owner.name,
+          commissionBps: p.commissionBps,
+          payable: isPayable(p.payoutAccount),
+          uen: paidCompany(p)?.uen ?? null,
+          legalName: paidCompany(p)?.legalName ?? null,
+          courseCount: p.courses.length,
+          liveCourseCount: p.courses.filter((c) => c.status === 'live').length,
+          enrolCount: p.courses.reduce((n, c) => n + c.enrolCount, 0),
+          memberCount: p.memberships.length,
+          openedAt: openedAt(p)?.toISOString() ?? null,
+        }),
+      ),
     )
     const last = rows.length > query.limit ? rows[query.limit - 1] : null
     return { items, nextCursor: last ? encodeCursor(last.appliedAt, last.id) : null }
@@ -534,13 +481,13 @@ export class ProfilesService {
           columns: { email: true },
         })
       : null
+    const company = paidCompany(profile)
     return {
       profile: await this.toView(profile, false),
       courses: await this.courses.listSummaries({ profileId }),
       payoutAccounts: account ? [payoutAccountView(account, verifier?.email ?? null)] : [],
-      legalEntity: profile.legalEntity
-        ? await this.entities.supportView(profile.legalEntity)
-        : null,
+      legalEntity: company ? await this.entities.supportView(company) : null,
+      plan: await this.plans.view(profileId),
       members: await this.members.list(profileId),
       earnings: await this.earnings.totalsForProfile(profileId),
     }

@@ -23,7 +23,10 @@ afterAll(async () => {
 describe('recent sign-in for Stripe links', () => {
   it('returns the links to a session that just signed in', async () => {
     const token = (await t.signIn('owner@example.com', 'teach')).token as string
-    const onboarding = await t.api('POST', teach('/stripe/onboarding-link'), { token })
+    const onboarding = await t.api('POST', teach('/stripe/onboarding-link'), {
+      token,
+      body: { payee: { kind: 'individual' } },
+    })
     expect(onboarding.status).toBe(200)
     expect(onboarding.body.url).toContain('fake-stripe')
     const dashboard = await t.api('POST', teach('/stripe/login-link'), { token })

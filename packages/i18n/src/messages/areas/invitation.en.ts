@@ -6,7 +6,7 @@ export const invitationEn = {
     'This link is not a valid invitation. Check that the whole link was copied from the email.',
 
   // Shown once the invitation was accepted from an address other than the one it was sent to.
-  // {profile} is the name of the teaching profile.
+  // {profile} is the name of the organisation.
   'invitation.almostThere.title': 'Almost there',
   'invitation.almostThere.body':
     'You accepted the invitation to {profile} from a different address from the one it was sent to. The owner has been asked to confirm that it is you. You will get an email when they do.',
@@ -20,29 +20,23 @@ export const invitationEn = {
     'It was withdrawn, or replaced by a newer one. Check your inbox for a later email, or ask for a new invitation.',
   'invitation.closed.accepted.title': 'This invitation was already used',
   'invitation.closed.accepted.body':
-    'If it was you, the profile is in Elevate Teach under your account.',
+    'If it was you, the organisation is in Elevate Teach under your account.',
   'invitation.closed.awaiting_confirmation.title': 'Waiting for the owner',
   'invitation.closed.awaiting_confirmation.body':
-    'This invitation was used from a different address from the one it was sent to. The profile’s owner has been asked to confirm.',
+    'This invitation was used from a different address from the one it was sent to. The organisation’s owner has been asked to confirm.',
   // Button under it, for a reader who is signed in
   'invitation.goToTeach': 'Go to Elevate Teach',
 
   // An invitation that can be accepted
   // Badge above the heading
   'invitation.badge': 'Invitation',
-  // The heading, by the role offered. {profile} is the name of the teaching profile.
+  // The heading, by the role offered. {profile} is the name of the organisation.
   'invitation.join.manager': 'Join {profile} as a manager',
   'invitation.join.writer': 'Join {profile} as a writer',
-  // Under the heading. {name} is whoever sent the invitation. personal: the profile is that
-  // person's own; corporate: it is a company's.
-  'invitation.invitedBy.personal': '{name} invited you to work on their courses on Elevate.',
-  'invitation.invitedBy.corporate':
-    '{name} invited you to work on this company’s courses on Elevate.',
-  // The same two, when the account that sent the invitation no longer exists
-  'invitation.invitedBy.someone.personal':
-    'Someone invited you to work on their courses on Elevate.',
-  'invitation.invitedBy.someone.corporate':
-    'Someone invited you to work on this company’s courses on Elevate.',
+  // Under the heading. {name} is whoever sent the invitation; "its" is the organisation's
+  'invitation.invitedBy': '{name} invited you to work on its courses on Elevate.',
+  // The same, when the account that sent the invitation no longer exists
+  'invitation.invitedBy.someone': 'You were invited to work on its courses on Elevate.',
   // Button for a reader who is signed in. {email} is the address they are signed in with.
   'invitation.accept': 'Accept as {email}',
   // Under that button. {signOut} is a button inside the sentence; its text is nav.signOut.
@@ -54,7 +48,7 @@ export const invitationEn = {
   // The last line of the card. {date} is the day the invitation stops working.
   'invitation.expires': 'This invitation expires on {date}.',
 
-  // Toast after accepting. {profile} is the profile's name.
+  // Toast after accepting. {profile} is the organisation's name.
   'invitation.toast.joined.manager': 'You joined {profile} as a manager',
   'invitation.toast.joined.writer': 'You joined {profile} as a writer',
   // The toast's second line, for a writer

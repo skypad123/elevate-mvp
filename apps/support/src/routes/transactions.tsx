@@ -156,7 +156,7 @@ function PaymentsTable() {
                 <TH>Date</TH>
                 <TH>Learner</TH>
                 <TH>Course</TH>
-                <TH>Profile</TH>
+                <TH>Organisation</TH>
                 <TH className="text-right">Charged</TH>
                 <TH className="text-right">Platform fee</TH>
                 <TH className="text-right">Teacher net</TH>
@@ -232,7 +232,7 @@ function PayoutLedger() {
     <Table>
       <THead>
         <TR>
-          <TH>Profile</TH>
+          <TH>Organisation</TH>
           <TH>Stripe account</TH>
           <TH>Payouts</TH>
           <TH className="text-right">Transfers</TH>

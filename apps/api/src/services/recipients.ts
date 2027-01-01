@@ -1,7 +1,7 @@
 import type { Deps } from '../deps'
 
 /**
- * The people who run a profile's courses: its owner and, on a corporate profile, its managers.
+ * The people who run a profile's courses: its owner and its managers.
  * They hear when a course goes live and about writer changes waiting for approval. Money notices go
  * to the owner alone and do not use this.
  */

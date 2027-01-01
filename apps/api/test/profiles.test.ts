@@ -30,84 +30,46 @@ async function refusal(statement: Promise<unknown>): Promise<string | null> {
 }
 
 describe('profiles', () => {
-  it('gives a person one personal profile, however often they send the form', async () => {
+  it('opens one each time the form is sent: a person may own several, each on the founder plan', async () => {
     const token = (await t.signIn('hana@example.com', 'teach')).token as string
     const first = await t.api('POST', '/api/teach/apply', { token, body: application })
     const second = await t.api('POST', '/api/teach/apply', {
       token,
-      body: { ...application, headline: 'Ikebana teacher, florist and author' },
+      body: { ...application, displayName: 'Hana Studio' },
     })
-    expect(first.status).toBe(200)
-    expect(second.status).toBe(409)
-    expect(second.body.error.code).toBe('profile_exists')
+    expect([first.status, second.status]).toEqual([200, 200])
+    expect(second.body.profile.id).not.toBe(first.body.profile.id)
+    // the address is unique, so the same form sent twice by mistake opens nothing
+    const again = await t.api('POST', '/api/teach/apply', {
+      token,
+      body: { ...application, siteSlug: 'hana-studio' },
+    })
+    expect(again.status).toBe(409)
+    expect(again.body.error.code).toBe('site_address_taken')
 
     const user = await t.ensureUser('hana@example.com')
-    const rows = await t.db.query.profiles.findMany({ where: { ownerUserId: user.id } })
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({
-      type: 'personal',
-      status: 'approved',
-      headline: application.headline,
+    const rows = await t.db.query.profiles.findMany({
+      where: { ownerUserId: user.id },
+      with: { subscriptions: { with: { plan: true } } },
+      orderBy: { siteSlug: 'asc' },
     })
-
-    // the database enforces it too, not only the service
-    const duplicate = await refusal(
-      t.db
-        .insert(s.profiles)
-        .values({ type: 'personal', ownerUserId: user.id, displayName: 'Second personal' }),
-    )
-    expect(duplicate).toContain('profiles_one_personal_per_owner')
-  })
-
-  it('lets one person own a corporate profile beside their personal one', async () => {
-    const user = await t.ensureUser('hana@example.com')
-    // a corporate profile is a registered company: the database refuses one without it,
-    // and refuses a personal profile that claims one
-    const bare = await refusal(
-      t.db
-        .insert(s.profiles)
-        .values({ type: 'corporate', ownerUserId: user.id, displayName: 'Hana Studio Pte Ltd' }),
-    )
-    expect(bare).toContain('profiles_corporate_has_legal_entity')
-    const [entity] = await t.db
-      .insert(s.legalEntities)
-      .values({
-        uen: '202012345K',
-        legalName: 'Hana Studio Pte. Ltd.',
-        entityType: 'private_limited',
-      })
-      .returning()
-    const stranger = await t.ensureUser('not-a-company@example.com')
-    const mislabelled = await refusal(
-      t.db.insert(s.profiles).values({
-        type: 'personal',
-        ownerUserId: stranger.id,
-        displayName: 'Not a company',
-        legalEntityId: entity?.id,
-      }),
-    )
-    expect(mislabelled).toContain('profiles_corporate_has_legal_entity')
-    const added = await refusal(
-      t.db.insert(s.profiles).values({
-        type: 'corporate',
-        ownerUserId: user.id,
-        displayName: 'Hana Studio Pte Ltd',
-        legalEntityId: entity?.id,
-      }),
-    )
-    expect(added).toBeNull()
-    const token = (await t.signIn('hana@example.com', 'teach')).token as string
-    const me = await t.api('GET', '/api/auth/me', { token })
-    expect(me.body.user.profiles.map((p: { type: string }) => p.type)).toEqual([
-      'personal',
-      'corporate',
+    expect(rows).toMatchObject([
+      { displayName: 'Hana Sato', status: 'approved', legalEntityId: null },
+      { displayName: 'Hana Studio', status: 'approved', legalEntityId: null },
     ])
+    for (const row of rows)
+      expect(row.subscriptions).toMatchObject([
+        { endedAt: null, startedBy: null, plan: { name: 'Founder', isDefault: true } },
+      ])
+    const me = await t.api('GET', '/api/auth/me', { token })
+    expect(me.body.user.profiles).toHaveLength(2)
+    // nothing tells a person's organisation from a company's
+    for (const profile of me.body.user.profiles) expect(profile).not.toHaveProperty('type')
   })
 
   it('refuses a profile with no owner', async () => {
     const orphan = await refusal(
       t.db.insert(s.profiles).values({
-        type: 'personal',
         displayName: 'Nobody',
         // The type forbids this; the cast is the point of the test.
         ownerUserId: null as unknown as string,
@@ -139,9 +101,12 @@ describe('profiles', () => {
       t.api('POST', `/api/teach/profiles/${profile.id}/courses`, { token, body: course })
     expect((await create()).status).toBe(403)
 
-    const opened = await t.api('POST', '/api/teach/apply', { token, body: application })
+    const opened = await t.api('PUT', `/api/teach/profiles/${profile.id}/apply`, {
+      token,
+      body: application,
+    })
     expect(opened.status).toBe(200)
-    // the same profile: a person has one personal profile
+    // the same organisation, opened in place
     expect(opened.body.profile).toMatchObject({
       id: profile.id,
       status: 'approved',
@@ -149,6 +114,11 @@ describe('profiles', () => {
       siteSlug: 'hana-sato-2',
     })
     expect((await create()).status).toBe(200)
+    const late = await t.api('PUT', `/api/teach/profiles/${profile.id}/apply`, {
+      token,
+      body: application,
+    })
+    expect(late.body.error.code).toBe('already_open')
   })
 
   it('records a change of display name, with the old and new names', async () => {

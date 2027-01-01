@@ -59,7 +59,7 @@ export class EarningsService {
       where: { id: profileId },
       with: { payoutAccount: true },
     })
-    if (!profile) throw errors.notFound('Profile')
+    if (!profile) throw errors.notFound('Organisation')
     return profile
   }
 

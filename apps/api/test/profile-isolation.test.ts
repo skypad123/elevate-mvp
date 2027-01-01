@@ -67,7 +67,7 @@ beforeAll(async () => {
   corporate = (
     await t.createProfile('two-hats@example.com', {
       displayName: 'Tan Studio Pte Ltd',
-      type: 'corporate',
+      company: true,
       payable: true,
     })
   ).profile.id

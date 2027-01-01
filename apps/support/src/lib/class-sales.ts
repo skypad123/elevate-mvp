@@ -12,11 +12,11 @@ import type {
 import { type StatusTone, statusLabel } from '@elevate/web-ui'
 
 export const seatRefundKindLabel: Record<SeatRefundKind, string> = {
-  teacher_cancelled: 'Cancelled by the profile',
-  teacher_cancelled_part: 'Cancelled by the profile, blocks not taught',
+  teacher_cancelled: 'Cancelled by the organisation',
+  teacher_cancelled_part: 'Cancelled by the organisation, blocks not taught',
   changed_withdrew: 'Withdrew after a time change',
   learner_withdrew: 'Withdrew',
-  discretionary: 'Refund by the profile',
+  discretionary: 'Refund by the organisation',
   elevate_cancelled: 'Cancelled by Elevate',
   seat_lost: 'Seat lost while paying',
   dispute_lost: 'Bank dispute lost',
@@ -69,15 +69,15 @@ export function seatRefundDetail(row: {
 
 /**
  * The error the sender stores when Stripe accepted a refund and then failed it. Such a row cannot
- * be retried (`refund_failed_at_stripe`): the profile's share was already taken back.
+ * be retried (`refund_failed_at_stripe`): the organisation's share was already taken back.
  */
 export const REFUND_FAILED_AT_STRIPE = 'refund_failed'
 
 export const groundLabel: Record<ElevateCancelReason, string> = {
   teacher_absent: 'The teacher did not turn up, or cannot teach the class',
   venue_unavailable: 'The venue is unsafe or cannot be used',
-  rules_breach: 'The profile broke Elevate’s rules or acted dishonestly',
-  profile_suspended: 'The profile is suspended',
+  rules_breach: 'The organisation broke Elevate’s rules or acted dishonestly',
+  profile_suspended: 'The organisation is suspended',
   required_by_law: 'Elevate is required to by law',
 }
 

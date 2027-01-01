@@ -189,7 +189,6 @@ describe('when a class is on sale', () => {
       role: 'owner',
       profileId: other.profile.id,
       userId: owner.id,
-      profileType: 'personal',
       profileStatus: 'approved',
     })
     expect(await reason(otherClass.classId)).toBe('profile_leaving')

@@ -6,47 +6,55 @@ import { richTextDocSchema } from '../domain/richtext'
 import { ENTITY_TYPES, type EntityType, isValidUen, normaliseUen, UEN_EXAMPLE } from '../domain/uen'
 import type { HeldClassView, ProfilePayoutView } from './class-sales'
 import { emailSchema, uuidSchema } from './common'
+import type { PlanUsage } from './plans'
 import { siteSlugSchema } from './site'
 
-/** What everyone who opens a profile says about it: the same for a person and for a company. */
-const profileFields = {
+/**
+ * The form that opens an organisation: what learners see of it, and nothing else. It is the same
+ * for everyone. Who is paid, a person or a company, is asked when payments are set up (`payeeSchema`).
+ */
+export const openOrganisationSchema = z.object({
   displayName: z.string().trim().min(2).max(80),
   headline: z.string().trim().min(5).max(120),
   bio: z.string().trim().min(50).max(3000),
   /** The address of the course site. Left out, it is made from the name. */
   siteSlug: siteSlugSchema.optional(),
-}
-
-/** The form that opens a personal profile: one person teaching under their own name. */
-export const personalApplicationSchema = z.object(profileFields)
-export type PersonalApplication = z.infer<typeof personalApplicationSchema>
+})
+export type OpenOrganisation = z.infer<typeof openOrganisationSchema>
 
 export const entityTypeSchema = z.enum(ENTITY_TYPES)
 
 /**
- * The form that opens a corporate profile: a registered company. Beside the profile's own fields it
- * names the company (UEN, legal name, legal form). The UEN is checked for format only
- * (`domain/uen.ts`), and nobody compares it with the register.
+ * Who an organisation is paid as. Stripe makes one kind of account for a person and another for a
+ * company, and the kind cannot change afterwards, so it is asked once, before the account is made.
+ * A company also gives what Support compares with Stripe's legal name: its UEN, legal name and
+ * legal form. The UEN is checked for format only (`domain/uen.ts`).
  */
-export const corporateApplicationSchema = z
-  .object({
-    uen: z.string().max(40).transform(normaliseUen),
-    legalName: z.string().trim().min(2).max(200),
-    entityType: entityTypeSchema,
-    ...profileFields,
-  })
-  .superRefine((v, ctx) => {
-    if (!isValidUen(v.uen, v.entityType)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['uen'],
-        message: `That is not the UEN of this kind of company. It looks like ${UEN_EXAMPLE[v.entityType]}.`,
-      })
-    }
-  })
-export type CorporateApplication = z.infer<typeof corporateApplicationSchema>
+export const payeeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('individual') }),
+  z
+    .object({
+      kind: z.literal('company'),
+      uen: z.string().max(40).transform(normaliseUen),
+      legalName: z.string().trim().min(2).max(200),
+      entityType: entityTypeSchema,
+    })
+    .superRefine((v, ctx) => {
+      if (!isValidUen(v.uen, v.entityType)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['uen'],
+          message: `That is not the UEN of this kind of company. It looks like ${UEN_EXAMPLE[v.entityType]}.`,
+        })
+      }
+    }),
+])
+export type Payee = z.infer<typeof payeeSchema>
 /** What a client sends: the UEN as typed, before it is trimmed and upper-cased. */
-export type CorporateApplicationInput = z.input<typeof corporateApplicationSchema>
+export type PayeeInput = z.input<typeof payeeSchema>
+
+/** `payee` is needed the first time, and refused once the Stripe account exists. */
+export const onboardingLinkSchema = z.object({ payee: payeeSchema.optional() })
 
 export const createCourseSchema = z.object({
   title: z.string().trim().min(3).max(120),
@@ -158,13 +166,19 @@ export type InvitationView = {
   createdAt: string
 }
 
-/** `GET members`: managers and writers, and the invitations still waiting on someone. */
-export type MembersView = { members: MemberView[]; invitations: InvitationView[] }
+/**
+ * `GET members`: managers and writers, the invitations still waiting on someone, and how many of
+ * the plan's seats are taken. The owner takes one, and so does an open invitation.
+ */
+export type MembersView = {
+  members: MemberView[]
+  invitations: InvitationView[]
+  seats: PlanUsage['seats']
+}
 
 /** What the invitation page shows before the invitee signs in. */
 export type InvitationPreview = {
   profileName: string
-  profileType: ProfileType
   role: MembershipRole
   invitedByName: string | null
   expiresAt: string
@@ -215,7 +229,7 @@ export type StripeStatusView = {
 
 export type EntityCheckStatus = 'pending' | 'verified' | 'rejected'
 
-/** The registered company behind a corporate profile, as the people on the profile see it. */
+/** The registered company an organisation is paid as, as the people in it see it. */
 export type LegalEntityView = {
   uen: string
   legalName: string
@@ -226,7 +240,6 @@ export type LegalEntityView = {
 
 export type ProfileView = {
   id: string
-  type: ProfileType
   status: ProfileStatus
   displayName: string
   /** The address of the course site. Null on a profile that was refused before ADR 017. */
@@ -247,7 +260,7 @@ export type ProfileView = {
   commissionBps: number
   /** Null until the profile starts Stripe onboarding. */
   payout: PayoutView | null
-  /** Corporate profiles only. */
+  /** The company it is paid as; null when a person is paid, or nobody has said yet. */
   legalEntity: LegalEntityView | null
   owner: { id: string; email: string; name: string | null }
   /** True when the caller is platform staff acting on this profile, not its owner or a member. */
@@ -260,7 +273,7 @@ export type ProfileView = {
 
 // ── Course builder views ─────────────────────────────────────────────────────
 import type { PublishCheck } from '../domain/course-validation'
-import type { ProfileStatus, ProfileType } from '../domain/permissions'
+import type { ProfileStatus } from '../domain/permissions'
 import type { QuizDefinition } from '../domain/quiz'
 import type { RichTextDoc } from '../domain/richtext'
 import type { MediaAssetView } from './media'

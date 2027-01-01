@@ -107,6 +107,23 @@ export class MuxVideoProvider implements VideoProvider {
     }
   }
 
+  async deleteAsset(asset: MediaAssetRow): Promise<void> {
+    let muxAssetId = asset.providerAssetId
+    if (!muxAssetId && asset.providerUploadId) {
+      const upload = await this.mux.video.uploads.retrieve(asset.providerUploadId)
+      muxAssetId = upload.asset_id ?? null
+      // Nothing has arrived yet: the link stops working, so nothing will.
+      if (!muxAssetId && upload.status === 'waiting')
+        await this.mux.video.uploads.cancel(asset.providerUploadId)
+    }
+    if (!muxAssetId) return
+    try {
+      await this.mux.video.assets.delete(muxAssetId)
+    } catch (error) {
+      if (!(error instanceof Mux.NotFoundError)) throw error
+    }
+  }
+
   async parseWebhook(rawBody: string, headers: Headers): Promise<VideoWebhookEvent> {
     if (!this.config.webhookSecret) throw new Error('MUX_WEBHOOK_SECRET is not configured')
     const event = this.mux.webhooks.unwrap(

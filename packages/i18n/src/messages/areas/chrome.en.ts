@@ -1,4 +1,4 @@
-/** Navigation, the Settings and Preferences screens, and the learner's Profile tab. */
+/** Navigation, the Settings and Preferences screens, and the learner's Organisation tab. */
 export const chromeEn = {
   // Portal and tab navigation
   'nav.dashboard': 'Dashboard',
@@ -37,7 +37,7 @@ export const chromeEn = {
 
   // Settings pages
   'settings.eyebrow': 'Settings',
-  'settings.teach.title': 'Your teaching profile',
+  'settings.teach.title': 'Your organisation',
   'settings.teach.description': 'What learners see on your course pages.',
   'settings.support.title': 'Your account and staff',
   'settings.support.description': 'Preferences are saved on this device.',
@@ -52,7 +52,7 @@ export const chromeEn = {
   'role.learner': 'Learner',
   'role.staff': 'Staff',
 
-  // Learner profile tab
+  // Learner organisation tab
   'profile.title': 'Your profile',
   'profile.displayName': 'Display name',
   'profile.displayName.hint': 'This is the name printed on your certificates.',

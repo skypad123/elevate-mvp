@@ -14,6 +14,7 @@ import {
 import { artefactProgress, certificates, quizAttempts } from './learning'
 import { mediaAssets } from './media'
 import { classCancellations, payoutAdjustments, payoutRuns, payouts, seatRefunds } from './payouts'
+import { plans, subscriptions } from './plans'
 import {
   legalEntities,
   payoutAccounts,
@@ -38,6 +39,8 @@ const tables = {
   payoutAccounts,
   profileMemberships,
   profileInvitations,
+  plans,
+  subscriptions,
   mediaAssets,
   courses,
   courseChangeSets,
@@ -115,11 +118,27 @@ export const relations = defineRelations(tables, (r) => ({
       from: r.profiles.id,
       to: r.profileInvitations.profileId,
     }),
-    /** Corporate profiles only. */
+    /** Every plan it has been on; the one with no `endedAt` is its plan now. */
+    subscriptions: r.many.subscriptions({ from: r.profiles.id, to: r.subscriptions.profileId }),
+    /** The company it is paid as, when it is one. */
     legalEntity: r.one.legalEntities({
       from: r.profiles.legalEntityId,
       to: r.legalEntities.id,
     }),
+  },
+  plans: {
+    /** The organisation a custom plan is for. */
+    profile: r.one.profiles({ from: r.plans.profileId, to: r.profiles.id }),
+    subscriptions: r.many.subscriptions({ from: r.plans.id, to: r.subscriptions.planId }),
+  },
+  subscriptions: {
+    profile: r.one.profiles({
+      from: r.subscriptions.profileId,
+      to: r.profiles.id,
+      optional: false,
+    }),
+    plan: r.one.plans({ from: r.subscriptions.planId, to: r.plans.id, optional: false }),
+    starter: r.one.users({ from: r.subscriptions.startedBy, to: r.users.id }),
   },
   legalEntities: {
     profile: r.one.profiles({ from: r.legalEntities.id, to: r.profiles.legalEntityId }),

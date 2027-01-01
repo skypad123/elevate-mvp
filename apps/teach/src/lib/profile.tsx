@@ -3,7 +3,6 @@ import {
   type Capability,
   can,
   type ProfileStatus,
-  type ProfileType,
   type ProfileView,
 } from '@elevate/core'
 import { Button, EmptyState } from '@elevate/web-ui'
@@ -39,7 +38,6 @@ export type CurrentProfile = {
   profileId: string
   /** `staff` is a super admin acting inside a profile they do not belong to. */
   role: ActorRole
-  type: ProfileType
   status: ProfileStatus
   displayName: string
   actingAsStaff: boolean
@@ -88,18 +86,16 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const role: ActorRole | null = mine ? mine.role : view?.actingAsStaff ? 'staff' : null
 
   const value = useMemo<CurrentProfile | null>(() => {
-    const type = view?.type ?? mine?.type
     const status = view?.status ?? mine?.status
-    if (!role || !type || !status) return null
+    if (!role || !status) return null
     return {
       profileId,
       role,
-      type,
       status,
       displayName: view?.displayName ?? mine?.displayName ?? '',
       actingAsStaff: role === 'staff',
       profile: view,
-      can: (capability) => can({ role, profileType: type, profileStatus: status }, capability),
+      can: (capability) => can({ role, profileStatus: status }, capability),
       path: (sub = '') => profilePath(profileId, sub),
     }
   }, [profileId, role, mine, view])

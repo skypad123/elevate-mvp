@@ -5,7 +5,8 @@
  *
  * Terms, so that areas agree:
  *
- * - teaching profile 教学档案 · personal profile 个人档案 · company profile 公司档案 · company 公司
+ * - organisation 机构, 教学机构 where it would be unclear (never 档案) · company 公司
+ * - subscription plan 方案 · seat 席位 · storage 存储空间 · publish 发布 · discontinue 停用
  * - owner 所有者 · manager 管理员 · writer 撰稿人 · member 成员 · invitation 邀请
  * - learner 学员 · teacher 教师 · Elevate staff Elevate 员工
  * - course 课程 · lesson 课时 · item (video, audio, text, quiz) 内容 · quiz 测验 · prerequisite 先修课时
@@ -15,7 +16,7 @@
  * - business profile (the ACRA document a company uploads) 商业档案 · Stripe onboarding 开通
  * - on a Stripe account: charges 收款 · payouts 提现. Elsewhere "payouts" is the teacher's
  *   money matters as a whole, 收款; money on its way to the bank is 款项.
- * - leave a profile 离开 (never 退出, which is half of "sign out")
+ * - leave an organisation 离开 (never 退出, which is half of "sign out")
  * - Elevate, Teach, Support, Stripe and UEN stay as they are.
  * - The learner app: enrol / enrolment 报名 (never 注册) · checkout 结账 · pay 支付 · payment 付款 ·
  *   promo code 优惠码 · receipt 收据 · refund 退款 · original payment method 原付款方式 ·
@@ -38,7 +39,6 @@ import { applicationZh } from './areas/application.zh'
 import { changesZh } from './areas/changes.zh'
 import { chromeZh } from './areas/chrome.zh'
 import { commonZh } from './areas/common.zh'
-import { companyApplyZh } from './areas/companyApply.zh'
 import { domainZh } from './areas/domain.zh'
 import { emailZh } from './areas/email.zh'
 import { invitationZh } from './areas/invitation.zh'
@@ -51,12 +51,15 @@ import { learnerCourseZh } from './areas/learnerCourse.zh'
 import { learnerExploreZh } from './areas/learnerExplore.zh'
 import { learnerLearnZh } from './areas/learnerLearn.zh'
 import { membersZh } from './areas/members.zh'
+import { organisationFormZh } from './areas/organisationForm.zh'
+import { payeeZh } from './areas/payee.zh'
 import { paymentsZh } from './areas/payments.zh'
-import { personalApplyZh } from './areas/personalApply.zh'
+import { planZh } from './areas/plan.zh'
 import { portalAuthZh } from './areas/portalAuth.zh'
 import { siteAddressZh } from './areas/siteAddress.zh'
 import { siteBrandingZh } from './areas/siteBranding.zh'
 import { supportCompanyZh } from './areas/supportCompany.zh'
+import { supportPlansZh } from './areas/supportPlans.zh'
 import { supportProfileZh } from './areas/supportProfile.zh'
 import { supportProfilesZh } from './areas/supportProfiles.zh'
 import { supportRecoveryZh } from './areas/supportRecovery.zh'
@@ -76,8 +79,10 @@ export const zhAreas: readonly Readonly<Record<string, string>>[] = [
   paymentsZh,
   membersZh,
   invitationZh,
-  companyApplyZh,
-  personalApplyZh,
+  organisationFormZh,
+  payeeZh,
+  planZh,
+  supportPlansZh,
   portalAuthZh,
   applicationZh,
   changesZh,
@@ -110,8 +115,10 @@ export const zh: Partial<Messages> = {
   ...paymentsZh,
   ...membersZh,
   ...invitationZh,
-  ...companyApplyZh,
-  ...personalApplyZh,
+  ...organisationFormZh,
+  ...payeeZh,
+  ...planZh,
+  ...supportPlansZh,
   ...portalAuthZh,
   ...applicationZh,
   ...changesZh,

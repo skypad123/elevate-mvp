@@ -4,14 +4,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
- * A company opens a profile on its own and nobody reviews it (ADR 017): its owner completes company
- * Stripe onboarding, and its courses can be bought once Stripe allows charges. Support can compare
- * the two legal names afterwards, and a mismatch stops the payments.
+ * An organisation is not a person's or a company's (ADR 018). Who is paid is asked when payments are
+ * set up, and a company then gives its UEN and legal name. Its courses can be bought once Stripe
+ * allows charges. Support can compare the two legal names afterwards, and a mismatch stops the
+ * payments.
  */
 let t: TestApp
 let founder: string
 let agent: string
-/** The corporate profile the founder opens in the second test. */
+/** The organisation the founder opens first. */
 let company: string
 
 const UEN = '201912345K'
@@ -38,15 +39,21 @@ async function upload(token: string, kind: 'document' | 'image' = 'document') {
   return id
 }
 
-const application = (overrides: Record<string, unknown> = {}) => ({
-  uen: UEN,
-  legalName: 'Kiln Collective Pte. Ltd.',
-  entityType: 'private_limited',
+const FORM = {
   displayName: 'Kiln Collective',
   headline: 'Ceramics classes by a working studio',
   bio: 'A studio in Jalan Bahar that has taught wheel throwing to beginners since 2019.',
+}
+/** What the owner answers to "who gets paid?" when it is a company. */
+const payee = (overrides: Record<string, unknown> = {}) => ({
+  kind: 'company',
+  uen: UEN,
+  legalName: 'Kiln Collective Private Limited',
+  entityType: 'private_limited',
   ...overrides,
 })
+const connect = (token: string, body: unknown, profileId = company) =>
+  t.api('POST', teach('/stripe/onboarding-link', profileId), { token, body })
 
 const payoutAccount = async (profileId = company) =>
   t.db.query.payoutAccounts.findFirst({ where: { profileId } })
@@ -68,165 +75,46 @@ afterAll(async () => {
   await t.close()
 })
 
-describe('a company opens a profile', () => {
-  it('checks the UEN before anything is created', async () => {
-    const send = (body: unknown) =>
-      t.api('POST', '/api/teach/apply/corporate', { token: founder, body })
-    const field = (res: { body: { error: { details: Array<{ path: string }> } } }) =>
-      res.body.error.details.map((d) => d.path)
-
-    const badUen = await send(application({ uen: '12345678A' }))
-    expect(badUen.status).toBe(400)
-    expect(field(badUen)).toEqual(['uen'])
-    // a company's number is not an LLP's
-    const wrongKind = await send(application({ entityType: 'llp' }))
-    expect(field(wrongKind)).toEqual(['uen'])
-    expect(await t.db.query.legalEntities.findMany()).toEqual([])
-    expect(await t.db.query.profiles.findMany()).toEqual([])
-  })
-
-  it('creates the profile and its legal entity together, open at once', async () => {
-    const res = await t.api('POST', '/api/teach/apply/corporate', {
-      token: founder,
-      // typed in lower case with spaces around it
-      body: application({ uen: ' 201912345k ' }),
-    })
+describe('a company says who it is when payments are set up', () => {
+  it('opens like any other organisation, with nothing asked about a company', async () => {
+    const res = await t.api('POST', '/api/teach/apply', { token: founder, body: FORM })
     expect(res.status).toBe(200)
     company = res.body.profile.id
     expect(res.body.profile).toMatchObject({
-      type: 'corporate',
       status: 'approved',
       displayName: 'Kiln Collective',
       siteUrl: 'http://kiln-collective.learner.test',
       payout: null,
-      legalEntity: {
-        uen: UEN,
-        legalName: 'Kiln Collective Pte. Ltd.',
-        entityType: 'private_limited',
-        checkStatus: 'pending',
-        rejectionReason: null,
-      },
+      legalEntity: null,
     })
-    const welcome = mailTo('founder@example.com').at(-1)
-    expect(welcome?.subject).toBe('Welcome to Elevate Teach')
-    expect(welcome?.text).toContain('Kiln Collective Pte. Ltd.')
-    const me = await t.api('GET', '/api/auth/me', { token: founder })
-    expect(me.body.user.profiles).toMatchObject([
-      { id: company, type: 'corporate', status: 'approved', role: 'owner' },
+    expect(res.body.profile).not.toHaveProperty('type')
+    expect(mailTo('founder@example.com').at(-1)?.subject).toBe('Welcome to Elevate Teach')
+  })
+
+  it('checks the UEN before anything is created', async () => {
+    const field = (res: { body: { error: { details: Array<{ path: string }> } } }) =>
+      res.body.error.details.map((d) => d.path)
+    const badUen = await connect(founder, { payee: payee({ uen: '12345678A' }) })
+    expect(badUen.status).toBe(400)
+    expect(field(badUen)).toEqual(['payee.uen'])
+    // a company's number is not an LLP's
+    expect(field(await connect(founder, { payee: payee({ entityType: 'llp' }) }))).toEqual([
+      'payee.uen',
     ])
-
-    // the same person can also have a personal profile: the two are separate
-    const personal = await t.api('POST', '/api/teach/apply', {
-      token: founder,
-      body: {
-        displayName: 'Founder Fong',
-        headline: 'Potter and studio founder',
-        bio: 'Founder of a ceramics studio, teaching beginners how to centre clay since 2015.',
-      },
-    })
-    expect(personal.status).toBe(200)
-    expect(personal.body.profile).toMatchObject({ type: 'personal', legalEntity: null })
+    expect(await t.db.query.legalEntities.findMany()).toEqual([])
+    expect(await payoutAccount()).toBeUndefined()
   })
 
-  it('shows Support the organisation with its type and its company', async () => {
-    const list = await t.api('GET', '/api/support/profiles', { token: agent })
-    const byType = Object.fromEntries(list.body.items.map((i: { type: string }) => [i.type, i]))
-    expect(list.body.items).toHaveLength(2)
-    expect(byType.personal).toMatchObject({ uen: null, legalName: null })
-    expect(byType.corporate).toMatchObject({
-      id: company,
-      uen: UEN,
-      legalName: 'Kiln Collective Pte. Ltd.',
-    })
-    // a company is found by its UEN and by its legal name
-    for (const q of ['201912345', 'kiln collective pte']) {
-      const found = await t.api('GET', `/api/support/profiles?q=${encodeURIComponent(q)}`, {
-        token: agent,
-      })
-      expect(
-        found.body.items.map((i: { id: string }) => i.id),
-        q,
-      ).toEqual([company])
-    }
-    const detail = await t.api('GET', support(''), { token: agent })
-    expect(detail.body.legalEntity).toMatchObject({
-      uen: UEN,
-      checkStatus: 'pending',
-      checkedBy: null,
-      registryDocument: null,
-    })
-  })
-
-  it('refuses a UEN that another profile already holds', async () => {
-    const rival = await signIn('rival@example.com')
-    const res = await t.api('POST', '/api/teach/apply/corporate', {
-      token: rival,
-      body: application({ legalName: 'Another Company Pte. Ltd.' }),
-    })
-    expect(res.status).toBe(409)
-    expect(res.body.error.code).toBe('uen_in_use')
-  })
-
-  it('keeps a registry document from before for Support alone', async () => {
-    const documentId = await upload(founder)
-    const read = async (token: string) =>
-      (await t.api('GET', `/api/media/assets/${documentId}/playback`, { token })).status
-    expect(await read(founder)).toBe(200)
-    await t.db
-      .update(s.legalEntities)
-      .set({ registryDocumentMediaId: documentId })
-      .where(eq(s.legalEntities.uen, UEN))
-    expect(await read(founder)).toBe(403)
-    expect(await read(agent)).toBe(200)
-    const detail = await t.api('GET', support(''), { token: agent })
-    expect(detail.body.legalEntity.registryDocument).toMatchObject({ id: documentId })
-  })
-})
-
-describe('a company that Support had refused', () => {
-  it('is opened by its owner, and by nobody else', async () => {
-    const reason = 'The legal name on the application does not match the business profile.'
-    await t.db
-      .update(s.profiles)
-      .set({ status: 'rejected', reviewNote: reason })
-      .where(eq(s.profiles.id, company))
-    await t.db
-      .update(s.legalEntities)
-      .set({ checkStatus: 'rejected', rejectionReason: reason })
-      .where(eq(s.legalEntities.uen, UEN))
-    const open = (token: string, body: unknown) =>
-      t.api('PUT', teach('/apply/corporate'), { token, body })
-    // someone outside the profile cannot, and platform staff acting in Teach cannot
-    expect((await open(await signIn('rival@example.com'), application())).status).toBe(404)
-    await t.grantRole('root@example.com', 'super_admin')
-    expect((await open(await signIn('root@example.com'), application())).status).toBe(403)
-
-    // a UEN that belongs to another profile cannot be taken on the way
-    const other = await t.createProfile('elsewhere@example.com', { type: 'corporate' })
+  it('refuses a UEN that another organisation already holds, and creates nothing', async () => {
+    const other = await t.createProfile('elsewhere@example.com', { company: true })
     const theirs = await t.db.query.legalEntities.findFirst({
       where: { id: other.profile.legalEntityId as string },
     })
-    const taken = await open(founder, application({ uen: theirs?.uen }))
-    expect(taken.body.error.code).toBe('uen_in_use')
-
-    const res = await open(founder, application({ legalName: 'Kiln Collective Private Limited' }))
-    expect(res.status).toBe(200)
-    expect(res.body.profile).toMatchObject({
-      id: company,
-      status: 'approved',
-      reviewNote: null,
-      // the address it had is still its own
-      siteSlug: 'kiln-collective',
-      legalEntity: {
-        uen: UEN,
-        legalName: 'Kiln Collective Private Limited',
-        checkStatus: 'pending',
-        rejectionReason: null,
-      },
-    })
-    const late = await open(founder, application())
-    expect(late.status).toBe(409)
-    expect(late.body.error.code).toBe('already_open')
+    const res = await connect(founder, { payee: payee({ uen: theirs?.uen }) })
+    expect(res.status).toBe(409)
+    expect(res.body.error.code).toBe('uen_in_use')
+    expect(await payoutAccount()).toBeUndefined()
+    expect(t.payments.accounts.size).toBe(0)
   })
 })
 
@@ -236,12 +124,28 @@ describe("a company is paid once Stripe allows it, unless its name is another co
 
   it('opens a company Stripe account, which can be paid as soon as Stripe enables charges', async () => {
     courseId = (await t.createCourse(company, { status: 'live' })).courseId
-    const link = await t.api('POST', teach('/stripe/onboarding-link'), { token: founder })
+    // typed in lower case with spaces around it
+    const link = await connect(founder, { payee: payee({ uen: ' 201912345k ' }) })
     expect(link.status).toBe(200)
     const account = await payoutAccount()
     stripeAccountId = account?.stripeAccountId as string
     expect(account).toMatchObject({ businessType: 'company', status: 'onboarding' })
     expect(t.payments.accounts.get(stripeAccountId)?.businessType).toBe('company')
+    const view = await t.api('GET', teach('/profile'), { token: founder })
+    expect(view.body.profile.legalEntity).toMatchObject({
+      uen: UEN,
+      legalName: 'Kiln Collective Private Limited',
+      entityType: 'private_limited',
+    })
+    const created = await t.db.query.auditLog.findMany({
+      where: { profileId: company, action: 'payout_account.create' },
+    })
+    expect(created.map((entry) => entry.metadata)).toMatchObject([
+      { businessType: 'company', uen: UEN },
+    ])
+    // asked once: another answer later changes nothing
+    expect((await connect(founder, { payee: { kind: 'individual' } })).status).toBe(200)
+    expect(await payoutAccount()).toMatchObject({ id: account?.id, businessType: 'company' })
 
     const early = await checkout(courseId, 'buyer-one@example.com')
     expect(early.status).toBe(409)
@@ -264,6 +168,39 @@ describe("a company is paid once Stripe allows it, unless its name is another co
     const session = t.payments.sessions.get(started.body.sessionId)
     expect(session?.destinationAccountId).toBe(stripeAccountId)
     expect(session?.metadata).toMatchObject({ elevateProfileId: company })
+  })
+
+  it('shows Support the company, and finds it by its UEN and its legal name', async () => {
+    const detail = await t.api('GET', support(''), { token: agent })
+    expect(detail.body.legalEntity).toMatchObject({
+      uen: UEN,
+      checkStatus: 'pending',
+      checkedBy: null,
+      registryDocument: null,
+    })
+    for (const q of ['201912345', 'kiln collective priv']) {
+      const found = await t.api('GET', `/api/support/profiles?q=${encodeURIComponent(q)}`, {
+        token: agent,
+      })
+      expect(found.body.items, q).toMatchObject([
+        { id: company, uen: UEN, legalName: 'Kiln Collective Private Limited' },
+      ])
+    }
+  })
+
+  it('keeps a registry document from before for Support alone', async () => {
+    const documentId = await upload(founder)
+    const read = async (token: string) =>
+      (await t.api('GET', `/api/media/assets/${documentId}/playback`, { token })).status
+    expect(await read(founder)).toBe(200)
+    await t.db
+      .update(s.legalEntities)
+      .set({ registryDocumentMediaId: documentId })
+      .where(eq(s.legalEntities.uen, UEN))
+    expect(await read(founder)).toBe(403)
+    expect(await read(agent)).toBe(200)
+    const detail = await t.api('GET', support(''), { token: agent })
+    expect(detail.body.legalEntity.registryDocument).toMatchObject({ id: documentId })
   })
 
   it('shows Support the two legal names side by side', async () => {
@@ -388,7 +325,7 @@ describe('the name check', () => {
   it('can be recorded before Stripe enables charges, and does not replace them', async () => {
     const early = await t.createProfile('early@example.com', {
       displayName: 'Early Bird',
-      type: 'corporate',
+      company: true,
     })
     const owner = await signIn('early@example.com')
     const id = early.profile.id
@@ -442,7 +379,7 @@ describe('the name check', () => {
       token: agent,
     })
     expect(res.status).toBe(409)
-    expect(res.body.error.code).toBe('not_corporate')
+    expect(res.body.error.code).toBe('not_company')
     for (const token of [founder, await signIn('solo@example.com')]) {
       const refused = await t.api('POST', support('/payout-account/name-check'), {
         token,
@@ -453,23 +390,29 @@ describe('the name check', () => {
     expect((await t.api('GET', support('/payout-account/name-check'))).status).toBe(401)
   })
 
-  it('leaves a person with a personal and a company profile holding two separate accounts', async () => {
-    // the founder's personal profile opens its own account: an individual one
-    const mine = await t.db.query.profiles.findMany({
-      where: { ownerUserId: (await t.ensureUser('founder@example.com')).id },
-    })
-    const personal = mine.find((p) => p.type === 'personal')
+  it('lets one person be paid as themselves in one organisation and as a company in another', async () => {
+    const mine = await t.createProfile('founder@example.com', { displayName: 'Founder Fong' })
     const ownerNow = await signIn('founder@example.com')
-    const link = await t.api('POST', teach('/stripe/onboarding-link', personal?.id), {
-      token: ownerNow,
-    })
+    const link = await connect(ownerNow, { payee: { kind: 'individual' } }, mine.profile.id)
     expect(link.status).toBe(200)
-    const individual = await payoutAccount(personal?.id)
+    const individual = await payoutAccount(mine.profile.id)
     const corporate = await payoutAccount()
     expect(individual?.businessType).toBe('individual')
     expect(corporate?.businessType).toBe('company')
     expect(individual?.stripeAccountId).not.toBe(corporate?.stripeAccountId)
-    await t.stripeWebhook(t.payments.enableAccount(individual?.stripeAccountId as string))
-    expect(await payoutAccount(personal?.id)).toMatchObject({ status: 'active' })
+  })
+
+  it('does not ask an organisation whose company is known, and lets it be a person instead', async () => {
+    // from before the split went: its form asked for the company
+    const known = await t.createProfile('known@example.com', { company: true })
+    const owner = await signIn('known@example.com')
+    expect((await connect(owner, undefined, known.profile.id)).status).toBe(200)
+    expect(await payoutAccount(known.profile.id)).toMatchObject({ businessType: 'company' })
+    const changed = await t.createProfile('changed@example.com', { company: true })
+    const other = await signIn('changed@example.com')
+    await connect(other, { payee: { kind: 'individual' } }, changed.profile.id)
+    expect(await payoutAccount(changed.profile.id)).toMatchObject({ businessType: 'individual' })
+    const view = await t.api('GET', teach('/profile', changed.profile.id), { token: other })
+    expect(view.body.profile.legalEntity).toBeNull()
   })
 })

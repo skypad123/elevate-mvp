@@ -1,59 +1,56 @@
-/** Teach's frame around every page: the profile switcher, the staff banner, profile not found. */
+/** Teach's frame around every page: the organisation switcher, the staff banner, organisation not found. */
 export const teachShellEn = {
-  // The profile switcher: a button in the sidebar (and in the header of the set-up pages) that
-  // opens a menu of the user's profiles
-  'switcher.label': 'Profile',
+  // The organisation switcher: a button in the sidebar (and in the header of the set-up pages) that
+  // opens a menu of the user's organisations
+  'switcher.label': 'Organisation',
   // What a screen reader calls the button and the menu
-  'switcher.ariaLabel': 'Switch profile',
-  // Shown on the button while no profile is open
-  'switcher.placeholder': 'Your profiles…',
+  'switcher.ariaLabel': 'Switch organisation',
+  // Shown on the button while no organisation is open
+  'switcher.placeholder': 'Your organisations…',
   // The second line of each entry. {role} is Owner, Manager or Writer.
   'switcher.detail.approved': '{role}',
   'switcher.detail.applied': '{role} · not open',
   'switcher.detail.rejected': '{role} · not open',
-  // The profile on screen, when Elevate staff have opened a profile they do not belong to
+  // The organisation on screen, when Elevate staff have opened an organisation they do not belong to
   'switcher.detail.staff': 'As Elevate staff',
-  // The last entry: opens the application form for a company
-  'switcher.createCompany': 'Create a company profile',
+  // The last entry: opens the form for a new organisation
+  'switcher.create': 'Open another organisation',
 
   // The count beside "Courses" in the navigation, read out by screen readers
   'teachNav.changesWaiting.one': '1 course has changes waiting for approval',
   'teachNav.changesWaiting.other': '{count} courses have changes waiting for approval',
 
-  // The banner Elevate staff see above every page of a profile that is not theirs
+  // The banner Elevate staff see above every page of an organisation that is not theirs
   // In bold, and followed by the body in the same paragraph
   'staffBanner.title': 'You are acting as Elevate staff.',
-  // {name} is the profile's display name
+  // {name} is the organisation's display name
   'staffBanner.body':
-    'This is {name}’s profile, not yours. You can fix content and read the profile; prices, publishing and payouts stay with the teacher. Every change you make is recorded under your name.',
+    'This is {name}, not your own organisation. You can fix content and read its pages; prices, publishing and payouts stay with its people. Every change you make is recorded under your name.',
   // Joins the two: {first} is the title, {second} the body
   'staffBanner.sentences': '{first} {second}',
 
-  // Shown instead of the page when the profile in the address does not exist or is not the user's
-  'profileNotFound.title': 'Profile not found',
-  'profileNotFound.body':
-    'This teaching profile does not exist, or your account is not part of it.',
-  // Button: opens the profile the user last used, or the application form if they have none
-  'profileNotFound.action': 'Go to your profiles',
+  // Shown instead of the page when the organisation in the address does not exist or is not the user's
+  'profileNotFound.title': 'Organisation not found',
+  'profileNotFound.body': 'This organisation does not exist, or your account is not part of it.',
+  // Button: opens the organisation the user last used, or the application form if they have none
+  'profileNotFound.action': 'Go to your organisations',
 
-  // The page for someone signed in who is on no teaching profile yet
+  // The page for someone signed in who is in no organisation yet
   'start.eyebrow': 'Elevate Teach',
   'start.title': 'Teach on Elevate',
-  // Shown instead of the title's description right after the person left their last profile
-  'start.left': 'You left {name}. You are not on any teaching profile now.',
+  // Shown instead of the title's description right after the person left their last organisation
+  'start.left': 'You left {name}. You are not in any organisation now.',
   'start.description':
-    'You are not on any teaching profile yet. Open one of your own, or join a profile you were invited to.',
-  'start.person.title': 'Teach under your own name',
-  'start.person.body': 'For one person, a sole proprietor included.',
-  'start.person.action': 'Open a personal profile',
-  'start.company.title': 'Teach as a company',
-  'start.company.body': 'For a private limited company or an LLP registered in Singapore.',
-  'start.company.action': 'Open a company profile',
-  'start.invited.title': 'Invited to a profile?',
+    'You are not in any organisation yet. Open one of your own, or join an organisation you were invited to.',
+  'start.open.title': 'Open an organisation',
+  'start.open.body':
+    'For one person or for a whole team. It gets its own course site, and you can invite people to work on the courses with you.',
+  'start.open.action': 'Open an organisation',
+  'start.invited.title': 'Invited to an organisation?',
   'start.invited.body':
-    'Open the link in the invitation email. If you accepted it from another address, the profile’s owner has to confirm first; you will get an email when they do.',
+    'Open the link in the invitation email. If you accepted it from another address, the organisation’s owner has to confirm first; you will get an email when they do.',
 
-  // The dashboard of a profile. {name} is the profile's display name.
+  // The dashboard of an organisation. {name} is the organisation's display name.
   'dashboard.welcome': 'Welcome, {name}',
   'dashboard.stat.live': 'Live courses',
   'dashboard.stat.live.hint': 'Published and on sale',
@@ -71,12 +68,12 @@ export const teachShellEn = {
   'dashboard.courses.description': 'Build a course, then publish it yourself.',
   // The same card for someone who cannot create courses (a writer)
   'dashboard.courses.description.writer':
-    'Edit this profile’s courses. Changes to a live course wait for approval.',
+    'Edit this organisation’s courses. Changes to a live course wait for approval.',
   'dashboard.courses.loadFailed': 'Could not load courses',
   'dashboard.courses.empty.title': 'No courses yet',
   'dashboard.courses.empty.body': 'Create a course, add lessons and content, then publish it.',
   'dashboard.courses.empty.body.writer':
-    'This profile has no courses yet. The owner or a manager creates them.',
+    'This organisation has no courses yet. The owner or a manager creates them.',
   'dashboard.courses.open': 'Go to courses',
   'dashboard.courses.all': 'All {count} courses',
   // Badge on a course with a writer's edits waiting

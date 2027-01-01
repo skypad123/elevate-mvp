@@ -431,8 +431,14 @@ describe('onboarding and activation', () => {
 
   it('creates one payout account and reuses it for every later link', async () => {
     const accountsBefore = t.payments.accounts.size
-    const first = await t.api('POST', onNew('/stripe/onboarding-link'), { token: newOwner })
-    const second = await t.api('POST', onNew('/stripe/onboarding-link'), { token: newOwner })
+    const first = await t.api('POST', onNew('/stripe/onboarding-link'), {
+      token: newOwner,
+      body: { payee: { kind: 'individual' } },
+    })
+    const second = await t.api('POST', onNew('/stripe/onboarding-link'), {
+      token: newOwner,
+      body: { payee: { kind: 'individual' } },
+    })
     expect([first.status, second.status]).toEqual([200, 200])
     const rows = await t.db.query.payoutAccounts.findMany({ where: { profileId: newProfileId } })
     expect(rows).toHaveLength(1)
@@ -526,7 +532,7 @@ describe('onboarding and activation', () => {
   it('opens a company account, which can be paid once Stripe enables charges', async () => {
     const company = await t.createProfile('company-owner@example.com', {
       displayName: 'Kiln Collective Pte Ltd',
-      type: 'corporate',
+      company: true,
     })
     const token = (await t.signIn('company-owner@example.com', 'teach')).token as string
     const path = (p: string) => `/api/teach/profiles/${company.profile.id}${p}`

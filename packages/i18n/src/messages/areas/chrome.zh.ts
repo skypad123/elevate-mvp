@@ -33,7 +33,7 @@ export const chromeZh = {
   'prefs.language.system': '跟随设备',
 
   'settings.eyebrow': '设置',
-  'settings.teach.title': '您的教学档案',
+  'settings.teach.title': '您的机构',
   'settings.teach.description': '学员在您的课程页面上看到的内容。',
   'settings.support.title': '您的账户与员工',
   'settings.support.description': '偏好设置保存在此设备上。',

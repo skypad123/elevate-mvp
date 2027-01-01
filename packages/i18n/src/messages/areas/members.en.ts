@@ -4,25 +4,25 @@ export const membersEn = {
   'members.eyebrow': 'Members',
   'members.title': 'Members',
   'members.description':
-    'People who work on this profile’s courses with you. Each signs in with their own account.',
+    'People who work on this organisation’s courses with you. Each signs in with their own account.',
 
   // Shown instead of the page to someone whose role may not see the member list
   'members.noAccess.title': 'Members are managed by the owner',
-  'members.noAccess.body': 'Your role on this profile does not include its member list.',
+  'members.noAccess.body': 'Your role in this organisation does not include its member list.',
 
   // The table of the owner and the members
-  'members.list.title': 'On this profile',
+  'members.list.title': 'In this organisation',
   'members.list.loadFailed': 'Could not load members',
   // Table header: the person's name and email
   'members.list.person': 'Person',
-  // Table header: the date the person was added to the profile
+  // Table header: the date the person was added to the organisation
   'members.list.added': 'Added',
   // What a screen reader calls the select that changes a member's role. {name} is the member's
   // name, or their email if they have not given one.
   'members.list.roleOf': 'Role of {name}',
   // Under the date in the Added column. {name} is whoever added the member.
   'members.list.addedBy': 'by {name}',
-  // Under the table when the owner is the only person on the profile
+  // Under the table when the owner is the only person in the organisation
   'members.list.empty': 'Nobody else yet. Invite a writer to help build your courses.',
 
   // The table of invitations that have not been taken up yet
@@ -62,7 +62,7 @@ export const membersEn = {
   // The card shown in its place to someone who can read the list and not change it
   'members.readOnly.title': 'Read only',
   'members.readOnly.description':
-    'You can see who is on this profile. Inviting and removing people is for the owner and managers.',
+    'You can see who is in this organisation. Inviting and removing people is for the owner and managers.',
 
   // The card that explains the roles. The notes themselves are profileRole.*.
   'members.roles.title': 'What each role can do',
@@ -70,7 +70,7 @@ export const membersEn = {
   // The dialog that asks before a member is removed. {name} is the member's name or email.
   'members.remove.title': 'Remove {name}?',
   'members.remove.description':
-    'They lose access to this profile at once. Courses and files they worked on stay with the profile, and changes of theirs that are waiting for approval stay too.',
+    'They lose access to this organisation at once. Courses and files they worked on stay with the organisation, and changes of theirs that are waiting for approval stay too.',
 
   // Toasts: a line shown for a few seconds once an action is done
   // A member's role was changed, or the owner confirmed an invitation. {name} is the person's

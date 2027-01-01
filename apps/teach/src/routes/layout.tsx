@@ -5,6 +5,7 @@ import {
   BookOpen,
   CalendarDays,
   ChevronsUpDown,
+  Layers,
   LayoutDashboard,
   LogOut,
   Settings,
@@ -17,7 +18,7 @@ import { useCurrentProfile } from '../lib/profile'
 import { profilePath } from '../lib/urls'
 
 /**
- * The user's profiles, and the way to start a company profile, as a menu of links: choosing one
+ * The user's organisations, and the way to open another, as a menu of links: choosing one
  * opens its dashboard. Each entry says the user's role on it, so someone who owns one profile and
  * writes for another can tell which they are in. `current` is the profile on screen;
  * `staffLabel` names it when the user is platform staff on a profile that is not in their list.
@@ -59,7 +60,7 @@ export function ProfileSwitcher({
       <Menu
         label={t('switcher.ariaLabel')}
         entries={entries}
-        footer={[{ key: 'new-company', label: t('switcher.createCompany'), to: '/apply/company' }]}
+        footer={[{ key: 'new', label: t('switcher.create'), to: '/apply' }]}
         trigger={
           <button
             type="button"
@@ -117,6 +118,7 @@ export function TeachLayout() {
         ...(can('members.read')
           ? [{ to: path('/members'), label: t('nav.members'), icon: Users }]
           : []),
+        ...(can('plan.read') ? [{ to: path('/plan'), label: t('nav.plan'), icon: Layers }] : []),
         { to: path('/settings'), label: t('nav.settings'), icon: Settings },
       ]}
       footer={

@@ -1028,7 +1028,7 @@ export class ChangeSetsService {
           title: `Your changes to "${course.title}" were not applied`,
           paragraphs: [
             `Your edits to "${course.title}" were discarded. The live course is as it was.`,
-            'Ask the profile owner or a manager if you want to know why.',
+            'Ask the owner or a manager if you want to know why.',
           ],
           cta: {
             href: `${env.TEACH_URL}/p/${course.profileId}/courses/${course.id}`,

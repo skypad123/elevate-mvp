@@ -1,35 +1,34 @@
-/** Support's page for one organisation: a teaching profile. */
+/** Support's page for one organisation: an organisation. */
 export const supportProfileEn = {
   // Title shown in place of the page when it could not be loaded; the error itself is under it
-  'profileDetail.loadError': 'Could not load this profile',
+  'profileDetail.loadError': 'Could not load this organisation',
 
   // Page header
   // Link back to the list of organisations
   'profileDetail.back': 'Organisations',
-  // Above the profile's name, by the type of profile
-  'profileDetail.eyebrow.personal': 'Personal profile',
-  'profileDetail.eyebrow.corporate': 'Corporate profile',
+  // Above the organisation's name
+  'profileDetail.eyebrow': 'Organisation',
   // {email} is the owner's email address
   'profileDetail.ownedBy': 'Owned by {email}',
-  // Button: opens the profile in the Teach portal, in a new tab
+  // Button: opens the organisation in the Teach portal, in a new tab
   'profileDetail.openInTeach': 'Open in Teach',
 
   // Four figures under the header, each a label above a number or a date
   'profileDetail.stat.courses': 'Courses',
   // Under the number of courses. {count} is how many of them are live
   'profileDetail.stat.courses.live': '{count} live',
-  // The number of payments the profile has received, and what that number counts
+  // The number of payments the organisation has received, and what that number counts
   'profileDetail.stat.sales': 'Sales',
   'profileDetail.stat.sales.hint': 'Paid enrolments',
   // An amount of money, and what has been taken off it
   'profileDetail.stat.netEarnings': 'Net earnings',
   'profileDetail.stat.netEarnings.hint': 'After Stripe fees, commission and refunds',
-  // Above a date: when the profile opened
+  // Above a date: when the organisation opened
   'profileDetail.stat.applied': 'Opened',
 
   // The card of what learners read about the organisation. Headline and Bio use shared keys
   'profileDetail.application.title': 'About',
-  // The next two rows, and the Teaching sample card, are for profiles from when Support still
+  // The next two rows, and the Teaching sample card, are for organisations from when Support still
   // decided who could teach (ADR 017), and only when there is something in them
   'profileDetail.application.credentials': 'Credentials',
   'profileDetail.application.reviewNote': 'Note from the review',
@@ -41,7 +40,7 @@ export const supportProfileEn = {
   'profileDetail.courses.title': 'Courses',
   'profileDetail.courses.description':
     'Open a course to read all of it. Only the organisation can change or publish it.',
-  'profileDetail.courses.empty': 'This profile has no courses yet.',
+  'profileDetail.courses.empty': 'This organisation has no courses yet.',
   // Table headers. Status uses a shared key
   'profileDetail.courses.column.course': 'Course',
   'profileDetail.courses.column.price': 'Price',
@@ -59,7 +58,7 @@ export const supportProfileEn = {
 
   // The Owner card. Name and Email use shared keys
   'profileDetail.owner.title': 'Owner',
-  'profileDetail.owner.description': 'The one person who holds this profile.',
+  'profileDetail.owner.description': 'The one person who holds this organisation.',
   // Link to the owner's page in People
   'profileDetail.owner.open': 'Open this person',
   // What staff who are not super admins see in place of the owner-recovery button
@@ -68,12 +67,10 @@ export const supportProfileEn = {
 
   // The Payout accounts card
   'profileDetail.payout.title': 'Payout accounts',
-  'profileDetail.payout.description': 'The Stripe accounts this profile is paid through.',
-  // In place of the accounts when there is none: for a personal profile, and for a company's
-  'profileDetail.payout.none.personal':
-    'None yet. The owner has not started Stripe onboarding, so the profile’s courses cannot be bought.',
-  'profileDetail.payout.none.corporate':
-    'None yet. The owner has not started Stripe onboarding for the company, so the profile’s courses cannot be bought.',
+  'profileDetail.payout.description': 'The Stripe accounts this organisation is paid through.',
+  // In place of the accounts when there is none
+  'profileDetail.payout.none':
+    'None yet. The owner has not started Stripe onboarding, so its courses cannot be bought.',
   // One account is a list of labels and values. Status, Stripe account and Legal name use shared
   // keys. No two labels of the list may read the same
   // Label, and its two values: whether the Stripe account is a company's or a person's
@@ -99,7 +96,7 @@ export const supportProfileEn = {
   // The Commission card
   'profileDetail.commission.title': 'Commission',
   'profileDetail.commission.description': 'Platform share of each sale after Stripe fees.',
-  // Label of the profile's rate today, such as 15%
+  // Label of the organisation's rate today, such as 15%
   'profileDetail.commission.current': 'Current',
   // Label of a number field, beside the Save button
   'profileDetail.commission.newRate': 'New rate (%)',
@@ -108,7 +105,7 @@ export const supportProfileEn = {
   // Toast once a new rate is saved
   'profileDetail.commission.updated': 'Commission updated',
 
-  // One line under the title: what has to happen next for this profile
+  // One line under the title: what has to happen next for this organisation
   'profileDetail.next.rejected':
     'Closed. Support turned it down before organisations could open on their own; its owner can open it in Teach.',
   'profileDetail.next.noStripe':

@@ -23,7 +23,7 @@ import {
   withSuffix,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, exists, isNull, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
 import { errors } from '../lib/errors'
@@ -1027,4 +1027,58 @@ function assertSameSet(existing: string[], incoming: string[], what: string): vo
       `The new order must include every one of the ${what} exactly once`,
     )
   }
+}
+
+/**
+ * Whether a course uses the media asset of the query this is put in: a lesson item, live or in a
+ * draft, a course's picture or preview, or a picture inside a text.
+ */
+export function usedInCourses(db: Deps['db']): SQL | undefined {
+  const id = s.mediaAssets.id
+  const one = { one: sql`1` }
+  return or(
+    exists(db.select(one).from(s.artefacts).where(eq(s.artefacts.mediaAssetId, id))),
+    exists(
+      db
+        .select(one)
+        .from(s.courses)
+        .where(
+          or(
+            eq(s.courses.thumbnailMediaId, id),
+            eq(s.courses.previewMediaId, id),
+            eq(s.courses.previewSourceMediaId, id),
+          ),
+        ),
+    ),
+    // A picture inside a text is there by its address, which carries the file's ID.
+    and(
+      eq(s.mediaAssets.kind, 'image'),
+      or(
+        exists(
+          db
+            .select(one)
+            .from(s.courses)
+            .where(
+              and(
+                eq(s.courses.profileId, s.mediaAssets.profileId),
+                sql`${s.courses.descriptionJson}::text like '%' || ${id} || '%'`,
+              ),
+            ),
+        ),
+        exists(
+          db
+            .select(one)
+            .from(s.artefacts)
+            .innerJoin(s.lessons, eq(s.lessons.id, s.artefacts.lessonId))
+            .innerJoin(s.courses, eq(s.courses.id, s.lessons.courseId))
+            .where(
+              and(
+                eq(s.courses.profileId, s.mediaAssets.profileId),
+                sql`${s.artefacts.contentJson}::text like '%' || ${id} || '%'`,
+              ),
+            ),
+        ),
+      ),
+    ),
+  )
 }

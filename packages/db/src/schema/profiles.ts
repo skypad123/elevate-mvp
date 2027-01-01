@@ -27,15 +27,21 @@ import {
 import { mediaAssets } from './media'
 
 /**
- * A teaching profile: what learners buy from. It is its own record, separate from the users who
- * run it. The owner is a column, not a membership row, so a profile always has exactly one.
+ * An organisation: what learners buy from. People see the word organisation everywhere; the code
+ * and the database keep `profile` (ADR 018). It is its own record, separate from the users who
+ * run it. The owner is a column, not a membership row, so it always has exactly one. What tells
+ * organisations apart is the plan each is on (`subscriptions`).
  */
 export const profiles = snakeCase.table(
   'profiles',
   {
     id: id(),
-    /** Fixed once the profile exists. */
-    type: profileTypeEnum().notNull(),
+    /**
+     * Left from when a profile was a person's or a company's (ADR 018). Nothing reads it, and a new
+     * row takes the default. It stays so that the API running while the migration is applied, or
+     * one rolled back to, still finds it; a later migration can drop it.
+     */
+    type: profileTypeEnum().notNull().default('personal'),
     ownerUserId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
@@ -51,7 +57,7 @@ export const profiles = snakeCase.table(
     avatarMediaId: uuid().references((): AnyPgColumn => mediaAssets.id, { onDelete: 'set null' }),
     /** The profile's own logo on its course site; with none, the site shows Elevate's (ADR 016). */
     logoMediaId: uuid().references((): AnyPgColumn => mediaAssets.id, { onDelete: 'set null' }),
-    /** Corporate profiles only: the registered company behind the profile. */
+    /** The company the organisation is paid as. Null: a person is, or nobody has said yet. */
     legalEntityId: uuid()
       .unique()
       .references((): AnyPgColumn => legalEntities.id, { onDelete: 'restrict' }),
@@ -75,10 +81,6 @@ export const profiles = snakeCase.table(
     classSalesTermsVersion: text(),
   },
   (t) => [
-    // A user may own many profiles, but only one personal profile.
-    uniqueIndex('profiles_one_personal_per_owner')
-      .on(t.ownerUserId)
-      .where(sql`${t.type} = 'personal'`),
     index().on(t.ownerUserId),
     check('profiles_commission_bps_range', sql`${t.commissionBps} between 0 and 10000`),
     // Mirrors `siteSlugProblem` in @elevate/core, but for the reserved names.
@@ -91,17 +93,12 @@ export const profiles = snakeCase.table(
       'profiles_approved_has_site',
       sql`${t.status} <> 'approved' or ${t.siteSlug} is not null`,
     ),
-    // A corporate profile is a registered company, and only a corporate profile has one.
-    check(
-      'profiles_corporate_has_legal_entity',
-      sql`(${t.type} = 'corporate') = (${t.legalEntityId} is not null)`,
-    ),
   ],
 )
 
 /**
- * The registered company behind a corporate profile, as its owner stated it. One UEN backs at most
- * one profile. The registry document and the check of it are from before ADR 017.
+ * The registered company an organisation is paid as, as its owner stated it. One UEN backs at most
+ * one organisation. The registry document and the check of it are from before ADR 017.
  */
 export const legalEntities = snakeCase.table('legal_entities', {
   id: id(),
@@ -133,7 +130,7 @@ export const payoutAccounts = snakeCase.table('payout_accounts', {
     .references(() => profiles.id, { onDelete: 'restrict' }),
   /** Null between inserting the row and Stripe returning the account ID. */
   stripeAccountId: text().unique(),
-  /** Taken from the profile type when the account is created. */
+  /** What the owner chose before the account was created (`payeeSchema`). Stripe keeps it. */
   businessType: stripeBusinessTypeEnum().notNull(),
   status: payoutAccountStatusEnum().notNull().default('onboarding'),
   detailsSubmitted: boolean().notNull().default(false),
@@ -160,9 +157,7 @@ export const payoutAccounts = snakeCase.table('payout_accounts', {
 })
 
 /**
- * Managers and writers of a profile. The owner is not here: it is `profiles.owner_user_id`.
- * Managers exist only on corporate profiles; that rule spans two tables, so the membership
- * service enforces it, not a column check.
+ * Managers and writers of an organisation. The owner is not here: it is `profiles.owner_user_id`.
  */
 export const profileMemberships = snakeCase.table(
   'profile_memberships',

@@ -52,8 +52,8 @@ type PaymentRow = typeof s.payments.$inferSelect
 const GROUND_FOR_OWNER: Record<ElevateCancelReason, string> = {
   teacher_absent: 'the teacher did not turn up, or cannot teach the class',
   venue_unavailable: 'the venue is unsafe or cannot be used',
-  rules_breach: "the profile broke Elevate's rules or acted dishonestly",
-  profile_suspended: 'the profile is suspended',
+  rules_breach: "the organisation broke Elevate's rules or acted dishonestly",
+  profile_suspended: 'the organisation is suspended',
   required_by_law: 'Elevate is required to by law',
 }
 
@@ -65,7 +65,7 @@ const conflict = (code: string, message: string, details?: unknown) =>
 
 const classCancelled = () => conflict('class_cancelled', 'This class was cancelled')
 const classReleased = () =>
-  conflict('class_released', 'The money for this class has been released to the profile')
+  conflict('class_released', 'The money for this class has been released to the organisation')
 const seatNotActive = () => conflict('seat_not_active', 'This learner does not hold a seat')
 const noPayment = () =>
   conflict('seat_has_no_payment', 'This seat was not paid for, so there is nothing to refund.')

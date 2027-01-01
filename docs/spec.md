@@ -1,6 +1,6 @@
 # Elevate — MVP Build Spec
 
-**Product:** learning platform connecting learners with teachers. Teachers author courses; the platform handles commerce and (later) SkillsFuture / SG Culture Pass compliance. A teacher sells through a **teaching profile**: personal (an individual or sole proprietor) or corporate (a registered company).
+**Product:** learning platform connecting learners with teachers. Teachers author courses; the platform handles commerce and (later) SkillsFuture / SG Culture Pass compliance. A teacher sells through an **organisation** (`profile` in the code), which is on a **subscription plan**.
 
 **MVP goal:** prove the money loop end-to-end on real Stripe test-mode money:
 
@@ -11,6 +11,8 @@
 **Product decision (2026-11-11):** corporate profiles are in the MVP because they are a market requirement, beside the pilot of freelance teachers. The design is `docs/designs/teacher-profiles.md`; the decisions are in ADR 006 and ADR 007.
 
 **Product decision (2026-11-24):** class scheduling and attendance are in scope, in three parts: class and attendance records with check-in (Part 1), selling a class (Part 2), and the class page, class materials and change notices (Part 3). A class is one run of a course at fixed dates, with one instructor and a limited number of seats, at a venue or remote. Part 1's design is [`docs/designs/scheduled-classes-attendance.md`](designs/scheduled-classes-attendance.md); its decisions are in ADR 012.
+
+**Product decision (2027-01-01):** organisations are told apart by their subscription plan, not by being a person's or a company's. Support manages the plans; during the alpha everyone is on the founder plan, and nobody is charged for a plan. The decisions are in [ADR 018](adr/018-organisations-and-plans.md), which replaces the corporate profiles above.
 
 **Product decision (2026-11-25):** classes are sold (Part 2). A learner buys a seat in a class from the course page, as a purchase separate from the self-paced course; it is the only way into a class. A profile sells classes only after its owner opts in, and its class money is held in its own Stripe account until 7 days after the class, then paid by a scheduled job. Withdrawal, cancellation and refunds follow fixed rules. The design is [`docs/designs/scheduled-classes-selling.md`](designs/scheduled-classes-selling.md); its decisions are in ADR 013.
 
@@ -33,7 +35,9 @@
 
 - **Artefact** — atomic learning unit: `video | audio | text | quiz`. Timeline-ordered within a lesson.
 - **Lesson** — ordered collection of artefacts; prerequisites = other lesson IDs (a course is a **flowchart/DAG**, not a list).
-- **Teaching profile** — what learners buy from; its own record, separate from the users who run it. `personal` or `corporate`. Exactly one owner; managers (corporate only) and writers are members. A writer's edits to a live course wait for an owner or manager to approve them.
+- **Organisation** (`profile`) — what learners buy from; its own record, separate from the users who run it. Exactly one owner; managers and writers are members. A writer's edits to a live course wait for an owner or manager to approve them.
+- **Plan** — monthly price, yearly price, seats and storage; draft, scheduled, published, ending or discontinued, by its two times. For everyone, or for one organisation.
+- **Subscription** — the plan an organisation is on, and those it has been on.
 - **Payout account** — the Stripe account a profile is paid through. Every payment records the account it paid.
 - **Course** — collection of lessons; belongs to a profile; price, status (`draft → live`), scheme fields **present but null**: `scheme_status`, `scheme_type`.
 - **Enrollment** — learner↔course. `class_id` null is a self-paced enrollment; a value is a class enrollment, a separate row from a self-paced enrollment of the same course. The `mode` column and the `attendance_records[]` field are superseded and unused.
@@ -57,8 +61,8 @@
 1. **Foundation** — repo + CI, Postgres schema above, design system, auth (magic link).
 2. **Media pipeline** — direct-to-storage uploads, transcoding via Mux or Cloudflare Stream (no custom pipeline), signed URLs for playback.
 3. **Stripe scaffold** — Stripe Connect (destination charges); application fee = per-profile commission field (~2.9% + S$0.50 netted from gross first). Test mode from the start.
-4. **Teacher onboarding** — one form (name, headline, bio, site address) opens the profile at once; in-app Stripe Connect onboarding link. A company gives its UEN and legal name.
-5. **Course Builder** (Teach) — create course → lessons → artefacts; video upload, rich-text artefact, reorder, prerequisite config, quiz authoring (MCQ, single attempt window, teacher-set pass mark); submit → `pending_review`. The owner can invite writers by email (and managers, on a corporate profile); a writer builds courses but cannot price, publish or see earnings, and a writer's edits to a live course wait for the owner or a manager to approve them.
+4. **Teacher onboarding** — one form (name, headline, bio, site address) opens the organisation at once; in-app Stripe Connect onboarding link, which first asks whether a person or a company is paid. A company gives its UEN and legal name there.
+5. **Course Builder** (Teach) — create course → lessons → artefacts; video upload, rich-text artefact, reorder, prerequisite config, quiz authoring (MCQ, single attempt window, teacher-set pass mark); submit → `pending_review`. The owner can invite writers by email and managers; a writer builds courses but cannot price, publish or see earnings, and a writer's edits to a live course wait for the owner or a manager to approve them.
 6. **Publishing** — the teacher publishes a course once its readiness checklist passes. Nobody at Elevate vets a profile or a course (ADR 017).
 7. **Course site + Course detail** (Learner) — each profile's own site ([ADR 016](adr/016-course-sites.md)): the teacher's introduction, card grid of their courses only, search, category filters, newest/most-enrolled ranking (no recommendation engine); detail = syllabus tree, instructor bio, net-fee price, enrol CTA.
 8. **Checkout** — Stripe Checkout / Payment Element, promo code field, receipt email. Web only.
@@ -66,7 +70,7 @@
 10. **Quiz runtime** — take quiz, grade, pass/fail recorded on enrollment.
 11. **Certification** — on completion (lessons done + quiz passed): generate PDF + **public verify URL** (`elevate.xx/c/{token}`, no auth). Single tier.
 12. **Teach: Earnings** — gross / commission / net per course, derived from real Stripe events; may be computed rather than settled, but must reconcile to the Stripe dashboard.
-13. **Support: Organisations, People + Transactions** — every organisation with its site, courses and members; learner search; staff in Settings; payments list, manual refund trigger, payout ledger.
+13. **Support: Organisations, Plans, People + Transactions** — every organisation with its plan, site, courses and members; subscription plans; learner search; staff in Settings; payments list, manual refund trigger, payout ledger.
 14. **Mobile app** — shared auth; Explore → course detail → **player with progress** (video + text) → certificate view. Read-only; no authoring, no payment.
 15. **Hardening** — empty/error/loading states; audit log on publish/refund; analytics events: course completion rate, drop-off lesson index, checkout conversion, time-to-first-payout.
 

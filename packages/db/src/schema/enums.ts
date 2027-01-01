@@ -1,4 +1,5 @@
 import type {
+  BILLING_INTERVALS,
   ELEVATE_CANCEL_REASONS,
   PAYOUT_ADJUSTMENT_KINDS,
   PAYOUT_MODES,
@@ -19,6 +20,7 @@ export const localeEnum = pgEnum('locale', ['en', 'zh'] as const satisfies typeo
 /** Platform staff roles. Teaching is not a role: it comes from owning or belonging to a profile. */
 export const userRoleEnum = pgEnum('user_role', ['support_agent', 'super_admin'])
 export const profileStatusEnum = pgEnum('profile_status', ['applied', 'approved', 'rejected'])
+/** No longer read or chosen (ADR 018); see `profiles.type`. */
 export const profileTypeEnum = pgEnum('profile_type', ['personal', 'corporate'])
 export const payoutAccountStatusEnum = pgEnum('payout_account_status', ['onboarding', 'active'])
 export const stripeBusinessTypeEnum = pgEnum('stripe_business_type', ['individual', 'company'])
@@ -32,8 +34,13 @@ export const invitationStatusEnum = pgEnum('invitation_status', [
   'expired',
 ])
 export const changeSetStatusEnum = pgEnum('change_set_status', ['open', 'approved', 'discarded'])
-/** The legal forms a corporate profile can have. */
+/** The legal forms a company can have. */
 export const entityTypeEnum = pgEnum('entity_type', ['private_limited', 'llp'])
+/** How often an organisation would pay for its plan. */
+export const billingIntervalEnum = pgEnum('billing_interval', [
+  'monthly',
+  'yearly',
+] as const satisfies typeof BILLING_INTERVALS)
 /** Support's check of a company against its registry document. */
 export const entityCheckStatusEnum = pgEnum('entity_check_status', [
   'pending',

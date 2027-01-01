@@ -1,6 +1,6 @@
 /** Support's company card and legal-name check. */
 export const supportCompanyEn = {
-  // The Company card on a corporate profile: the company's details as its owner gave them.
+  // The Company card of an organisation that is paid as a company: the company's details as its owner gave them.
   // Its Legal name, UEN and Legal form rows use the shared `company.*` and `entityType.*` keys.
   'companyCard.title': 'Company',
   // Under the title
@@ -17,8 +17,8 @@ export const supportCompanyEn = {
   // Label of the registry document the company uploaded (its business profile from ACRA)
   'companyCard.registryDocument': 'Business profile',
 
-  // The Legal-name check card on an open corporate profile: the legal name Stripe holds for
-  // the company's account, beside the company on the profile
+  // The Legal-name check card of an open organisation that is paid as a company: the legal name Stripe holds for
+  // the company's account, beside the company on the organisation
   'nameCheck.title': 'Legal-name check',
   'nameCheck.description':
     'Compare the legal name on the company’s Stripe account with this company. Payments do not wait for it, but a recorded mismatch stops them.',
@@ -40,7 +40,7 @@ export const supportCompanyEn = {
   // Link under the Stripe name, after the account's id: opens the account in the Stripe dashboard
   'nameCheck.openInStripe': 'Open in Stripe',
   // Caption of the box with the company's legal name; its UEN is under it (`company.uenValue`)
-  'nameCheck.companyName': 'The company on this profile',
+  'nameCheck.companyName': 'The company the owner gave',
 
   // The field for the name as read in the Stripe dashboard, shown when Stripe's API gave none
   'nameCheck.dashboardName': 'Legal name shown in the Stripe dashboard',

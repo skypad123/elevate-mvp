@@ -1,13 +1,15 @@
 import {
   type Capability,
   changeRoleSchema,
-  corporateApplicationSchema,
+  choosePlanSchema,
   courseViewQuerySchema,
   createArtefactSchema,
   createCourseSchema,
   createLessonSchema,
+  filesQuerySchema,
   inviteSchema,
-  personalApplicationSchema,
+  onboardingLinkSchema,
+  openOrganisationSchema,
   prerequisitesSchema,
   reorderSchema,
   resolveChangeSetSchema,
@@ -35,11 +37,13 @@ import { ChangeSetsService } from '../services/change-sets.service'
 import { ConnectService } from '../services/connect.service'
 import { CoursesService } from '../services/courses.service'
 import { EarningsService } from '../services/earnings.service'
+import { FilesService } from '../services/files.service'
 import { MembersService } from '../services/members.service'
+import { PlansService } from '../services/plans.service'
 import { ProfilesService } from '../services/profiles.service'
 
 /**
- * Elevate Teach. A few routes sit outside a profile: listing the caller's profiles, applying for
+ * Elevate Teach. A few routes sit outside a profile: listing the caller's organisations, opening
  * one, and the two invitation routes, which are for someone who is not a member yet. Everything
  * else is under `/profiles/:profileId` and names the capability it needs.
  *
@@ -58,11 +62,14 @@ export const teachRoutes = (deps: Deps) => {
   const changeSets = new ChangeSetsService(deps)
   const members = new MembersService(deps)
   const earnings = new EarningsService(deps)
+  const plans = new PlansService(deps)
+  const files = new FilesService(deps)
   const on = (capability: Capability) => requireProfile(deps, capability)
   const recentSignIn = requireRecentSignIn(deps)
   const courseId = uuidParam('id', 'Course')
   const lessonId = uuidParam('id', 'Lesson')
   const artefactId = uuidParam('id', 'Artefact')
+  const fileId = uuidParam('id', 'File')
   const invitationId = uuidParam('id', 'Invitation')
   const memberId = uuidParam('userId', 'Member')
   // The token is 256 random bits, so guessing is not the worry; this keeps the lookups cheap.
@@ -75,23 +82,11 @@ export const teachRoutes = (deps: Deps) => {
         const items = profiles.listForUser(ensureUser(c.get('user')))
         return c.json({ items }, 200)
       })
-      .post('/apply', requireUser(), validate('json', personalApplicationSchema), async (c) => {
+      // Anyone signed in can open an organisation, whatever others they have.
+      .post('/apply', requireUser(), validate('json', openOrganisationSchema), async (c) => {
         const profile = await profiles.open(ensureUser(c.get('user')), c.req.valid('json'))
         return c.json({ profile }, 200)
       })
-      // A company applies. Anyone signed in can, whatever other profiles they have.
-      .post(
-        '/apply/corporate',
-        requireUser(),
-        validate('json', corporateApplicationSchema),
-        async (c) => {
-          const profile = await profiles.openCorporate(
-            ensureUser(c.get('user')),
-            c.req.valid('json'),
-          )
-          return c.json({ profile }, 200)
-        },
-      )
       // The invitation page reads this before the invitee has signed in: the token is the proof.
       .get('/invitations/:token', invitationLimit, async (c) => {
         const invitation = await members.preview(c.req.param('token'))
@@ -119,14 +114,14 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ profile }, 200)
         },
       )
-      // Opening a company profile that is still closed (ADR 017). `profile.edit` lets the request in;
-      // the service lets only the owner through, and only while the profile is closed.
+      // Opening an organisation that is still closed (ADR 017). `profile.edit` lets the request in;
+      // the service lets only the owner through, and only while it is closed.
       .put(
-        '/profiles/:profileId/apply/corporate',
+        '/profiles/:profileId/apply',
         on('profile.edit'),
-        validate('json', corporateApplicationSchema),
+        validate('json', openOrganisationSchema),
         async (c) => {
-          const profile = await profiles.reopenCorporate(
+          const profile = await profiles.reopen(
             ensureUser(c.get('user')),
             ensureActor(c.get('actor')),
             c.req.valid('json'),
@@ -151,8 +146,12 @@ export const teachRoutes = (deps: Deps) => {
         '/profiles/:profileId/stripe/onboarding-link',
         on('stripe.links'),
         recentSignIn,
+        validate('json', onboardingLinkSchema),
         async (c) => {
-          const link = await connect.onboardingLink(ensureActor(c.get('actor')))
+          const link = await connect.onboardingLink(
+            ensureActor(c.get('actor')),
+            c.req.valid('json').payee,
+          )
           return c.json(link, 200)
         },
       )
@@ -165,6 +164,41 @@ export const teachRoutes = (deps: Deps) => {
           return c.json(link, 200)
         },
       )
+      // ── the plan, what it gives and what is used of it (ADR 018) ──
+      .get('/profiles/:profileId/plan', on('plan.read'), async (c) => {
+        const plan = await plans.view(ensureActor(c.get('actor')).profileId)
+        return c.json({ plan }, 200)
+      })
+      .put(
+        '/profiles/:profileId/plan',
+        on('plan.manage'),
+        validate('json', choosePlanSchema),
+        async (c) => {
+          const plan = await plans.choose(
+            ensureUser(c.get('user')),
+            ensureActor(c.get('actor')),
+            c.req.valid('json'),
+          )
+          return c.json({ plan }, 200)
+        },
+      )
+      .get(
+        '/profiles/:profileId/files',
+        on('plan.read'),
+        validate('query', filesQuerySchema),
+        async (c) => {
+          const page = await files.list(ensureActor(c.get('actor')).profileId, c.req.valid('query'))
+          return c.json(page, 200)
+        },
+      )
+      .delete('/profiles/:profileId/files/:id', on('media.delete'), fileId, async (c) => {
+        await files.remove(
+          ensureUser(c.get('user')),
+          ensureActor(c.get('actor')),
+          c.req.param('id'),
+        )
+        return c.json({ ok: true }, 200)
+      })
       // ── members and invitations ──
       .get('/profiles/:profileId/members', on('members.read'), async (c) =>
         c.json(await members.list(ensureActor(c.get('actor')).profileId), 200),

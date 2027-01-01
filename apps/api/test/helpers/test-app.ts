@@ -39,6 +39,11 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
   })
   // The whole suite runs as the API's restricted database user, so a missing grant fails a test.
   const { db, learnerDb, client } = await createPgliteDb({ apiRole: 'elevate_api' })
+  // The migration publishes the founder plan at the real time; the suite's clock is before that.
+  await db
+    .update(s.plans)
+    .set({ publishAt: new Date(0) })
+    .where(eq(s.plans.isDefault, true))
   const mailer = new FakeMailer()
   const storage = new FakeStorage(env.API_URL)
   const video = new FakeVideoProvider()
@@ -276,7 +281,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     if (!profile) throw new Error(`no profile ${profileId}`)
     const [account] = await db
       .insert(s.payoutAccounts)
-      .values({ profileId, businessType: profile.type === 'corporate' ? 'company' : 'individual' })
+      .values({ profileId, businessType: profile.legalEntityId ? 'company' : 'individual' })
       .returning()
     if (!account) throw new Error('failed to create payout account')
     const { accountId } = await payments.createConnectedAccount({
@@ -304,14 +309,15 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
   }
 
   /**
-   * A profile owned by `email`, written straight to the database (open and personal unless told
-   * otherwise; the closed states are what Support's review left before ADR 017). `payable` also gives it an active payout account.
+   * An organisation owned by `email`, written straight to the database, on the default plan. It is
+   * open unless told otherwise; the closed states are what Support's review left before ADR 017.
+   * `company` gives it a registered company, and `payable` an active payout account.
    */
   async function createProfile(
     email: string,
     options: {
       displayName?: string
-      type?: 'personal' | 'corporate'
+      company?: boolean
       status?: 'applied' | 'approved' | 'rejected'
       payable?: boolean
       /** The course site's address; made up when left out, and none before approval. */
@@ -320,11 +326,9 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
   ) {
     const user = await ensureUser(email)
     const status = options.status ?? 'approved'
-    const type = options.type ?? 'personal'
     const displayName = options.displayName ?? 'Test Teacher'
-    // A corporate profile is a registered company: it comes with its legal entity.
     let legalEntityId: string | null = null
-    if (type === 'corporate') {
+    if (options.company) {
       const [entity] = await db
         .insert(s.legalEntities)
         .values({
@@ -340,7 +344,6 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     const [profile] = await db
       .insert(s.profiles)
       .values({
-        type,
         ownerUserId: user.id,
         displayName,
         legalEntityId,
@@ -350,6 +353,11 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       })
       .returning()
     if (!profile) throw new Error('failed to create profile')
+    const founder = await db.query.plans.findFirst({ where: { isDefault: true } })
+    if (!founder) throw new Error('no default plan')
+    await db
+      .insert(s.subscriptions)
+      .values({ profileId: profile.id, planId: founder.id, startedAt: clock })
     const payoutAccount = options.payable ? await makePayable(profile.id) : null
     return { user, profile, payoutAccount }
   }
@@ -804,7 +812,6 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
         role: 'owner',
         profileId,
         userId: profile.ownerUserId,
-        profileType: profile.type,
         profileStatus: profile.status,
       },
       { termsVersion: CLASS_SALES_TERMS_VERSION },

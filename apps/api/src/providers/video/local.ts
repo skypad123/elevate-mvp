@@ -44,6 +44,10 @@ export class LocalVideoProvider implements VideoProvider {
     }
   }
 
+  async deleteAsset(asset: MediaAssetRow): Promise<void> {
+    if (asset.storageKey) await this.storage.delete(asset.storageKey)
+  }
+
   async parseWebhook(): Promise<VideoWebhookEvent> {
     throw new Error('The local video driver does not receive webhooks')
   }

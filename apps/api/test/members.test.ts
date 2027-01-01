@@ -6,9 +6,9 @@ import { createTestApp, type TestApp } from './helpers/test-app'
  * manager confirmation step, the sending limit, and who may remove or change whom.
  */
 let t: TestApp
-/** An approved personal profile, owned by owner@example.com. */
+/** An open organisation, owned by owner@example.com. */
 let personal: string
-/** An approved corporate profile, owned by boss@example.com. */
+/** An open organisation that is a company, owned by boss@example.com. */
 let company: string
 let owner: string
 let boss: string
@@ -58,9 +58,8 @@ beforeAll(async () => {
   t = await createTestApp()
   personal = (await t.createProfile('owner@example.com', { displayName: 'Mei Lin Bakes' })).profile
     .id
-  company = (
-    await t.createProfile('boss@example.com', { displayName: 'Dough Co', type: 'corporate' })
-  ).profile.id
+  company = (await t.createProfile('boss@example.com', { displayName: 'Dough Co', company: true }))
+    .profile.id
   owner = await signIn('owner@example.com')
   boss = await signIn('boss@example.com')
 })
@@ -93,7 +92,6 @@ describe('inviting a writer', () => {
     expect(preview.status).toBe(200)
     expect(preview.body.invitation).toMatchObject({
       profileName: 'Mei Lin Bakes',
-      profileType: 'personal',
       role: 'writer',
       status: 'pending',
       invitedByName: 'owner@example.com',
@@ -115,7 +113,6 @@ describe('inviting a writer', () => {
     expect(me.body.user.profiles).toEqual([
       {
         id: personal,
-        type: 'personal',
         displayName: 'Mei Lin Bakes',
         status: 'approved',
         role: 'writer',
@@ -234,10 +231,11 @@ describe('the invitation email', () => {
 })
 
 describe('managers', () => {
-  it('are refused on a personal profile', async () => {
+  it('can be invited to any organisation, a company or not', async () => {
     const sent = await invite(personal, owner, 'deputy@example.com', 'manager')
-    expect(sent.status).toBe(409)
-    expect(sent.body.error.code).toBe('managers_corporate_only')
+    expect(sent.status).toBe(200)
+    expect(sent.body.invitation).toMatchObject({ role: 'manager', status: 'pending' })
+    await t.api('DELETE', profile(personal, `/invitations/${sent.id}`), { token: owner })
   })
 
   it('join at once when they accept from the invited address', async () => {
@@ -381,14 +379,17 @@ describe('managers', () => {
       { from: 'manager', to: 'writer' },
     ])
 
-    // a personal profile has no manager role to change to
+    // any organisation has the manager role to change to
     const helper = await t.db.query.users.findFirst({ where: { email: 'helper@example.com' } })
     const onPersonal = await t.api('PATCH', profile(personal, `/members/${helper?.id}`), {
       token: owner,
       body: { role: 'manager' },
     })
-    expect(onPersonal.status).toBe(409)
-    expect(onPersonal.body.error.code).toBe('managers_corporate_only')
+    expect(onPersonal.status).toBe(200)
+    await t.api('PATCH', profile(personal, `/members/${helper?.id}`), {
+      token: owner,
+      body: { role: 'writer' },
+    })
     // and someone who is not a member is not found
     const stranger = await t.ensureUser('nobody@example.com')
     const missing = await t.api('PATCH', profile(company, `/members/${stranger.id}`), {

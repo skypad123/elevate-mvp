@@ -1,12 +1,15 @@
 import {
+  choosePlanSchema,
   clearReviewSchema,
   commissionSchema,
   correctionSchema,
+  createPlanSchema,
   elevateCancelClassSchema,
   eraseCoordinatesSchema,
   grantRoleSchema,
   nameCheckSchema,
   peopleQuerySchema,
+  planWhenSchema,
   profilesQuerySchema,
   recoverOwnerSchema,
   refundRowActionSchema,
@@ -15,6 +18,7 @@ import {
   setSiteSlugSchema,
   supportClassSearchSchema,
   transactionsQuerySchema,
+  updatePlanSchema,
 } from '@elevate/core'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -28,6 +32,7 @@ import { CoursesService } from '../services/courses.service'
 import { LegalEntitiesService } from '../services/legal-entities.service'
 import { PayoutsService } from '../services/payouts.service'
 import { PeopleService } from '../services/people.service'
+import { PlansService } from '../services/plans.service'
 import { ProfilesService } from '../services/profiles.service'
 import { RecoveryService } from '../services/recovery.service'
 import { SeatRefundsService } from '../services/seat-refunds.service'
@@ -42,6 +47,8 @@ const auditQuerySchema = z.object({ cursor: z.string().optional() })
 export const supportRoutes = (deps: Deps) => {
   const people = new PeopleService(deps)
   const profiles = new ProfilesService(deps)
+  const plans = new PlansService(deps)
+  const planId = uuidParam('id', 'Plan')
   const entities = new LegalEntitiesService(deps)
   const recovery = new RecoveryService(deps)
   const profileId = uuidParam('id', 'Profile')
@@ -121,6 +128,89 @@ export const supportRoutes = (deps: Deps) => {
             c.req.valid('json').commissionBps,
           )
           return c.json({ profile }, 200)
+        },
+      )
+      // ── subscription plans (ADR 018) ──
+      // Any Support staff can read them. Only a super admin makes, changes, times or assigns one.
+      .get('/plans', async (c) => c.json({ items: await plans.list() }, 200))
+      .post('/plans', requireRole('super_admin'), validate('json', createPlanSchema), async (c) => {
+        const plan = await plans.create(ensureUser(c.get('user')), c.req.valid('json'))
+        return c.json({ plan }, 200)
+      })
+      .get('/plans/:id', planId, async (c) => c.json(await plans.detail(c.req.param('id')), 200))
+      .patch(
+        '/plans/:id',
+        requireRole('super_admin'),
+        planId,
+        validate('json', updatePlanSchema),
+        async (c) => {
+          const plan = await plans.update(
+            ensureUser(c.get('user')),
+            c.req.param('id'),
+            c.req.valid('json'),
+          )
+          return c.json({ plan }, 200)
+        },
+      )
+      .delete('/plans/:id', requireRole('super_admin'), planId, async (c) => {
+        await plans.remove(ensureUser(c.get('user')), c.req.param('id'))
+        return c.json({ ok: true }, 200)
+      })
+      // Now, or at a time still to come (`at`).
+      .post(
+        '/plans/:id/publish',
+        requireRole('super_admin'),
+        planId,
+        validate('json', planWhenSchema),
+        async (c) => {
+          const plan = await plans.publish(
+            ensureUser(c.get('user')),
+            c.req.param('id'),
+            c.req.valid('json'),
+          )
+          return c.json({ plan }, 200)
+        },
+      )
+      .post(
+        '/plans/:id/discontinue',
+        requireRole('super_admin'),
+        planId,
+        validate('json', planWhenSchema),
+        async (c) => {
+          const plan = await plans.discontinue(
+            ensureUser(c.get('user')),
+            c.req.param('id'),
+            c.req.valid('json'),
+          )
+          return c.json({ plan }, 200)
+        },
+      )
+      // Undoing the two: a scheduled plan is a draft again, a discontinued one is out again.
+      .post('/plans/:id/withdraw', requireRole('super_admin'), planId, async (c) => {
+        const plan = await plans.withdraw(ensureUser(c.get('user')), c.req.param('id'))
+        return c.json({ plan }, 200)
+      })
+      .post('/plans/:id/resume', requireRole('super_admin'), planId, async (c) => {
+        const plan = await plans.resume(ensureUser(c.get('user')), c.req.param('id'))
+        return c.json({ plan }, 200)
+      })
+      // New organisations start on this plan from now on.
+      .post('/plans/:id/default', requireRole('super_admin'), planId, async (c) => {
+        const plan = await plans.makeDefault(ensureUser(c.get('user')), c.req.param('id'))
+        return c.json({ plan }, 200)
+      })
+      .put(
+        '/profiles/:id/plan',
+        requireRole('super_admin'),
+        profileId,
+        validate('json', choosePlanSchema),
+        async (c) => {
+          const plan = await plans.assign(
+            ensureUser(c.get('user')),
+            c.req.param('id'),
+            c.req.valid('json'),
+          )
+          return c.json({ plan }, 200)
         },
       )
       // ── a company's payout account: Stripe's legal name against the company's ──

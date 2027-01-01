@@ -19,7 +19,7 @@ type LegalEntityRow = typeof s.legalEntities.$inferSelect
 /** The audit action of a name-check decision. The check's history is read back by this name. */
 const NAME_CHECK_ACTION = 'payout_account.name_check'
 
-/** The company as the people on its profile see it. */
+/** The company as the people in the organisation see it. */
 export function legalEntityView(entity: LegalEntityRow): LegalEntityView {
   return {
     uen: entity.uen,
@@ -31,7 +31,7 @@ export function legalEntityView(entity: LegalEntityRow): LegalEntityView {
 }
 
 /**
- * The registered company behind a corporate profile, as its owner stated it, and the one thing
+ * The registered company an organisation is paid as, as its owner stated it, and the one thing
  * Support can check about it: the legal name on its Stripe account against the company. Nothing
  * waits for that check; a recorded mismatch stops the company's payments.
  */
@@ -41,20 +41,6 @@ export class LegalEntitiesService {
   constructor(private readonly deps: Deps) {
     this.media = new MediaService(deps)
     this.connect = new ConnectService(deps)
-  }
-
-  /** One UEN backs one profile, whatever that profile's status. */
-  async assertUenFree(uen: string, exceptEntityId?: string): Promise<void> {
-    const holder = await this.deps.db.query.legalEntities.findFirst({
-      where: { uen },
-      columns: { id: true },
-    })
-    if (holder && holder.id !== exceptEntityId) {
-      throw errors.conflict(
-        'uen_in_use',
-        'A company with this UEN already has a profile on Elevate. Contact Elevate Support if that is your company.',
-      )
-    }
   }
 
   async supportView(entity: LegalEntityRow): Promise<SupportLegalEntity> {
@@ -84,16 +70,19 @@ export class LegalEntitiesService {
       where: { id: profileId },
       with: { owner: true, legalEntity: true, payoutAccount: true },
     })
-    if (!profile) throw errors.notFound('Profile')
+    if (!profile) throw errors.notFound('Organisation')
     const entity = profile.legalEntity
-    if (profile.type !== 'corporate' || !entity) {
-      throw errors.conflict('not_corporate', 'Only a company profile has a legal-name check')
-    }
     const account = profile.payoutAccount
+    if (!entity || account?.businessType === 'individual') {
+      throw errors.conflict(
+        'not_company',
+        'Only an organisation that is paid as a company has a legal-name check',
+      )
+    }
     if (!account?.stripeAccountId) {
       throw errors.conflict(
         'no_payout_account',
-        'This company has not started Stripe onboarding yet, so there is no name to compare',
+        'This organisation has not started Stripe onboarding yet, so there is no name to compare',
       )
     }
     const live = await payments.retrieveAccount(account.stripeAccountId)
@@ -158,7 +147,7 @@ export class LegalEntitiesService {
 
   /**
    * Records whether the legal name on the company's Stripe account matches the company on the
-   * profile. It needs no particular Stripe state. A mismatch keeps the account, or puts it back, in
+   * organisation. It needs no particular Stripe state. A mismatch keeps the account, or puts it back, in
    * `onboarding` until a match is recorded, and the owner is told why. The audit entry holds both
    * names as they were seen and where the Stripe name was read: from Stripe's API, or typed in from
    * the Stripe dashboard.
@@ -208,7 +197,7 @@ export class LegalEntitiesService {
           to: profile.owner.email,
           title: `The legal name on ${profile.displayName}'s Stripe account does not match`,
           paragraphs: [
-            `We compared the legal name on the Stripe account with the company on this profile, ${entity.legalName} (UEN ${entity.uen}). They do not match, so learners cannot pay for this profile's courses for now.`,
+            `We compared the legal name on the Stripe account with the company you gave us, ${entity.legalName} (UEN ${entity.uen}). They do not match, so learners cannot pay for your courses for now.`,
             `Reviewer note: ${decision.note ?? ''}`,
             'Correct the company details in Stripe, then reply to this email and we will check again.',
           ],
@@ -221,7 +210,7 @@ export class LegalEntitiesService {
           to: profile.owner.email,
           title: `${profile.displayName} can be paid again`,
           paragraphs: [
-            `The legal name on the Stripe account is ${entity.legalName}, the company on this profile. Learners can buy this profile's courses again.`,
+            `The legal name on the Stripe account is ${entity.legalName}, the company you gave us. Learners can buy your courses again.`,
           ],
           cta: settings,
         }),

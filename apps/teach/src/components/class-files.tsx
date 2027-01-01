@@ -238,7 +238,7 @@ export function ClassFiles({
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
         title={`Remove ${removing?.title ?? ''}?`}
-        description="The file is taken off this class, and learners cannot download it after that. The PDF itself stays in your profile’s media, where your profile’s members and Elevate Support can still open it."
+        description="The file is taken off this class, and learners cannot download it after that. The PDF itself stays in your organisation’s media, where your organisation’s members and Elevate Support can still open it."
         footer={
           <>
             <Button variant="ghost" onClick={() => setRemoving(null)}>

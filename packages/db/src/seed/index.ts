@@ -31,9 +31,9 @@ export type SeedOptions = {
   superAdminEmail: string
   /**
    * `admin-only` creates the super admin and nothing else. `demo` also creates a support agent,
-   * the demo teachers (as open personal profiles with no payout account, so their courses
-   * cannot be bought), a writer on the first of those profiles, an open company profile with
-   * a manager, the demo courses, two promo codes and a learner. With `classes`, `demo` also
+   * the demo teachers (as open organisations with no payout account, so their courses
+   * cannot be bought), a writer in the first of those, an open organisation that is a company,
+   * with a manager, the demo courses, two promo codes and a learner. With `classes`, `demo` also
    * creates a demo class with class learners.
    */
   mode: 'demo' | 'admin-only'
@@ -101,7 +101,14 @@ async function freeSiteSlug(db: AnyDb, displayName: string): Promise<string> {
   }
 }
 
-/** The teacher's user and their open personal profile. Re-seeding refreshes the profile text. */
+/** Puts an organisation on the plan new ones start on, unless it is on one (ADR 018). */
+async function startPlan(db: AnyDb, profileId: string) {
+  const plan = await db.query.plans.findFirst({ where: { isDefault: true } })
+  if (!plan) throw new Error('there is no default plan: run the migrations first')
+  await db.insert(s.subscriptions).values({ profileId, planId: plan.id }).onConflictDoNothing()
+}
+
+/** The teacher's user and their open organisation. Re-seeding refreshes its text. */
 async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
   const user = await upsertUser(db, t.email, t.name)
   const details = {
@@ -110,7 +117,8 @@ async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
     bio: t.bio,
   }
   const existing = await db.query.profiles.findFirst({
-    where: { ownerUserId: user.id, type: 'personal' },
+    where: { ownerUserId: user.id },
+    orderBy: { appliedAt: 'asc' },
   })
   if (existing) {
     await db.update(s.profiles).set(details).where(eq(s.profiles.id, existing.id))
@@ -119,7 +127,6 @@ async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
   const [profile] = await db
     .insert(s.profiles)
     .values({
-      type: 'personal',
       ownerUserId: user.id,
       siteSlug: await freeSiteSlug(db, t.displayName),
       ...details,
@@ -127,7 +134,8 @@ async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
       commissionBps: t.commissionBps,
     })
     .returning()
-  if (!profile) throw new Error(`failed to create a profile for ${t.email}`)
+  if (!profile) throw new Error(`failed to create an organisation for ${t.email}`)
+  await startPlan(db, profile.id)
   return { userId: user.id, profileId: profile.id }
 }
 
@@ -143,8 +151,9 @@ const DEMO_COMPANY = {
 }
 
 /**
- * An open corporate profile with one manager and no payout account. So it can be shown without a real company, and checkout never sends Stripe
- * a made-up destination. Re-seeding refreshes its text.
+ * An open organisation that is a company, with one manager and no payout account: it can be shown
+ * without a real company, and checkout never sends Stripe a made-up destination. Re-seeding
+ * refreshes its text.
  */
 async function upsertDemoCompany(db: AnyDb): Promise<string> {
   const owner = await upsertUser(db, DEMO_COMPANY.owner.email, DEMO_COMPANY.owner.name)
@@ -174,7 +183,6 @@ async function upsertDemoCompany(db: AnyDb): Promise<string> {
     const [created] = await db
       .insert(s.profiles)
       .values({
-        type: 'corporate',
         ownerUserId: owner.id,
         legalEntityId: entity.id,
         siteSlug: await freeSiteSlug(db, DEMO_COMPANY.displayName),
@@ -182,8 +190,9 @@ async function upsertDemoCompany(db: AnyDb): Promise<string> {
         status: 'approved',
       })
       .returning()
-    if (!created) throw new Error('failed to create the demo company profile')
+    if (!created) throw new Error('failed to create the demo company’s organisation')
     profile = created
+    await startPlan(db, profile.id)
   }
   await db
     .insert(s.profileMemberships)
@@ -338,7 +347,7 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
   await grantRole(db, admin.id, 'super_admin')
   log(`super admin: ${options.superAdminEmail}`)
 
-  /** Owner email → their personal profile. */
+  /** Owner email → their organisation. */
   const profileIds = new Map<string, string>()
   const courseIds = new Map<string, string>()
   if (options.mode === 'admin-only') return { adminId: admin.id, profileIds, courseIds }
@@ -352,9 +361,9 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
     owners.set(t.email, owner)
     profileIds.set(t.email, owner.profileId)
   }
-  log(`${seedTeachers.length} teacher profiles (no payout accounts: demo courses cannot be bought)`)
+  log(`${seedTeachers.length} organisations (no payout accounts: demo courses cannot be bought)`)
 
-  // A writer on the first profile, so there is someone to try member and change-set flows with.
+  // A writer in the first organisation, so there is someone to try member and change-set flows with.
   const firstTeacher = seedTeachers[0]
   const firstOwner = firstTeacher ? owners.get(firstTeacher.email) : undefined
   if (firstTeacher && firstOwner) {
@@ -373,7 +382,7 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
 
   await upsertDemoCompany(db)
   log(
-    `${DEMO_COMPANY.displayName}: a company profile owned by ${DEMO_COMPANY.owner.email}, with ${DEMO_COMPANY.manager.email} as a manager`,
+    `${DEMO_COMPANY.displayName}: a company, owned by ${DEMO_COMPANY.owner.email}, with ${DEMO_COMPANY.manager.email} as a manager`,
   )
 
   for (const course of seedCourses) {

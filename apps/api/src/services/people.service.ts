@@ -26,7 +26,7 @@ export type PeopleQuery = {
   limit: number
 }
 
-type ProfileColumns = Pick<typeof s.profiles.$inferSelect, 'id' | 'type' | 'displayName' | 'status'>
+type ProfileColumns = Pick<typeof s.profiles.$inferSelect, 'id' | 'displayName' | 'status'>
 
 type UserWithRelations = typeof s.users.$inferSelect & {
   roles: (typeof s.userRoles.$inferSelect)[]
@@ -36,7 +36,7 @@ type UserWithRelations = typeof s.users.$inferSelect & {
   >
 }
 
-const PROFILE_COLUMNS = { id: true, type: true, displayName: true, status: true } as const
+const PROFILE_COLUMNS = { id: true, displayName: true, status: true } as const
 
 /** The relations a person is listed with: staff roles, and every profile they own or are on. */
 const PERSON_RELATIONS = {

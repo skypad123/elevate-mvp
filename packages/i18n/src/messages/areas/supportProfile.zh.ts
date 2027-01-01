@@ -4,11 +4,10 @@ import type { supportProfileEn } from './supportProfile.en'
 // may read the same, because the list uses them as keys. A {date} reads like 2026年11月12日: a
 // space before it after a Chinese character, none after it.
 export const supportProfileZh = {
-  'profileDetail.loadError': '无法加载此档案',
+  'profileDetail.loadError': '无法加载此机构',
 
   'profileDetail.back': '教学机构',
-  'profileDetail.eyebrow.personal': '个人档案',
-  'profileDetail.eyebrow.corporate': '公司档案',
+  'profileDetail.eyebrow': '教学机构',
   'profileDetail.ownedBy': '所有者：{email}',
   'profileDetail.openInTeach': '在 Teach 中打开',
 
@@ -28,7 +27,7 @@ export const supportProfileZh = {
 
   'profileDetail.courses.title': '课程',
   'profileDetail.courses.description': '打开课程即可查看全部内容。只有该机构可以修改或发布课程。',
-  'profileDetail.courses.empty': '此档案还没有课程。',
+  'profileDetail.courses.empty': '此机构还没有课程。',
   'profileDetail.courses.column.course': '课程',
   'profileDetail.courses.column.price': '价格',
   'profileDetail.courses.column.enrolled': '报名人数',
@@ -40,16 +39,13 @@ export const supportProfileZh = {
   'profileDetail.members.invited': '邀请于 {date}',
 
   'profileDetail.owner.title': '所有者',
-  'profileDetail.owner.description': '唯一持有此档案的人。',
+  'profileDetail.owner.description': '唯一持有此机构的人。',
   'profileDetail.owner.open': '查看此用户',
   'profileDetail.owner.recoveryNote': '所有者无法再登录时，只有超级管理员可以办理所有者恢复。',
 
   'profileDetail.payout.title': '收款账户',
-  'profileDetail.payout.description': '此档案用来收款的 Stripe 账户。',
-  'profileDetail.payout.none.personal':
-    '暂无。所有者尚未开始 Stripe 开通流程，因此该档案的课程还无法购买。',
-  'profileDetail.payout.none.corporate':
-    '暂无。所有者尚未为公司开始 Stripe 开通流程，因此该档案的课程还无法购买。',
+  'profileDetail.payout.description': '此机构用来收款的 Stripe 账户。',
+  'profileDetail.payout.none': '暂无。所有者尚未开始 Stripe 开通流程，因此该机构的课程还无法购买。',
   'profileDetail.payout.kind': '账户类型',
   'profileDetail.payout.kind.company': '公司',
   'profileDetail.payout.kind.individual': '个人',

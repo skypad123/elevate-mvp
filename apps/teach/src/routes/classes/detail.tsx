@@ -69,7 +69,7 @@ const PUBLISH_PROBLEM: Record<string, string> = {
   course_not_published: 'The course is not on sale.',
   no_blocks: 'The class has no blocks.',
   block_ended: 'A block has already ended. Move it or remove it.',
-  instructor_not_member: 'The instructor is no longer the owner or a member of this profile.',
+  instructor_not_member: 'The instructor is no longer the owner or a member of this organisation.',
   venue_address_missing: 'An in-person class needs a venue address.',
   plan_below_minimum:
     'No block covers a lesson yet. On the plan page, put at least one lesson in a block.',
@@ -84,10 +84,10 @@ const NOT_ON_SALE: Record<NotOnSaleReason, string> = {
   too_far_ahead:
     'Its last block ends more than 75 days from now. It goes on sale once it ends within 75 days.',
   profile_not_opted_in:
-    'This profile does not sell classes yet. The owner can accept the held-payout terms in Settings.',
-  profile_leaving: 'This profile has stopped selling classes.',
+    'This organisation does not sell classes yet. The owner can accept the held-payout terms in Settings.',
+  profile_leaving: 'This organisation has stopped selling classes.',
   account_not_payable:
-    'The profile’s Stripe account cannot take payments. The owner can finish it from Settings.',
+    'The organisation’s Stripe account cannot take payments. The owner can finish it from Settings.',
   course_not_on_sale: 'The course is not on sale.',
   plan_below_minimum:
     'No block covers a lesson, so no seats are sold. On the plan page, put at least one lesson in a block.',
@@ -228,7 +228,7 @@ function ClassView({ detail }: { detail: ClassDetail }) {
   const seats = useSeats(detail.id, readsSeats)
   const draft = detail.status === 'draft'
   const cancelled = detail.status === 'cancelled'
-  // A released class cannot be cancelled by the profile; a Support admin still can.
+  // A released class cannot be cancelled by the organisation; a Support admin still can.
   const canCancel =
     manages && detail.status === 'published' && detail.releasedAt === null && seats.isSuccess
   const zone = detail.timeZone

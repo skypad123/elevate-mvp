@@ -44,7 +44,6 @@ describe('teacher onboarding', () => {
     expect(ok.status).toBe(200)
     expect(ok.body.profile).toMatchObject({
       status: 'approved',
-      type: 'personal',
       payout: null,
       siteSlug: 'mei-lin-tan',
       openedAt: expect.any(String),
@@ -61,7 +60,6 @@ describe('teacher onboarding', () => {
     expect(me.body.user.profiles).toEqual([
       {
         id: profileId,
-        type: 'personal',
         displayName: 'Mei Lin Tan',
         status: 'approved',
         role: 'owner',
@@ -127,7 +125,15 @@ describe('teacher onboarding', () => {
   })
 
   it('connects Stripe and reflects onboarding completion from the webhook', async () => {
-    const link = await t.api('POST', teach('/stripe/onboarding-link'), { token: applicant })
+    // Stripe makes one kind of account for a person and another for a company: it is asked first
+    const unsaid = await t.api('POST', teach('/stripe/onboarding-link'), { token: applicant })
+    expect(unsaid.status).toBe(409)
+    expect(unsaid.body.error.code).toBe('payee_needed')
+    expect(await t.db.query.payoutAccounts.findFirst({ where: { profileId } })).toBeUndefined()
+    const link = await t.api('POST', teach('/stripe/onboarding-link'), {
+      token: applicant,
+      body: { payee: { kind: 'individual' } },
+    })
     expect(link.status).toBe(200)
     expect(link.body.url).toContain('fake-stripe')
     const account = await t.db.query.payoutAccounts.findFirst({ where: { profileId } })

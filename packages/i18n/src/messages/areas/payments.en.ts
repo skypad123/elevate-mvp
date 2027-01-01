@@ -6,7 +6,7 @@ export const paymentsEn = {
   // but Support recorded that the legal name on the account is another company's; not connected, or not finished
   'payments.description.enabled':
     'Learners can pay you. Payouts land in your bank on Stripe’s schedule.',
-  // The same, once the profile has accepted the held-payout terms and Elevate times its payouts
+  // The same, once the organisation has accepted the held-payout terms and Elevate times its payouts
   'payments.description.held':
     'Learners can pay you. Elevate pays your Stripe balance to your bank once a day, and holds class money until 7 days after each class.',
   'payments.description.nameCheck':
@@ -20,9 +20,9 @@ export const paymentsEn = {
   'payments.badge.notConnected': 'Not connected',
   // Shown while that mismatch is on record
   'payments.nameCheck.note':
-    'Elevate compared the legal name on the Stripe account with the company on this profile, and they differ. The owner has an email that says what to change in Stripe.',
+    'Elevate compared the legal name on the Stripe account with the company you gave us, and they differ. The owner has an email that says what to change in Stripe.',
   // What a manager or writer sees in place of the buttons
-  'payments.ownerOnly': 'Only the profile’s owner can connect Stripe or open its dashboard.',
+  'payments.ownerOnly': 'Only the organisation’s owner can connect Stripe or open its dashboard.',
   // Button: goes back to Stripe's onboarding form, which was started but not finished
   'payments.finishOnboarding': 'Finish Stripe onboarding',
   // {rate} is a percentage, such as 15%

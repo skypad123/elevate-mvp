@@ -40,9 +40,9 @@ afterEach(() => {
 type Seller = Awaited<ReturnType<typeof seller>>
 
 /** A profile of its own, opted in, with a live S$500 course. */
-async function seller(type: 'personal' | 'corporate' = 'personal') {
+async function seller(company = false) {
   const email = `seller-${++n}@example.com`
-  const { profile } = await t.createProfile(email, { payable: true, type })
+  const { profile } = await t.createProfile(email, { payable: true, company })
   const course = await t.createCourse(profile.id, { status: 'live', priceCents: A })
   await t.optIn(profile.id)
   return { email, profileId: profile.id, courseId: course.courseId }
@@ -344,7 +344,7 @@ describe('moving a learner', () => {
 
 describe('a discretionary refund', () => {
   it('is the owner’s and a manager’s, never a writer’s, and asks for a recent sign-in', async () => {
-    const sell = await seller('corporate')
+    const sell = await seller(true)
     const manager = `manager-${++n}@example.com`
     const writer = `writer-${n}@example.com`
     await t.addMember(sell.profileId, manager, 'manager')

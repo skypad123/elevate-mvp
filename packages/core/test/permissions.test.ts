@@ -1,18 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import {
-  type Actor,
-  type ActorRole,
-  CAPABILITIES,
-  type Capability,
-  can,
-  type ProfileType,
-} from '../src'
+import { type Actor, type ActorRole, CAPABILITIES, type Capability, can } from '../src'
 
 /**
  * The role table, written out. It is the security boundary for Teach, so it is repeated here in
  * full: a change to the rules has to change this table too.
  *
- * Columns: owner, manager (corporate profiles only), writer, staff.
+ * Columns: owner, manager, writer, staff.
  */
 const EXPECTED: Record<
   Capability,
@@ -40,13 +33,15 @@ const EXPECTED: Record<
   'attendance.take': [true, true, true, false],
   'attendance.review': [true, true, false, false],
   'class.refund': [true, true, false, false],
+  'plan.read': [true, true, false, true],
+  'plan.manage': [true, false, false, false],
+  'media.delete': [true, true, false, false],
 }
 
 const ROLES: ActorRole[] = ['owner', 'manager', 'writer', 'staff']
-const TYPES: ProfileType[] = ['personal', 'corporate']
 
-function actor(role: ActorRole, profileType: ProfileType, overrides: Partial<Actor> = {}): Actor {
-  return { role, profileType, profileStatus: 'approved', ...overrides }
+function actor(role: ActorRole, overrides: Partial<Actor> = {}): Actor {
+  return { role, profileStatus: 'approved', ...overrides }
 }
 
 describe('can', () => {
@@ -54,92 +49,57 @@ describe('can', () => {
     expect(Object.keys(EXPECTED).sort()).toEqual([...CAPABILITIES].sort())
   })
 
-  for (const profileType of TYPES) {
-    for (const [index, role] of ROLES.entries()) {
-      it(`matches the table for ${role} on an open ${profileType} profile`, () => {
-        for (const capability of CAPABILITIES) {
-          // A manager on a personal profile is covered by its own test below.
-          const expected =
-            role === 'manager' && profileType === 'personal' ? false : EXPECTED[capability][index]
-          expect(can(actor(role, profileType), capability), `${role} ${capability}`).toBe(expected)
-        }
-      })
-    }
+  for (const [index, role] of ROLES.entries()) {
+    it(`matches the table for ${role} in an open organisation`, () => {
+      for (const capability of CAPABILITIES)
+        expect(can(actor(role), capability), `${role} ${capability}`).toBe(
+          EXPECTED[capability][index],
+        )
+    })
   }
 
-  it('gives a manager nothing on a personal profile', () => {
-    for (const capability of CAPABILITIES) {
-      expect(can(actor('manager', 'personal'), capability), capability).toBe(false)
-    }
+  it('keeps Stripe links, choosing managers and the plan with the owner alone', () => {
+    for (const role of ROLES)
+      for (const capability of ['stripe.links', 'members.manageManagers', 'plan.manage'] as const)
+        expect(can(actor(role), capability), `${role} ${capability}`).toBe(role === 'owner')
   })
 
-  it('keeps Stripe links and choosing managers with the owner alone', () => {
-    for (const profileType of TYPES) {
-      for (const role of ROLES) {
-        const ownerOnly = role === 'owner'
-        expect(can(actor(role, profileType), 'stripe.links')).toBe(ownerOnly)
-        expect(can(actor(role, profileType), 'members.manageManagers')).toBe(ownerOnly)
-      }
-    }
-  })
-
-  it('lets the owner and members at most read and edit a profile that is closed', () => {
-    for (const profileStatus of ['applied', 'rejected'] as const) {
-      for (const profileType of TYPES) {
-        for (const [index, role] of (['owner', 'manager', 'writer'] as const).entries()) {
-          for (const capability of CAPABILITIES) {
-            const readOrEdit = capability === 'profile.read' || capability === 'profile.edit'
-            // Never more than the role has on an open profile: a writer still cannot edit
-            // the profile, and a manager on a personal profile still has nothing.
-            const onApproved =
-              role === 'manager' && profileType === 'personal' ? false : EXPECTED[capability][index]
-            expect(
-              can(actor(role, profileType, { profileStatus }), capability),
-              `${role} ${profileType} ${profileStatus} ${capability}`,
-            ).toBe(readOrEdit && onApproved)
-          }
+  it('lets the owner and members at most read and edit an organisation that is closed', () => {
+    for (const profileStatus of ['applied', 'rejected'] as const)
+      for (const [index, role] of (['owner', 'manager', 'writer'] as const).entries())
+        for (const capability of CAPABILITIES) {
+          const readOrEdit = capability === 'profile.read' || capability === 'profile.edit'
+          // Never more than the role has in an open one: a writer still cannot edit it.
+          expect(
+            can(actor(role, { profileStatus }), capability),
+            `${role} ${profileStatus} ${capability}`,
+          ).toBe(readOrEdit && EXPECTED[capability][index])
         }
-      }
-    }
   })
 
-  it('gives a writer on a profile that is closed read access only', () => {
-    for (const profileStatus of ['applied', 'rejected'] as const) {
-      const writer = actor('writer', 'personal', { profileStatus })
-      expect(CAPABILITIES.filter((capability) => can(writer, capability))).toEqual(['profile.read'])
-    }
-  })
-
-  it('gives staff the same row whatever the profile status', () => {
-    for (const profileStatus of ['applied', 'approved', 'rejected'] as const) {
-      for (const capability of CAPABILITIES) {
-        expect(can(actor('staff', 'personal', { profileStatus }), capability), capability).toBe(
+  it('gives staff the same row whatever the status', () => {
+    for (const profileStatus of ['applied', 'approved', 'rejected'] as const)
+      for (const capability of CAPABILITIES)
+        expect(can(actor('staff', { profileStatus }), capability), capability).toBe(
           EXPECTED[capability][3],
         )
-      }
-    }
   })
 
-  it('grants no class or attendance capability on a closed profile, except to staff', () => {
+  it('grants no class or attendance capability in a closed organisation, except to staff', () => {
     const classCapabilities = CAPABILITIES.filter(
       (capability) => capability.startsWith('class.') || capability.startsWith('attendance.'),
     )
     expect(classCapabilities).toHaveLength(6)
-    for (const profileStatus of ['applied', 'rejected'] as const) {
-      for (const profileType of TYPES) {
-        for (const role of ['owner', 'manager', 'writer'] as const) {
-          for (const capability of classCapabilities) {
-            expect(
-              can(actor(role, profileType, { profileStatus }), capability),
-              `${role} ${profileType} ${profileStatus} ${capability}`,
-            ).toBe(false)
-          }
-        }
-      }
-    }
+    for (const profileStatus of ['applied', 'rejected'] as const)
+      for (const role of ['owner', 'manager', 'writer'] as const)
+        for (const capability of classCapabilities)
+          expect(
+            can(actor(role, { profileStatus }), capability),
+            `${role} ${profileStatus} ${capability}`,
+          ).toBe(false)
   })
 
-  it('never lets staff touch money, publishing, membership or attendance', () => {
+  it('never lets staff touch money, publishing, membership, the plan, files or attendance', () => {
     const forbidden: Capability[] = [
       'course.create',
       'course.proposeLiveEdit',
@@ -149,26 +109,15 @@ describe('can', () => {
       'changeSet.review',
       'members.manageWriters',
       'members.manageManagers',
+      'plan.manage',
+      'media.delete',
       'stripe.links',
       'class.manage',
       'class.refund',
       'attendance.take',
       'attendance.review',
     ]
-    for (const capability of forbidden) {
-      expect(can(actor('staff', 'corporate'), capability), capability).toBe(false)
-    }
-  })
-
-  it('lets only the owner and a manager grant a discretionary seat refund', () => {
-    for (const profileType of TYPES) {
-      expect(can(actor('owner', profileType), 'class.refund')).toBe(true)
-      expect(can(actor('manager', profileType), 'class.refund')).toBe(profileType === 'corporate')
-      expect(can(actor('writer', profileType), 'class.refund')).toBe(false)
-      expect(can(actor('staff', profileType), 'class.refund')).toBe(false)
-      expect(can(actor('owner', profileType, { profileStatus: 'applied' }), 'class.refund')).toBe(
-        false,
-      )
-    }
+    for (const capability of forbidden)
+      expect(can(actor('staff'), capability), capability).toBe(false)
   })
 })
