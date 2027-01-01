@@ -20,7 +20,7 @@ const settings = (over: Partial<AccountSettings> = {}): AccountSettings => ({
   global: { theme: 'system', locale: 'system' },
   student: FOLLOWS,
   teaching: FOLLOWS,
-  support: { name: null, avatarUrl: null, preferences: { theme: 'system', locale: 'system' } },
+  support: { name: null, avatarUrl: null, preferences: { theme: 'system' } },
   ...over,
 })
 const ZH = settings({ global: { theme: 'system', locale: 'zh' } })

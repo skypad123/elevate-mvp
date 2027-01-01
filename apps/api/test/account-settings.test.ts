@@ -18,7 +18,7 @@ describe('settings for everywhere and for a role', () => {
   const NOTHING_IN_SUPPORT = {
     name: null,
     avatarUrl: null,
-    preferences: { theme: 'system', locale: 'system' },
+    preferences: { theme: 'system' },
   }
   const row = async (email: string) => {
     const user = await t.db.query.users.findFirst({ where: { email } })
@@ -119,7 +119,7 @@ describe('settings for everywhere and for a role', () => {
       name: 'Ada Lim',
       settings: {
         global: { theme: 'dark', locale: 'system' },
-        support: { name: 'Ada (Support)', preferences: { theme: 'light', locale: 'system' } },
+        support: { name: 'Ada (Support)', preferences: { theme: 'light' } },
       },
     })
     const listed = await t.api('GET', '/api/support/people?role=staff', { token: root.token })

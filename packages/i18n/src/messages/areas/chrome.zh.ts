@@ -22,6 +22,7 @@ export const chromeZh = {
 
   'prefs.title': '偏好设置',
   'prefs.description': '设置 Elevate 的外观和语言。',
+  'prefs.description.look': '设置 Elevate 的外观。',
   'prefs.appearance': '外观',
   'prefs.appearance.description': '“跟随系统”会使用设备的显示设置。',
   'prefs.theme.system': '跟随系统',

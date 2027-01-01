@@ -26,7 +26,7 @@ be told apart from a default nobody chose.
      as `zh-TW` included, since there is only a Simplified catalog);
   5. English.
 
-  The three `preferences-init.js` pre-paint scripts copy rules 1, 4 and 5, because a classic
+  The `preferences-init.js` pre-paint scripts of the learner app and Teach copy rules 1, 4 and 5, because a classic
   script can't import.
 - **`system` is the stored default.** The device's `locale` preference is `system`, `en` or `zh`.
   `system` means "not chosen on this device" and resolves by the rules above. A missing or unknown
@@ -53,6 +53,9 @@ be told apart from a default nobody chose.
   refund email and the email for an automatically refunded second payment use `users.locale`,
   else English. The teacher's copy of the refund email, and every
   Teach, Support and teacher email, stay English.
+- **Support is in English only.** (Added 2027-01-01.) It offers no language, and no stored choice,
+  link or browser changes it (`onlyLocale` of `PreferencesProvider`). The Chinese of its pages stays in
+  the catalogs, so giving the choice back is one line in its `App.tsx` and its pre-paint script.
 - **Teach and Support send the page's language on the sign-in request.** Their sign-in page sends
   its resolved language as `locale`, so the code email and the emailed link follow the page. They
   send no `locale` at verify, so signing in to a portal never writes `users.locale`. (Added

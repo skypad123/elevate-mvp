@@ -70,7 +70,7 @@ function preferenceLabel(t: Translator, preferences: Preferences, key: Preferenc
  * `@container` element.
  *
  * With `follows`, the rows are a role's own: null is one more choice in each, "Same as Global", and
- * the row then says what Global is.
+ * the row then says what Global is. A portal in one language has no language row.
  */
 export function PreferenceRows({
   values,
@@ -81,7 +81,7 @@ export function PreferenceRows({
   onChange: (chosen: Partial<RolePreferences>) => void
   follows?: Preferences
 }) {
-  const t = useT()
+  const { t, hasLanguages } = usePreferences()
   const describe = (key: PreferenceKey, otherwise: MessageKey) =>
     follows && values[key] === null
       ? t('userSettings.follow.now', { value: preferenceLabel(t, follows, key) })
@@ -110,30 +110,32 @@ export function PreferenceRows({
           />
         )}
       />
-      <PreferenceRow
-        label={t('prefs.language')}
-        description={describe('locale', 'prefs.language.description')}
-        control={(labelId) => (
-          <NativeSelect
-            aria-labelledby={labelId}
-            wrapperClassName="sm:w-48"
-            value={values.locale ?? FOLLOW}
-            onChange={(e) =>
-              onChange({
-                locale: e.target.value === FOLLOW ? null : (e.target.value as LocalePreference),
-              })
-            }
-          >
-            {follows ? <option value={FOLLOW}>{t('userSettings.follow')}</option> : null}
-            <option value="system">{t('prefs.language.system')}</option>
-            {supportedLocales.map((locale) => (
-              <option key={locale} value={locale} lang={locale}>
-                {localeNames[locale]}
-              </option>
-            ))}
-          </NativeSelect>
-        )}
-      />
+      {hasLanguages ? (
+        <PreferenceRow
+          label={t('prefs.language')}
+          description={describe('locale', 'prefs.language.description')}
+          control={(labelId) => (
+            <NativeSelect
+              aria-labelledby={labelId}
+              wrapperClassName="sm:w-48"
+              value={values.locale ?? FOLLOW}
+              onChange={(e) =>
+                onChange({
+                  locale: e.target.value === FOLLOW ? null : (e.target.value as LocalePreference),
+                })
+              }
+            >
+              {follows ? <option value={FOLLOW}>{t('userSettings.follow')}</option> : null}
+              <option value="system">{t('prefs.language.system')}</option>
+              {supportedLocales.map((locale) => (
+                <option key={locale} value={locale} lang={locale}>
+                  {localeNames[locale]}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+        />
+      ) : null}
     </>
   )
 }
@@ -160,13 +162,13 @@ export function PreferencesDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const t = useT()
+  const { t, hasLanguages } = usePreferences()
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title={t('prefs.title')}
-      description={t('prefs.description')}
+      description={t(hasLanguages ? 'prefs.description' : 'prefs.description.look')}
     >
       <div className="@container">
         <PreferencesHere />

@@ -40,7 +40,7 @@ export const userSettingsZh = {
   'userSettings.prefs.teaching': 'Teach 偏好设置',
   'userSettings.prefs.teaching.description': '设置 Teach 的外观及其页面的语言。',
   'userSettings.prefs.support': 'Support 偏好设置',
-  'userSettings.prefs.support.description': '设置 Support 的外观及其页面的语言，仅在此处生效。',
+  'userSettings.prefs.support.description': '设置 Support 的外观，仅在此处生效。',
   'userSettings.prefs.student.own': '课程网站使用您在“学员”中选择的偏好设置。',
   'userSettings.prefs.teaching.own': 'Teach 使用您在“Teach”中选择的偏好设置。',
   'userSettings.prefs.saveFailed': '偏好设置保存失败',

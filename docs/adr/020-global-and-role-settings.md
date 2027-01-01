@@ -17,14 +17,14 @@ was kept on each device and for each portal apart, so there was nothing that a r
   display name and the preferences (theme and language). Each one on its own either follows Global or
   has a value. Following is stored as nothing (null, or an absent key), so a later change to Global
   reaches the role. "System" and "Follow device" are values, and not the same as following Global.
-- **Support stands alone.** Its staff have a name, a picture and preferences there that follow nothing
-  and that nothing follows. Where no name is set, the person's email address shows, never another name.
+- **Support stands alone.** Its staff have a name, a picture and a look there that follow nothing and
+  that nothing follows. There is no language to choose: Support is in English (ADR 010). Where no name is set, the person's email address shows, never another name.
   Someone who is made staff starts with a copy of the name and picture they have; so did everyone who
   was staff when this came in. Only a session in Support changes them (`PATCH /me` answers 403 to any
   other).
 - **They are on the account.** `users.name` is the global name; `users.student_name` and
   `users.teaching_name` are the roles' own. `users.preferences` is JSON that holds only what was set:
-  `{ theme, student: { theme, locale }, teaching: { theme, locale }, support: { theme, locale } }`.
+  `{ theme, student: { theme, locale }, teaching: { theme, locale }, support: { theme } }`.
   Support's name and picture are `users.support_name` and `users.support_avatar_url`. The global language stays in
   `users.locale` and `locale_chosen`, which every email reads and which also hold a guess. A new
   preference needs no migration. `settingsOf` (`apps/api/src/lib/account-settings.ts`) is the one
@@ -43,8 +43,8 @@ was kept on each device and for each portal apart, so there was nothing that a r
 - **A choice made outside the settings page goes where the value in force comes from**
   (`changeInForce`): to the role when it has its own, else to Global, and in Support to Support. This replaces "a language chosen
   on this device beats the account's" in ADR 010; the account always wins over what a device repeats.
-- **A link's `?lang` is never a choice.** Teach and Support keep it under `elevate.preferences.lang`,
-  as the guess it is, and drop it when someone chooses a language.
+- **A link's `?lang` is never a choice.** Teach keeps it under `elevate.preferences.lang`, as the
+  guess it is, and drops it when someone chooses a language.
 - **Each tab, and Support's page, has a menu down its side** (`SectionNav`), with one kind of setting open at a time and
   `&section=` in the address. Where there is no room beside the page, the same entries stand in one
   line above it.

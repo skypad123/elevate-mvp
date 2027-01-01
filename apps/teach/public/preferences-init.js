@@ -6,8 +6,7 @@
 //
 // The key and shape mirror PREFERENCES_STORAGE_KEY / preferencesSchema in @elevate/core, and the
 // language rule copies the device rule of resolveLocale (ADR 010), because a classic script can't
-// import. apps/teach/public/preferences-init.js and apps/support/public/preferences-init.js are the
-// same file; change both together.
+// import. Support has a shorter copy, for the theme only: it is in English.
 //
 // A `?lang=en|zh` link (the learner app's Teach banner, an emailed sign-in link) is kept under a key
 // of its own, so that it outlasts redirects and sign-in without counting as a choice: one made here

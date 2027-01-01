@@ -55,6 +55,7 @@ export const updateMeSchema = z.object({
   teaching: roleSettingsPatchSchema.optional(),
   /** Support's own settings, which only a session in Support may change. */
   support: preferencesPatchSchema
+    .omit({ locale: true })
     .extend({
       name: personNameSchema.optional(),
       avatarMediaId: z.string().uuid().nullable().optional(),

@@ -62,7 +62,7 @@ export function settingsOf(user: UserRow): AccountSettings {
     support: {
       name: user.supportName?.trim() || null,
       avatarUrl: user.supportAvatarUrl,
-      preferences: parseStoredPreferences(user.preferences.support),
+      preferences: { theme: parseStoredPreferences(user.preferences.support).theme },
     },
   }
 }
