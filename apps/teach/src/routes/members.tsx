@@ -171,7 +171,7 @@ export function MembersPage() {
                 roles={canChangeRoles ? ['writer', 'manager'] : ['writer']}
                 onInvite={actions.invite}
                 seats={members.data?.seats}
-                planPath={path('/plan')}
+                planPath={path('/settings?section=plan')}
               />
             ) : (
               <Card as="section">

@@ -15,7 +15,7 @@ export const organisationFormZh = {
   'organisationForm.name.hint': '可以是您本人的姓名、工作室或公司名称，显示在课程和证书上。',
   'organisationForm.headline.hint': '写一句话即可，例如“陶艺家，Jalan Bahar 工作室教师”。',
   'organisationForm.about.hint': '50–3000 个字符。学员会在您的课程页面上看到这段介绍。',
-  'organisationForm.plan': '新机构会从 Elevate 提供的默认方案开始。“方案”页面会显示其内容。',
+  'organisationForm.plan': '新机构会从 Elevate 提供的默认方案开始。其内容可在“设置”中查看。',
   'organisationForm.agreement':
     '开设机构即表示您确认自己有权代表该机构行事，并同意教师协议：内容归机构所有；内容上线期间，Elevate 享有非排他性的托管许可。',
   'organisationForm.agreementPreviews':

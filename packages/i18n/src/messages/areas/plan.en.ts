@@ -1,6 +1,5 @@
-/** Subscription plans: the words Teach and Support share, and Teach's Plan page (ADR 018). */
+/** Subscription plans: the words Teach and Support share, and the Plan section of Teach's organisation settings (ADR 018). */
 export const planEn = {
-  'nav.plan': 'Plan',
   // How much a plan costs. {price} is an amount such as S$49.00
   'plan.price.monthly': '{price} a month',
   'plan.price.yearly': '{price} a year',
@@ -27,12 +26,8 @@ export const planEn = {
   'status.plan.ending': 'Ending',
   'status.plan.discontinued': 'Discontinued',
 
-  // Teach's Plan page. {name} is the plan's name
-  'plan.title': '{name} plan',
-  'plan.description': 'What your organisation’s plan gives you, and how much of it you use.',
+  // The Plan section of the organisation's settings in Teach
   'plan.loadFailed': 'Could not load your plan',
-  'plan.noAccess.title': 'The plan is for the owner and managers',
-  'plan.noAccess.body': 'Ask them if you need more people or more space.',
   // The card of the plan it is on now
   'plan.current.title': 'Your plan',
   'plan.current.since': 'Since {date}',
@@ -112,7 +107,7 @@ export const planEn = {
   'plan.members.seats': '{used} of {limit} seats taken',
   'plan.members.full':
     'Every seat on your plan is taken. Remove someone or withdraw an invitation to invite another person.',
-  // A link to the Plan page
+  // A link to the Plan section of the settings
   'plan.see': 'See your plan',
   // In the uploader, when a file does not fit. {left} and {limit} are sizes such as 2.1 GB
   'ui.upload.storageLimit': 'This file does not fit: {left} of your plan’s {limit} is left.',

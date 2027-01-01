@@ -8,6 +8,7 @@ export const teachSettingsEn = {
   'organisationSettings.section.details': 'Details',
   'organisationSettings.section.branding': 'Picture and logo',
   'organisationSettings.section.site': 'Course site',
+  'organisationSettings.section.plan': 'Plan',
   'organisationSettings.section.payments': 'Payments',
   'organisationSettings.section.membership': 'Account',
 

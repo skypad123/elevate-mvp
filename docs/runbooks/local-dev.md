@@ -46,7 +46,7 @@ courses. To try the whole company journey, open an organisation in Teach with a 
 press Connect Stripe and choose "A company". Support's legal-name check is in `docs/runbooks/stripe.md`, section 7.
 
 Every demo organisation is on the founder plan. To try plans, sign in to Support as the super admin and
-make one under Plans: once it is published, it shows on each organisation's Plan page in Teach.
+make one under Plans: once it is published, it shows in Teach under Settings, Plan, for each organisation.
 
 ## Ports
 

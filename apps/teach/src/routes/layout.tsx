@@ -5,7 +5,6 @@ import {
   BookOpen,
   CalendarDays,
   ChevronsUpDown,
-  Layers,
   LayoutDashboard,
   Settings,
   Users,
@@ -117,7 +116,6 @@ export function TeachLayout() {
         ...(can('members.read')
           ? [{ to: path('/members'), label: t('nav.members'), icon: Users }]
           : []),
-        ...(can('plan.read') ? [{ to: path('/plan'), label: t('nav.plan'), icon: Layers }] : []),
         // The organisation's. Everyone in it has a part there, if only the way to leave.
         { to: path('/settings'), label: t('nav.settings'), icon: Settings },
       ]}

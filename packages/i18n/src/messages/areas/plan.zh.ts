@@ -2,7 +2,6 @@ import type { planEn } from './plan.en'
 
 /** Drafted by Claude; not yet reviewed by the author. */
 export const planZh = {
-  'nav.plan': '方案',
   'plan.price.monthly': '每月 {price}',
   'plan.price.yearly': '每年 {price}',
   'plan.price.notSet': '尚未定价',
@@ -23,11 +22,7 @@ export const planZh = {
   'status.plan.published': '已发布',
   'status.plan.ending': '即将停用',
   'status.plan.discontinued': '已停用',
-  'plan.title': '{name} 方案',
-  'plan.description': '您的机构所用方案的内容，以及已使用的情况。',
   'plan.loadFailed': '无法加载您的方案',
-  'plan.noAccess.title': '方案由所有者和管理员查看',
-  'plan.noAccess.body': '如需更多人员或存储空间，请联系他们。',
   'plan.current.title': '您的方案',
   'plan.current.since': '自 {date}起',
   'plan.custom': '专属方案',

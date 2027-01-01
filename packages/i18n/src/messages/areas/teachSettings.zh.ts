@@ -6,6 +6,7 @@ export const teachSettingsZh = {
   'organisationSettings.section.details': '详细信息',
   'organisationSettings.section.branding': '图片和标志',
   'organisationSettings.section.site': '课程网站',
+  'organisationSettings.section.plan': '方案',
   'organisationSettings.section.payments': '收款',
   'organisationSettings.section.membership': '账户',
 
