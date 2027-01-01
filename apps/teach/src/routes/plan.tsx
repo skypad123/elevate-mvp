@@ -79,12 +79,9 @@ export function PlanPage() {
       />
       <OverNotice view={view} />
       <WithAside
-        aside={
-          <>
-            <CurrentPlan view={view} />
-            <HistoryCard view={view} />
-          </>
-        }
+        // Where the two columns are one, the plan itself comes first.
+        className="[&>*:last-child]:order-first lg:[&>*:last-child]:order-none"
+        aside={<CurrentPlan view={view} />}
       >
         <Columns className="3xl:grid-cols-2">
           <SeatsCard view={view} />
@@ -92,6 +89,7 @@ export function PlanPage() {
         </Columns>
         <OptionsCard view={view} />
         <FilesCard />
+        <HistoryCard view={view} />
       </WithAside>
     </>
   )
@@ -307,6 +305,7 @@ function StorageCard({ view }: { view: OrganisationPlanView }) {
 function OptionsCard({ view }: { view: OrganisationPlanView }) {
   const { can } = useCurrentProfile()
   const t = useT()
+  const formatDate = useFormatDate()
   const [chosen, setChosen] = useState<PlanView | null>(null)
   return (
     <Card as="section">
@@ -333,8 +332,13 @@ function OptionsCard({ view }: { view: OrganisationPlanView }) {
                 ) : null}
               </div>
               <Price plan={plan} />
-              <div className="flex-1">
+              <div className="flex-1 space-y-3">
                 <Limits plan={plan} />
+                {plan.discontinueAt ? (
+                  <p className="text-small text-ink-secondary">
+                    {t('plan.options.ending', { date: formatDate(plan.discontinueAt) })}
+                  </p>
+                ) : null}
               </div>
               {can('plan.manage') ? (
                 <div>
@@ -442,7 +446,7 @@ function HistoryCard({ view }: { view: OrganisationPlanView }) {
   return (
     <Card as="section">
       <CardHeader title={t('plan.history.title')} />
-      <ol className="space-y-3">
+      <ol className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 2xl:grid-cols-3">
         {view.history.map((period) => (
           <li key={period.id} className="text-small">
             <p className="font-semibold text-ink">
@@ -508,6 +512,7 @@ function FilesCard() {
   return (
     <Card as="section">
       <CardHeader
+        className="flex-wrap"
         title={t('plan.files.title')}
         description={t('plan.files.description')}
         action={
@@ -538,7 +543,7 @@ function FilesCard() {
             <TR>
               <TH>{t('plan.files.column.file')}</TH>
               <TH className="text-right">{t('plan.files.column.size')}</TH>
-              <TH>{t('plan.files.column.added')}</TH>
+              <TH className="hidden sm:table-cell">{t('plan.files.column.added')}</TH>
               <TH>
                 <span className="sr-only">{t('plan.files.delete')}</span>
               </TH>
@@ -548,13 +553,13 @@ function FilesCard() {
             {files.map((file) => (
               <TR key={file.id}>
                 <TD>
-                  <p className="break-all font-semibold text-ink">{nameOf(file)}</p>
+                  <p className="font-semibold text-ink [overflow-wrap:anywhere]">{nameOf(file)}</p>
                   <p className="text-note text-ink-tertiary">{t(`plan.kind.${file.kind}`)}</p>
                 </TD>
                 <TD className="whitespace-nowrap text-right tabular-nums">
                   {formatBytes(file.sizeBytes)}
                 </TD>
-                <TD className="whitespace-nowrap text-ink-secondary">
+                <TD className="hidden whitespace-nowrap text-ink-secondary sm:table-cell">
                   {formatDate(file.createdAt)}
                 </TD>
                 <TD className="text-right">

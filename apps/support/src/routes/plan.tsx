@@ -122,9 +122,9 @@ function PlanDetail({ detail }: { detail: SupportPlanDetail }) {
           <DescriptionList
             spread
             items={[
-              { label: t('planForm.monthly'), value: figures.price(plan.monthlyPriceCents) },
-              { label: t('planForm.yearly'), value: figures.price(plan.yearlyPriceCents) },
-              { label: t('planForm.seats'), value: figures.seats(plan.seats) },
+              { label: t('plans.column.monthly'), value: figures.price(plan.monthlyPriceCents) },
+              { label: t('plans.column.yearly'), value: figures.price(plan.yearlyPriceCents) },
+              { label: t('plan.seats'), value: figures.seats(plan.seats) },
               { label: t('plan.storage'), value: figures.storage(plan.storageBytes) },
               {
                 label: t('planDetail.who'),

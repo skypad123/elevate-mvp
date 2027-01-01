@@ -66,32 +66,34 @@ export function PayeeDialog({
       }
     >
       <form id={form} onSubmit={submit} className="space-y-5">
-        <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <fieldset>
           <legend className="sr-only">{t('payee.choice')}</legend>
-          {KINDS.map((option) => (
-            <label
-              key={option}
-              className={cn(
-                'flex cursor-pointer items-start gap-2 rounded-card border p-3',
-                kind === option ? 'border-brand bg-brand-tint/40' : 'border-border-strong',
-              )}
-            >
-              <input
-                type="radio"
-                name="payee"
-                value={option}
-                checked={kind === option}
-                onChange={() => setKind(option)}
-                className="mt-1 size-4 shrink-0 accent-[var(--brand)]"
-              />
-              <span>
-                <span className="block text-small-strong text-ink">{t(`payee.${option}`)}</span>
-                <span className="block text-note text-ink-secondary">
-                  {t(`payee.${option}.hint`)}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {KINDS.map((option) => (
+              <label
+                key={option}
+                className={cn(
+                  'flex cursor-pointer items-start gap-2 rounded-card border p-3',
+                  kind === option ? 'border-brand bg-brand-tint/40' : 'border-border-strong',
+                )}
+              >
+                <input
+                  type="radio"
+                  name="payee"
+                  value={option}
+                  checked={kind === option}
+                  onChange={() => setKind(option)}
+                  className="mt-1 size-4 shrink-0 accent-[var(--brand)]"
+                />
+                <span>
+                  <span className="block text-small-strong text-ink">{t(`payee.${option}`)}</span>
+                  <span className="block text-note text-ink-secondary">
+                    {t(`payee.${option}.hint`)}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
+              </label>
+            ))}
+          </div>
         </fieldset>
         {kind === 'company' ? (
           <div className="space-y-4">

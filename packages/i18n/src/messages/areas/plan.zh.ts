@@ -50,11 +50,12 @@ export const planZh = {
   'plan.over.storage': '不会删除任何内容。文件总量回到 {limit} 以内后，即可再次上传。',
   'plan.options.title': '其他方案',
   'plan.options.empty': '目前没有其他方案可选。',
+  'plan.options.ending': '提供至 {date}。届时仍在此方案的机构可继续使用。',
   'plan.options.choose': '选择 {name}',
   'plan.change.title': '要改用 {name} 方案吗？',
   'plan.change.description': '立即生效。您的课程、人员和文件保持不变。',
   'plan.change.over':
-    '您目前的使用量超出此方案，因此在回到限额以内之前，您将无法邀请他人或上传文件。',
+    '您使用的席位或存储空间超出此方案。现有内容全部保留，但超出的部分无法再增加。',
   'plan.change.confirm': '更改方案',
   'plan.change.done': '您已改用 {name} 方案',
   'plan.change.interval.done': '付款周期已保存',
