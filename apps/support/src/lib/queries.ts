@@ -17,13 +17,15 @@ import type {
   SupportClassSummary,
   SupportFeatures,
   SupportPayoutsOverview,
+  SupportPlan,
+  SupportPlanDetail,
   SupportProfileDetail,
   SupportProfileSummary,
   TransactionDetail,
   TransactionSummary,
 } from '@elevate/core'
 import { unwrap } from '@elevate/web-ui/portal'
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './api'
 
 export type PeopleFilter = {
@@ -106,10 +108,11 @@ export async function eraseCoordinates(userId: string, reason: string) {
   )) as EraseCoordinatesResult
 }
 
-// ── teaching organisations: the API's profiles ───────────────────────────────────────────────────────
+// ── organisations: the API's profiles ───────────────────────────────────────
 export type ProfilesFilter = {
   q?: string
-  type?: 'personal' | 'corporate'
+  /** Only the organisations on this plan. */
+  planId?: string
 }
 
 export const profileKeys = {
@@ -128,7 +131,7 @@ export function useProfiles(filter: ProfilesFilter) {
     queryFn: async ({ pageParam }) => {
       const query: Record<string, string> = { limit: '50' }
       if (filter.q) query.q = filter.q
-      if (filter.type) query.type = filter.type
+      if (filter.planId) query.planId = filter.planId
       if (pageParam) query.cursor = pageParam
       return (await unwrap(
         await api.support.profiles.$get({ query }),
@@ -138,7 +141,7 @@ export function useProfiles(filter: ProfilesFilter) {
   })
 }
 
-/** A profile with its courses, payout accounts and earnings totals. */
+/** An organisation with its plan, courses, payout accounts and earnings totals. */
 export function useProfile(id: string) {
   return useQuery({
     queryKey: profileKeys.detail(id),
@@ -167,6 +170,40 @@ export function useNameCheck(profileId: string, enabled: boolean) {
         )
       ).nameCheck as NameCheckView,
   })
+}
+
+// ── subscription plans (ADR 018) ────────────────────────────────────────────
+export const planKeys = {
+  all: ['support', 'plans'] as const,
+  list: ['support', 'plans', 'list'] as const,
+  detail: (id: string) => ['support', 'plans', 'detail', id] as const,
+}
+
+/** Every plan, the one new organisations start on first. */
+export function usePlans() {
+  return useQuery({
+    queryKey: planKeys.list,
+    queryFn: async () => (await unwrap(await api.support.plans.$get())).items as SupportPlan[],
+  })
+}
+
+/** One plan with the organisations on it and its history. */
+export function usePlan(id: string) {
+  return useQuery({
+    queryKey: planKeys.detail(id),
+    enabled: !!id,
+    queryFn: async () =>
+      (await unwrap(await api.support.plans[':id'].$get({ param: { id } }))) as SupportPlanDetail,
+  })
+}
+
+/** After a plan, or an organisation's plan, has changed: both sides show it. */
+export function usePlansChanged() {
+  const queryClient = useQueryClient()
+  return async () => {
+    await queryClient.invalidateQueries({ queryKey: planKeys.all })
+    await queryClient.invalidateQueries({ queryKey: profileKeys.all })
+  }
 }
 
 export const courseKeys = {

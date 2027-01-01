@@ -45,6 +45,11 @@ export const statusTone: Record<string, StatusTone> = {
   processing: 'info',
   ready: 'success',
   errored: 'danger',
+  // A subscription plan's
+  scheduled: 'info',
+  published: 'success',
+  ending: 'warning',
+  discontinued: 'neutral',
   active: 'success',
   pending_payment: 'warning',
   refunded: 'danger',

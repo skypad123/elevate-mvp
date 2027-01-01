@@ -1,6 +1,7 @@
 import type {
   CourseEarningsView,
   EarningsView,
+  PayeeInput,
   ReconciliationView,
   StripeStatusView,
 } from '@elevate/core'
@@ -121,10 +122,14 @@ export function useStripeLinks() {
   )
 
   const connect = useCallback(
-    () =>
+    /** `payee` is asked for once, before the organisation has a Stripe account. */
+    (payee?: PayeeInput) =>
       run(async () => {
         const { url } = await unwrap(
-          await scoped.stripe['onboarding-link'].$post({ param: { profileId } }),
+          await scoped.stripe['onboarding-link'].$post({
+            param: { profileId },
+            json: payee ? { payee } : {},
+          }),
         )
         window.location.assign(url)
       }),

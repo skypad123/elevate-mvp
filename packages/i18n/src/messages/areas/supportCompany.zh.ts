@@ -24,7 +24,7 @@ export const supportCompanyZh = {
   'nameCheck.stripeName.notReturned': 'Stripe 未返回法定名称',
   'nameCheck.stripeName.none': '尚无法定名称',
   'nameCheck.openInStripe': '在 Stripe 中打开',
-  'nameCheck.companyName': '此档案中的公司',
+  'nameCheck.companyName': '此机构中的公司',
 
   'nameCheck.dashboardName': 'Stripe 控制台中显示的法定名称',
   'nameCheck.dashboardName.hint':

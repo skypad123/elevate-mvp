@@ -37,7 +37,7 @@ export function dateRange(
 
 export const deliveryLabel = { in_person: 'In person', remote: 'Remote' } as const
 
-/** Scheduled classes, found by profile name, class name or a learner's email. Read only. */
+/** Scheduled classes, found by organisation, class name or a learner's email. Read only. */
 export function Classes() {
   const { q, setQ, search } = useUrlSearch()
   const location = useLocation()
@@ -54,7 +54,7 @@ export function Classes() {
         <Input
           type="search"
           aria-label="Search classes"
-          placeholder="Profile name, class name or learner email"
+          placeholder="Organisation, class name or learner email"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           wrapperClassName="w-full sm:w-96 2xl:w-[32rem]"
@@ -64,7 +64,7 @@ export function Classes() {
         <EmptyState
           icon={Search}
           title="Search for a class"
-          body="Type a profile name, a class name or a learner's email address."
+          body="Type an organisation’s name, a class name or a learner's email address."
         />
       ) : query.isPending ? (
         <div className="space-y-2">
@@ -81,7 +81,7 @@ export function Classes() {
           <THead>
             <TR>
               <TH>Class</TH>
-              <TH>Profile</TH>
+              <TH>Organisation</TH>
               <TH>Delivery</TH>
               <TH>Dates</TH>
               <TH>Instructor</TH>

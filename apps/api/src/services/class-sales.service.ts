@@ -34,7 +34,7 @@ export class ClassSalesService {
       where: { id: profileId },
       with: { payoutAccount: true },
     })
-    if (!profile) throw errors.notFound('Profile')
+    if (!profile) throw errors.notFound('Organisation')
     return profile
   }
 
@@ -68,7 +68,7 @@ export class ClassSalesService {
     const profile = await this.load(actor.profileId)
     const account = profile.payoutAccount
     if (account && account.payoutMode !== 'automatic') {
-      throw errors.conflict('already_opted_in', 'This profile already sells classes')
+      throw errors.conflict('already_opted_in', 'This organisation already sells classes')
     }
     if (!account || !isPayable(account)) {
       throw errors.conflict('not_payable', 'Finish setting up payouts before selling classes')
@@ -93,7 +93,8 @@ export class ClassSalesService {
         .where(eq(s.profiles.id, profile.id))
       return true
     })
-    if (!switched) throw errors.conflict('already_opted_in', 'This profile already sells classes')
+    if (!switched)
+      throw errors.conflict('already_opted_in', 'This organisation already sells classes')
     try {
       await this.finishSwitching(account.id)
     } catch (error) {
@@ -213,7 +214,10 @@ export class ClassSalesService {
           .returning({ id: s.payoutAccounts.id })
       : []
     if (!row) {
-      throw errors.conflict('not_opted_in', 'This profile does not sell classes, or is leaving')
+      throw errors.conflict(
+        'not_opted_in',
+        'This organisation does not sell classes, or is leaving',
+      )
     }
     await recordAudit(this.deps, {
       actorId: actor.userId,

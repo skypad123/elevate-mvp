@@ -262,7 +262,7 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
           <DescriptionList
             spread
             items={[
-              { label: 'Profile', value: c.profile.displayName },
+              { label: 'Organisation', value: c.profile.displayName },
               { label: 'Course', value: c.courseTitle },
               { label: 'Status', value: statusLabel(c.status) },
               { label: 'Delivery', value: deliveryLabel[c.delivery] },
@@ -322,7 +322,7 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
 /**
  * Cancellation by Elevate (docs/designs/scheduled-classes-selling.md, G17): one of five grounds
  * and a note. Every active seat gets a full refund row, attended or not; the next run sends them.
- * The profile's owner is emailed the ground and the note.
+ * The organisation's owner is emailed the ground and the note.
  */
 function ElevateCancelDialog({ c, onClose }: { c: SupportClass; onClose: () => void }) {
   const queryClient = useQueryClient()
@@ -342,7 +342,8 @@ function ElevateCancelDialog({ c, onClose }: { c: SupportClass; onClose: () => v
       toast({
         tone: 'success',
         title: 'Class cancelled',
-        description: 'The refunds go out on the next run. The profile’s owner has been emailed.',
+        description:
+          'The refunds go out on the next run. The organisation’s owner has been emailed.',
       })
       onClose()
     } catch (error) {
@@ -395,7 +396,7 @@ function ElevateCancelDialog({ c, onClose }: { c: SupportClass; onClose: () => v
         </NativeSelect>
         <Textarea
           label="Note"
-          hint="Sent to the profile’s owner and kept in the audit log."
+          hint="Sent to the organisation’s owner and kept in the audit log."
           value={note}
           onChange={(e) => setNote(e.target.value)}
           rows={3}

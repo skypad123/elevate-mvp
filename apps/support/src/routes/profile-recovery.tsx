@@ -8,41 +8,32 @@ import { Badge, Button, Dialog, Input, MediaUploader, useToast } from '@elevate/
 import { unwrap } from '@elevate/web-ui/portal'
 import { fillSlots, useErrorMessage, useT } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
-import { KeyRound } from 'lucide-react'
+import { AtSign, KeyRound } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { api } from '../lib/api'
 import { profileKeys, usePeople } from '../lib/queries'
 
 /**
- * Owner recovery, for an owner who can no longer sign in. A person keeps their profile and gets a
- * new sign-in address; a company names another person as its owner. It is the only way a
- * profile's owner changes, and only a super admin can do it: the API refuses anyone else.
+ * Owner recovery, for an owner who can no longer sign in. Either the same person gets a new sign-in
+ * address, or the organisation gets another owner, who is named in a written authorisation. It is
+ * the only way an owner changes, and only a super admin can do it: the API refuses anyone else.
  */
 export function OwnerRecovery({ detail }: { detail: SupportProfileDetail }) {
   const t = useT()
-  const [open, setOpen] = useState(false)
-  const corporate = detail.profile.type === 'corporate'
-  const close = () => setOpen(false)
+  const [open, setOpen] = useState<'email' | 'owner' | null>(null)
+  const close = () => setOpen(null)
   return (
-    <>
-      <Button
-        variant="secondary"
-        size="sm"
-        icon={KeyRound}
-        className="mt-4"
-        onClick={() => setOpen(true)}
-      >
-        {corporate ? t('recovery.open.company') : t('recovery.open.personal')}
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Button variant="secondary" size="sm" icon={AtSign} onClick={() => setOpen('email')}>
+        {t('recovery.open.email')}
+      </Button>
+      <Button variant="secondary" size="sm" icon={KeyRound} onClick={() => setOpen('owner')}>
+        {t('recovery.open.owner')}
       </Button>
       {/* Mounted only while open, so each recovery starts from an empty form. */}
-      {open ? (
-        corporate ? (
-          <CompanyRecovery detail={detail} onClose={close} />
-        ) : (
-          <PersonalRecovery detail={detail} onClose={close} />
-        )
-      ) : null}
-    </>
+      {open === 'email' ? <NewAddress detail={detail} onClose={close} /> : null}
+      {open === 'owner' ? <NewOwner detail={detail} onClose={close} /> : null}
+    </div>
   )
 }
 
@@ -64,7 +55,7 @@ function useRecover(profileId: string, onDone: () => void) {
         }),
       )) as SupportProfileDetail
       queryClient.setQueryData(profileKeys.detail(profileId), detail)
-      // The lists show the owner, and each person lists the profiles they are on.
+      // The lists show the owner, and each person lists the organisations they are in.
       await queryClient.invalidateQueries({ queryKey: profileKeys.all })
       await queryClient.invalidateQueries({ queryKey: ['support', 'people'] })
       await queryClient.invalidateQueries({ queryKey: ['support', 'person'] })
@@ -83,14 +74,8 @@ function useRecover(profileId: string, onDone: () => void) {
   return { busy, recover }
 }
 
-/** A personal profile belongs to a person, so the person stays and their address changes. */
-function PersonalRecovery({
-  detail,
-  onClose,
-}: {
-  detail: SupportProfileDetail
-  onClose: () => void
-}) {
+/** The same person stays the owner, and their address changes. */
+function NewAddress({ detail, onClose }: { detail: SupportProfileDetail; onClose: () => void }) {
   const t = useT()
   const owner = detail.profile.owner
   const [email, setEmail] = useState('')
@@ -102,8 +87,8 @@ function PersonalRecovery({
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
-      title={t('recovery.personal.title')}
-      description={fillSlots(t('recovery.personal.description'), {
+      title={t('recovery.email.title')}
+      description={fillSlots(t('recovery.email.description'), {
         email: <strong>{owner.email}</strong>,
       })}
       footer={
@@ -117,33 +102,27 @@ function PersonalRecovery({
             disabled={!usable}
             onClick={() => recover({ newEmail: next }, t('recovery.toast.emailChanged'))}
           >
-            {t('recovery.personal.confirm')}
+            {t('recovery.email.confirm')}
           </Button>
         </>
       }
     >
       <Input
-        label={t('recovery.personal.newEmail')}
+        label={t('recovery.email.newEmail')}
         type="email"
         autoComplete="off"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
-        hint={t('recovery.personal.newEmail.hint')}
+        hint={t('recovery.email.newEmail.hint')}
         required
       />
-      <p className="mt-4 text-small text-ink-secondary">{t('recovery.personal.effects')}</p>
+      <p className="mt-4 text-small text-ink-secondary">{t('recovery.email.effects')}</p>
     </Dialog>
   )
 }
 
-/** A corporate profile belongs to a company, so the company names another person, in writing. */
-function CompanyRecovery({
-  detail,
-  onClose,
-}: {
-  detail: SupportProfileDetail
-  onClose: () => void
-}) {
+/** Another person becomes the owner, on a written authorisation. */
+function NewOwner({ detail, onClose }: { detail: SupportProfileDetail; onClose: () => void }) {
   const t = useT()
   const errorMessage = useErrorMessage()
   const { profile, legalEntity } = detail
@@ -164,8 +143,8 @@ function CompanyRecovery({
       open
       onOpenChange={(open) => !open && onClose()}
       className="max-h-[calc(100vh-32px)] overflow-y-auto"
-      title={t('recovery.company.title')}
-      description={fillSlots(t('recovery.company.description'), {
+      title={t('recovery.owner.title')}
+      description={fillSlots(t('recovery.owner.description'), {
         email: <strong>{previous.email}</strong>,
         company: legalEntity?.legalName ?? profile.displayName,
       })}
@@ -190,7 +169,7 @@ function CompanyRecovery({
               )
             }}
           >
-            {t('recovery.company.confirm')}
+            {t('recovery.owner.confirm')}
           </Button>
         </>
       }
@@ -199,34 +178,34 @@ function CompanyRecovery({
         {person ? (
           <div>
             <p className="mb-1.5 text-small font-semibold text-ink">
-              {t('recovery.company.newOwner')}
+              {t('recovery.owner.newOwner')}
             </p>
             <div className="flex items-center justify-between gap-3 rounded-control border border-border px-3 py-2">
               <PersonLine person={person} profileId={profile.id} />
               <Button variant="ghost" size="sm" onClick={() => setPerson(null)}>
-                {t('recovery.company.newOwner.change')}
+                {t('recovery.owner.newOwner.change')}
               </Button>
             </div>
           </div>
         ) : (
           <div>
             <Input
-              label={t('recovery.company.newOwner')}
-              hint={t('recovery.company.newOwner.hint')}
+              label={t('recovery.owner.newOwner')}
+              hint={t('recovery.owner.newOwner.hint')}
               placeholder="name@example.com"
               autoComplete="off"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
             {!searching ? null : people.isPending ? (
-              <p className="mt-2 text-small text-ink-tertiary">{t('recovery.company.searching')}</p>
+              <p className="mt-2 text-small text-ink-tertiary">{t('recovery.owner.searching')}</p>
             ) : people.isError ? (
               <p role="alert" className="mt-2 text-small text-danger">
                 {errorMessage(people.error)}
               </p>
             ) : candidates.length === 0 ? (
               <p className="mt-2 text-small text-ink-tertiary">
-                {t('recovery.company.noMatch', { search })}
+                {t('recovery.owner.noMatch', { search })}
               </p>
             ) : (
               <ul className="mt-2 divide-y divide-border rounded-control border border-border">
@@ -251,8 +230,8 @@ function CompanyRecovery({
           kind="document"
           value={authorisation}
           onChange={setAuthorisation}
-          label={t('recovery.company.authorisation')}
-          hint={t('recovery.company.authorisation.hint')}
+          label={t('recovery.owner.authorisation')}
+          hint={t('recovery.owner.authorisation.hint')}
         />
 
         <label className="flex cursor-pointer items-start gap-2 text-small text-ink">
@@ -263,14 +242,14 @@ function CompanyRecovery({
             onChange={(e) => setRemovePrevious(e.target.checked)}
           />
           <span>
-            {t('recovery.company.removePrevious', { email: previous.email })}
+            {t('recovery.owner.removePrevious', { email: previous.email })}
             <span className="block text-ink-tertiary">
-              {t('recovery.company.removePrevious.hint')}
+              {t('recovery.owner.removePrevious.hint')}
             </span>
           </span>
         </label>
 
-        <p className="text-small text-ink-secondary">{t('recovery.company.effects')}</p>
+        <p className="text-small text-ink-secondary">{t('recovery.owner.effects')}</p>
       </div>
     </Dialog>
   )
@@ -288,8 +267,8 @@ function PersonLine({ person, profileId }: { person: PersonSummary; profileId: s
       {membership ? (
         <Badge tone="info">
           {membership.role === 'manager'
-            ? t('recovery.company.managerHere')
-            : t('recovery.company.writerHere')}
+            ? t('recovery.owner.managerHere')
+            : t('recovery.owner.writerHere')}
         </Badge>
       ) : null}
     </span>

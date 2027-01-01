@@ -34,16 +34,19 @@ and for every teacher while `STRIPE_SECRET_KEY` is empty; it needs `DEV_ENDPOINT
 no earnings and gets no receipt. To try a real test purchase, connect Stripe as a demo teacher in
 Teach, or follow `docs/runbooks/money-loop.md` with a new teacher.
 
-It also makes `writer@example.com` a writer on the first demo profile (Mei Lin Tan,
-`meilin@example.com`). Sign in to Teach as the writer and edit one of that profile's live courses:
+It also makes `writer@example.com` a writer in the first demo organisation (Mei Lin Tan,
+`meilin@example.com`). Sign in to Teach as the writer and edit one of its live courses:
 the edits wait as changes, and the owner approves or discards them from the course's "Review
-changes" button. To add another member, invite an address from the profile's Members page; the
+changes" button. To add another member, invite an address from the Members page; the
 invitation email lands in Mailpit like any other.
 
 It also creates one company, Kiln & Co Studio (UEN `201912345K`), owned by
 `founder@example.com` with `manager@example.com` as a manager. It has no payout account and no
-courses. To try the whole company journey, open one from Teach's "Create a company profile" entry
-with a new address. Support's legal-name check is in `docs/runbooks/stripe.md`, section 7.
+courses. To try the whole company journey, open an organisation in Teach with a new address,
+press Connect Stripe and choose "A company". Support's legal-name check is in `docs/runbooks/stripe.md`, section 7.
+
+Every demo organisation is on the founder plan. To try plans, sign in to Support as the super admin and
+make one under Plans: once it is published, it shows on each organisation's Plan page in Teach.
 
 ## Ports
 

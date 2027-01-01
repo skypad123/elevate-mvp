@@ -11,11 +11,12 @@ type UserRow = typeof s.users.$inferSelect
 type ProfileWithOwner = typeof s.profiles.$inferSelect & { owner: UserRow }
 
 /**
- * Owner recovery: the one way a profile's owner changes. It is for an owner who can no longer
- * sign in, and only a `super_admin` can do it (the route checks that).
+ * Owner recovery: the one way an organisation's owner changes. It is for an owner who can no longer
+ * sign in, and only a `super_admin` can do it (the route checks that). There are two ways, and the
+ * staff member picks the one that fits:
  *
- * - A personal profile belongs to a person, so the person stays and their email address changes.
- * - A corporate profile belongs to a company, so the company names another person, in writing.
+ * - the same person stays the owner and their email address changes;
+ * - someone else becomes the owner, which has to be authorised in writing.
  *
  * Either way the change is audited, both addresses are emailed, and the sessions of whoever lost
  * access are ended. This is a takeover route by design: Support cannot fully verify who is
@@ -29,26 +30,12 @@ export class RecoveryService {
       where: { id: profileId },
       with: { owner: true },
     })
-    if (!profile) throw errors.notFound('Profile')
-    if ('newEmail' in input) {
-      if (profile.type !== 'personal') {
-        throw errors.badRequest(
-          'wrong_recovery',
-          'A company profile is recovered by naming a new owner, not by changing an email address',
-        )
-      }
-      return this.changeOwnerEmail(staff, profile, input.newEmail)
-    }
-    if (profile.type !== 'corporate') {
-      throw errors.badRequest(
-        'wrong_recovery',
-        'A personal profile is recovered by changing its owner’s email address',
-      )
-    }
+    if (!profile) throw errors.notFound('Organisation')
+    if ('newEmail' in input) return this.changeOwnerEmail(staff, profile, input.newEmail)
     return this.changeOwner(staff, profile, input)
   }
 
-  /** Personal: the owner's account gets a new address, which is also how they sign in. */
+  /** The same owner: their account gets a new address, which is also how they sign in. */
   private async changeOwnerEmail(
     staff: SessionUser,
     profile: ProfileWithOwner,
@@ -83,7 +70,7 @@ export class RecoveryService {
       entityType: 'profile',
       entityId: profile.id,
       profileId: profile.id,
-      metadata: { kind: 'personal', userId: owner.id, fromEmail: oldEmail, toEmail: newEmail },
+      metadata: { kind: 'email', userId: owner.id, fromEmail: oldEmail, toEmail: newEmail },
     })
     const signIn = { href: `${env.TEACH_URL}/sign-in`, label: 'Sign in to Elevate Teach' }
     await mailer.send(
@@ -102,14 +89,14 @@ export class RecoveryService {
         title: 'You can now sign in to Elevate with this address',
         paragraphs: [
           `Elevate Support moved the account that owns "${profile.displayName}" to this address. It was ${oldEmail} before.`,
-          'Sign in with this address from now on. Your profile, courses and earnings are unchanged.',
+          'Sign in with this address from now on. Your organisation, courses and earnings are unchanged.',
         ],
         cta: signIn,
       }),
     )
   }
 
-  /** Corporate: another existing user becomes the owner, on the company officer's authorisation. */
+  /** Another existing user becomes the owner, on a written authorisation. */
   private async changeOwner(
     staff: SessionUser,
     profile: ProfileWithOwner,
@@ -118,7 +105,10 @@ export class RecoveryService {
     const { db, env, mailer } = this.deps
     const previous = profile.owner
     if (input.newOwnerUserId === previous.id) {
-      throw errors.conflict('already_owner', 'That person is already the owner of this profile')
+      throw errors.conflict(
+        'already_owner',
+        'That person is already the owner of this organisation',
+      )
     }
     const next = await db.query.users.findFirst({ where: { id: input.newOwnerUserId } })
     if (!next) throw errors.notFound('User')
@@ -170,7 +160,7 @@ export class RecoveryService {
       entityId: profile.id,
       profileId: profile.id,
       metadata: {
-        kind: 'corporate',
+        kind: 'owner',
         fromUserId: previous.id,
         fromEmail: previous.email,
         toUserId: next.id,
@@ -184,10 +174,10 @@ export class RecoveryService {
         to: previous.email,
         title: `You are no longer the owner of ${profile.displayName}`,
         paragraphs: [
-          `On the company’s written authorisation, Elevate Support made ${next.email} the owner of "${profile.displayName}". You have been signed out.`,
+          `On a written authorisation, Elevate Support made ${next.email} the owner of "${profile.displayName}". You have been signed out.`,
           keepAsManager
-            ? 'You are still on the profile, as a manager.'
-            : 'You have been removed from the profile.',
+            ? 'You are still in the organisation, as a manager.'
+            : 'You have been removed from the organisation.',
           'If you think this is a mistake, reply to this email.',
         ],
       }),
@@ -197,10 +187,10 @@ export class RecoveryService {
         to: next.email,
         title: `You are now the owner of ${profile.displayName}`,
         paragraphs: [
-          `On the company’s written authorisation, Elevate Support made you the owner of "${profile.displayName}". The previous owner was ${previous.email}.`,
-          'As the owner you manage the profile’s members and its payout settings.',
+          `On a written authorisation, Elevate Support made you the owner of "${profile.displayName}". The previous owner was ${previous.email}.`,
+          'As the owner you manage its members, its plan and its payout settings.',
         ],
-        cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the profile' },
+        cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the organisation' },
       }),
     )
   }

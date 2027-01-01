@@ -5,14 +5,12 @@ export const supportProfilesZh = {
   'profiles.eyebrow': '教学机构',
   'profiles.title': '教学机构',
   'profiles.description':
-    '在 Elevate 上授课的所有个人和公司，以及他们的课程网站、课程和收款情况。他们自行开设档案并发布课程。',
-
-  'profiles.tab.all': '全部',
-  'profiles.tab.companies': '公司',
-  'profiles.tab.people': '个人',
+    '在 Elevate 上授课的所有机构，以及它们的方案、课程网站、课程和收款情况。它们自行开设并发布课程。',
 
   'profiles.search.placeholder': '搜索名称、所有者、UEN 或法定名称',
   'profiles.search.label': '搜索教学机构',
+  'profiles.plan.label': '按方案筛选',
+  'profiles.plan.all': '所有方案',
 
   'profiles.loadError': '无法加载教学机构',
   'profiles.empty.title': '这里没有教学机构',
@@ -21,6 +19,7 @@ export const supportProfilesZh = {
   'profiles.loadMore': '加载更多',
 
   'profiles.column.profile': '教学机构',
+  'profiles.column.plan': '方案',
   'profiles.column.site': '课程网站',
   'profiles.column.courses': '已上线课程',
   'profiles.courses': '{live} / {total}',

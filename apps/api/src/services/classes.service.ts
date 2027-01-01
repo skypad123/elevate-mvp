@@ -893,7 +893,7 @@ export class ClassesService {
     if (!(await this.isOwnerOrMember(profileId, userId))) {
       throw errors.unprocessable(
         'instructor_not_member',
-        'The instructor must be the owner or a member of the profile',
+        'The instructor must be the owner or a member of the organisation',
       )
     }
   }

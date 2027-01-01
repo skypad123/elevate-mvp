@@ -34,6 +34,7 @@ import { Link, useLocation, useParams } from 'react-router'
 import { api } from '../lib/api'
 import { profileKeys, useProfile } from '../lib/queries'
 import { learnerUrl, teachUrl } from '../lib/urls'
+import { OrganisationPlanCard } from './organisation-plan'
 import { CompanyCard, NameCheckCard } from './profile-company'
 import { OwnerRecovery } from './profile-recovery'
 
@@ -55,8 +56,8 @@ export function Organisation() {
 }
 
 /**
- * One organisation: its owner and members, courses, payout account and earnings. A corporate
- * profile also shows the company behind it and the legal-name check on its Stripe account.
+ * One organisation: its owner and members, plan, courses, payout account and earnings. One
+ * that is paid as a company also shows that company and the legal-name check on its Stripe account.
  */
 function ProfileView({ detail }: { detail: SupportProfileDetail }) {
   const { profile, courses, payoutAccounts, legalEntity, earnings } = detail
@@ -147,7 +148,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
         <ArrowLeft className="size-4" /> {t('profileDetail.back')}
       </Link>
       <PageHeader
-        eyebrow={t(`profileDetail.eyebrow.${profile.type}`)}
+        eyebrow={t('profileDetail.eyebrow')}
         title={profile.displayName}
         description={
           <span className="flex flex-wrap items-center gap-2">
@@ -199,6 +200,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
         className="mt-6"
         aside={
           <>
+            <OrganisationPlanCard organisation={profile} view={detail.plan} />
             <Card as="section" className="space-y-3">
               <CardHeader
                 title={t('siteAddress.card.title')}
@@ -256,11 +258,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
                 description={t('profileDetail.payout.description')}
               />
               {payoutAccounts.length === 0 ? (
-                <p className="text-small text-ink-tertiary">
-                  {legalEntity
-                    ? t('profileDetail.payout.none.corporate')
-                    : t('profileDetail.payout.none.personal')}
-                </p>
+                <p className="text-small text-ink-tertiary">{t('profileDetail.payout.none')}</p>
               ) : (
                 payoutAccounts.map((account) => (
                   <DescriptionList

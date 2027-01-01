@@ -127,7 +127,7 @@ function OverviewBody({ o }: { o: Overview }) {
           <THead>
             <TR>
               <TH>Class</TH>
-              <TH>Profile</TH>
+              <TH>Organisation</TH>
               <TH>Cancelled</TH>
               <TH>When</TH>
               <TH className="text-right">Rows left</TH>
@@ -161,7 +161,7 @@ function OverviewBody({ o }: { o: Overview }) {
             <TR>
               <TH>Payment</TH>
               <TH>Class</TH>
-              <TH>Profile</TH>
+              <TH>Organisation</TH>
               <TH>Released</TH>
             </TR>
           </THead>
@@ -188,14 +188,14 @@ function OverviewBody({ o }: { o: Overview }) {
       </Section>
       <Section
         title="Failed payouts"
-        description="Stripe refused the payout, or the bank returned it. Its payments and adjustments were unmarked, so the next day’s payout tries them again. The profile’s owner was emailed."
+        description="Stripe refused the payout, or the bank returned it. Its payments and adjustments were unmarked, so the next day’s payout tries them again. The organisation’s owner was emailed."
         empty="No payout has failed."
         count={o.failedPayouts.length}
       >
         <Table>
           <THead>
             <TR>
-              <TH>Profile</TH>
+              <TH>Organisation</TH>
               <TH className="text-right">Amount</TH>
               <TH>Error</TH>
             </TR>
@@ -261,7 +261,7 @@ function LastRun({ o }: { o: Overview }) {
     <Card as="section">
       <CardHeader
         title="Last finished run"
-        description="The release job runs every 15 minutes. It pays profiles in the first run at or after 10:00 Singapore time."
+        description="The release job runs every 15 minutes. It pays organisations in the first run at or after 10:00 Singapore time."
       />
       <p className="text-body text-ink">
         {o.lastFinishedAt ? formatDate(o.lastFinishedAt, dateTime) : 'No run has finished yet.'}
@@ -294,7 +294,7 @@ function ClassesUnderReview({ rows, admin }: { rows: UnderReview[]; admin: boole
         <THead>
           <TR>
             <TH>Class</TH>
-            <TH>Profile</TH>
+            <TH>Organisation</TH>
             <TH>Due</TH>
             <TH className="text-right">Held</TH>
             {admin ? <TH className="text-right">Action</TH> : null}
@@ -434,10 +434,10 @@ function RefundsNeedingAttention({ rows, admin }: { rows: RefundRow[]; admin: bo
                 <TD className="min-w-56 text-small">
                   {failedAtStripe ? (
                     <span className="text-danger">
-                      Stripe accepted the refund, then failed it. The profile’s share was already
-                      taken back, so it cannot be retried: refund the learner another way, then
-                      close the row. Its amount then shows as unnamed money until a correction is
-                      written.
+                      Stripe accepted the refund, then failed it. The organisation’s share was
+                      already taken back, so it cannot be retried: refund the learner another way,
+                      then close the row. Its amount then shows as unnamed money until a correction
+                      is written.
                     </span>
                   ) : r.error ? (
                     <span className="text-ink-secondary">{r.error}</span>
@@ -573,14 +573,14 @@ function UnnamedMoney({ rows, admin }: { rows: Unnamed[]; admin: boolean }) {
   return (
     <Section
       title="Money no row names"
-      description="On its latest paying day, the profile’s Stripe balance held more than its payable rows. That money is never paid out. Find the missing row; when it cannot be restored, a super admin writes a correction, which the next payout pays or takes."
-      empty="No profile has unnamed money."
+      description="On its latest paying day, the organisation’s Stripe balance held more than its payable rows. That money is never paid out. Find the missing row; when it cannot be restored, a super admin writes a correction, which the next payout pays or takes."
+      empty="No organisation has unnamed money."
       count={rows.length}
     >
       <Table>
         <THead>
           <TR>
-            <TH>Profile</TH>
+            <TH>Organisation</TH>
             <TH>Pay date</TH>
             <TH className="text-right">Unnamed</TH>
             {admin ? <TH className="text-right">Action</TH> : null}
@@ -649,7 +649,7 @@ function CorrectionDialog({ u, onClose }: { u: Unnamed; onClose: () => void }) {
       open
       onOpenChange={(o) => !o && onClose()}
       title={`Correction for ${u.profileName}`}
-      description={`${formatSgd(u.unnamedCents)} was unnamed on ${formatDate(u.payDate, day)}. A correction is an adjustment the profile’s next payout pays, or takes back, like any other row. It cannot be undone; a mistake needs a second correction.`}
+      description={`${formatSgd(u.unnamedCents)} was unnamed on ${formatDate(u.payDate, day)}. A correction is an adjustment the organisation’s next payout pays, or takes back, like any other row. It cannot be undone; a mistake needs a second correction.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -667,8 +667,8 @@ function CorrectionDialog({ u, onClose }: { u: Unnamed; onClose: () => void }) {
           value={direction}
           onChange={(e) => setDirection(e.target.value as 'pay' | 'take')}
         >
-          <option value="pay">Pay the profile</option>
-          <option value="take">Take from the profile</option>
+          <option value="pay">Pay the organisation</option>
+          <option value="take">Take from the organisation</option>
         </NativeSelect>
         <Input
           label="Amount (S$)"

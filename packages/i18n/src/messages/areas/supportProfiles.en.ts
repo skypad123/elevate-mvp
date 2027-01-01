@@ -1,19 +1,17 @@
-/** Support's list of the organisations that teach on Elevate: the teaching profiles, each one person's or one company's. */
+/** Support's list of the organisations that teach on Elevate: the organisations, each one person's or one company's. */
 export const supportProfilesEn = {
   // Page header
   'profiles.eyebrow': 'Organisations',
   'profiles.title': 'Teaching organisations',
   'profiles.description':
-    'Everyone who teaches on Elevate, a person or a company, with their course site, courses and payments. They open and publish on their own.',
-
-  // Tabs that filter the list: every organisation, the companies, the people
-  'profiles.tab.all': 'All',
-  'profiles.tab.companies': 'Companies',
-  'profiles.tab.people': 'People',
+    'Everyone who teaches on Elevate, with their plan, course site, courses and payments. They open and publish on their own.',
 
   // The search box: its placeholder, and what a screen reader calls it
   'profiles.search.placeholder': 'Search name, owner, UEN or legal name',
   'profiles.search.label': 'Search organisations',
+  // The select that shows only the organisations on one plan, and its first choice
+  'profiles.plan.label': 'Filter by plan',
+  'profiles.plan.all': 'Every plan',
 
   // Shown in place of the table. Title when the list could not be loaded; the error itself is shown under it
   'profiles.loadError': 'Could not load organisations',
@@ -26,6 +24,7 @@ export const supportProfilesEn = {
 
   // Table headers. Owner and Commission use shared keys
   'profiles.column.profile': 'Organisation',
+  'profiles.column.plan': 'Plan',
   // The address of its course site
   'profiles.column.site': 'Course site',
   'profiles.column.courses': 'Live courses',

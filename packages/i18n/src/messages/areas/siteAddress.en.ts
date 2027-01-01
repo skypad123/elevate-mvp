@@ -12,13 +12,14 @@ export const siteAddressEn = {
   'siteAddress.problem.characters':
     'Use small letters, numbers and single hyphens, with no hyphen at either end.',
   'siteAddress.problem.reserved': 'Elevate keeps this name for itself. Choose another one.',
-  'siteAddress.taken': 'Another profile already has that address. Choose another one.',
-  // The name of the profile has no letters an address can use, so one has to be typed
+  'siteAddress.taken': 'Another organisation already has that address. Choose another one.',
+  // The name of the organisation has no letters an address can use, so one has to be typed
   'siteAddress.needed': 'Choose an address for the course site.',
 
-  // The card in Teach's settings and on Support's profile page
+  // The card in Teach's settings and on Support's organisation page
   'siteAddress.card.title': 'Course site',
-  'siteAddress.card.description': "Learners see this profile's live courses here, and no others.",
+  'siteAddress.card.description':
+    "Learners see this organisation's live courses here, and no others.",
   'siteAddress.copy': 'Copy address',
   'siteAddress.copied': 'Address copied',
   'siteAddress.copyFailed': 'Could not copy the address',
@@ -27,8 +28,8 @@ export const siteAddressEn = {
   'siteAddress.changeNote':
     'Need a different address? Contact Elevate Support. Links to the old one stop working.',
 
-  // Support, for a closed profile
-  'siteAddress.support.none': 'No site while the profile is closed.',
+  // Support, for a closed organisation
+  'siteAddress.support.none': 'No site while the organisation is closed.',
   'siteAddress.support.change': 'Change address',
   'siteAddress.support.change.title': 'Change the course site address',
   'siteAddress.support.change.warning':

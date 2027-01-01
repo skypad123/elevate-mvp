@@ -7,9 +7,9 @@
  * are interpolated by `translate`.
  *
  * Translated today: the whole learner app; navigation, the Settings/Preferences/Profile screens,
- * and the teaching-profile screens of Teach and Support (the Teach dashboard and start page,
- * members, invitations, held changes, the personal and company applications and set-up, Support's
- * profile pages), the sign-in and verify pages of Teach and Support, and the learner emails. Other
+ * and the organisation screens of Teach and Support (the Teach dashboard and start page,
+ * members, invitations, held changes, the form that opens an organisation, its plan, Support's
+ * organisation and plan pages), the sign-in and verify pages of Teach and Support, and the learner emails. Other
  * pages are still English. The `apiError` area words the API's
  * error codes (ADR 010).
  *
@@ -22,7 +22,6 @@ import { applicationEn } from './areas/application.en'
 import { changesEn } from './areas/changes.en'
 import { chromeEn } from './areas/chrome.en'
 import { commonEn } from './areas/common.en'
-import { companyApplyEn } from './areas/companyApply.en'
 import { domainEn } from './areas/domain.en'
 import { emailEn } from './areas/email.en'
 import { invitationEn } from './areas/invitation.en'
@@ -35,12 +34,15 @@ import { learnerCourseEn } from './areas/learnerCourse.en'
 import { learnerExploreEn } from './areas/learnerExplore.en'
 import { learnerLearnEn } from './areas/learnerLearn.en'
 import { membersEn } from './areas/members.en'
+import { organisationFormEn } from './areas/organisationForm.en'
+import { payeeEn } from './areas/payee.en'
 import { paymentsEn } from './areas/payments.en'
-import { personalApplyEn } from './areas/personalApply.en'
+import { planEn } from './areas/plan.en'
 import { portalAuthEn } from './areas/portalAuth.en'
 import { siteAddressEn } from './areas/siteAddress.en'
 import { siteBrandingEn } from './areas/siteBranding.en'
 import { supportCompanyEn } from './areas/supportCompany.en'
+import { supportPlansEn } from './areas/supportPlans.en'
 import { supportProfileEn } from './areas/supportProfile.en'
 import { supportProfilesEn } from './areas/supportProfiles.en'
 import { supportRecoveryEn } from './areas/supportRecovery.en'
@@ -60,8 +62,10 @@ export const enAreas: readonly Readonly<Record<string, string>>[] = [
   paymentsEn,
   membersEn,
   invitationEn,
-  companyApplyEn,
-  personalApplyEn,
+  organisationFormEn,
+  payeeEn,
+  planEn,
+  supportPlansEn,
   portalAuthEn,
   applicationEn,
   changesEn,
@@ -94,8 +98,10 @@ export const en = {
   ...paymentsEn,
   ...membersEn,
   ...invitationEn,
-  ...companyApplyEn,
-  ...personalApplyEn,
+  ...organisationFormEn,
+  ...payeeEn,
+  ...planEn,
+  ...supportPlansEn,
   ...portalAuthEn,
   ...applicationEn,
   ...changesEn,

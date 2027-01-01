@@ -9,7 +9,7 @@ import { useCurrentProfile } from '../lib/profile'
  * it still decided are closed (ADR 017), and their owner opens them by sending the form again.
  */
 export function PendingPage() {
-  const { profile, role, type, path } = useCurrentProfile()
+  const { profile, role, path } = useCurrentProfile()
   const t = useT()
   if (!profile) return null
   return (
@@ -17,11 +17,7 @@ export function PendingPage() {
       <div className="flex items-center gap-3">
         <CircleAlert className="size-7 shrink-0 text-warning" aria-hidden />
         <div>
-          <Eyebrow>
-            {t(
-              type === 'corporate' ? 'application.eyebrow.company' : 'application.eyebrow.personal',
-            )}
-          </Eyebrow>
+          <Eyebrow>{t('application.eyebrow')}</Eyebrow>
           <h1 className="text-h1 text-ink">{t('application.title')}</h1>
         </div>
       </div>
@@ -36,7 +32,7 @@ export function PendingPage() {
       ) : null}
       {role === 'owner' ? (
         <Button asChild variant="accent">
-          <Link to={type === 'corporate' ? path('/apply') : '/apply'}>{t('application.open')}</Link>
+          <Link to={path('/apply')}>{t('application.open')}</Link>
         </Button>
       ) : (
         <p className="text-small text-ink-secondary">

@@ -955,7 +955,7 @@ export class SeatRefundsService {
     if (row.error === 'refund_failed') {
       throw errors.conflict(
         'refund_failed_at_stripe',
-        'Stripe failed this refund after taking the share back from the profile. Refund the learner another way, then close the row.',
+        'Stripe failed this refund after taking the share back from the organisation. Refund the learner another way, then close the row.',
       )
     }
     const updated = await db.transaction(async (raw) => {

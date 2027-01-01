@@ -5,12 +5,10 @@ import {
   EmptyState,
   formatBps,
   Input,
+  NativeSelect,
   PageHeader,
   Skeleton,
   Table,
-  Tabs,
-  TabsList,
-  TabsTrigger,
   TBody,
   TD,
   TH,
@@ -19,32 +17,27 @@ import {
   TR,
 } from '@elevate/web-ui'
 
-import { type MessageKey, useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
+import { useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
 import { GraduationCap } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { type ProfilesFilter, useProfiles } from '../lib/queries'
+import { usePlans, useProfiles } from '../lib/queries'
 import { useUrlSearch } from '../lib/search'
 import { learnerUrl } from '../lib/urls'
 
-const TABS: Array<{ value: string; labelKey: MessageKey; filter: ProfilesFilter }> = [
-  { value: 'all', labelKey: 'profiles.tab.all', filter: {} },
-  { value: 'companies', labelKey: 'profiles.tab.companies', filter: { type: 'corporate' } },
-  { value: 'people', labelKey: 'profiles.tab.people', filter: { type: 'personal' } },
-]
-
 /**
- * Support's home: the organisations that teach on Elevate. Each is a teaching profile, a person's
- * or a company's. Nobody approves one (ADR 017), so this is a list to look things up in.
+ * Support's home: the organisations that teach on Elevate. They are told apart by the plan they are
+ * on (ADR 018). Nobody approves one (ADR 017), so this is a list to look things up in.
  */
 export function Organisations() {
   const t = useT()
   const errorMessage = useErrorMessage()
   const formatDate = useFormatDate()
   const [params, setParams] = useSearchParams()
-  const active = TABS.find((item) => item.value === params.get('tab')) ?? TABS[0]!
+  const planId = params.get('plan') ?? ''
+  const plans = usePlans()
   const { q, setQ, search } = useUrlSearch()
   const location = useLocation()
-  const query = useProfiles({ ...active.filter, ...(search ? { q: search } : {}) })
+  const query = useProfiles({ ...(planId ? { planId } : {}), ...(search ? { q: search } : {}) })
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
 
   return (
@@ -55,18 +48,27 @@ export function Organisations() {
         description={t('profiles.description')}
       />
       <Toolbar>
-        <Tabs
-          value={active.value}
-          onValueChange={(v) => setParams({ tab: v, ...(q ? { q } : {}) })}
+        <NativeSelect
+          aria-label={t('profiles.plan.label')}
+          value={planId}
+          onChange={(e) => {
+            const next = new URLSearchParams(params)
+            if (e.target.value) next.set('plan', e.target.value)
+            else next.delete('plan')
+            setParams(next)
+          }}
+          wrapperClassName="w-full sm:w-60"
         >
-          <TabsList>
-            {TABS.map((item) => (
-              <TabsTrigger key={item.value} value={item.value}>
-                {t(item.labelKey)}
-              </TabsTrigger>
+          <option value="">{t('profiles.plan.all')}</option>
+          {(plans.data ?? [])
+            // Nobody is on a plan that has never been published.
+            .filter((plan) => plan.id === planId || plan.organisationCount > 0)
+            .map((plan) => (
+              <option key={plan.id} value={plan.id}>
+                {plan.name}
+              </option>
             ))}
-          </TabsList>
-        </Tabs>
+        </NativeSelect>
         <Input
           type="search"
           aria-label={t('profiles.search.label')}
@@ -101,6 +103,7 @@ export function Organisations() {
               <TR>
                 <TH>{t('profiles.column.profile')}</TH>
                 <TH>{t('profileRole.owner')}</TH>
+                <TH>{t('profiles.column.plan')}</TH>
                 <TH>{t('profiles.column.site')}</TH>
                 <TH className="text-right">{t('profiles.column.courses')}</TH>
                 <TH className="text-right">{t('profiles.column.enrolled')}</TH>
@@ -130,17 +133,25 @@ export function Organisations() {
                           <Badge tone="warning">{t(`status.profile.${p.status}`)}</Badge>
                         )}
                       </span>
-                      <p className="text-note text-ink-tertiary">
-                        {p.legalName
-                          ? `${p.legalName} · ${t('company.uenValue', { uen: p.uen ?? '' })}`
-                          : t('profileType.personal')}
-                      </p>
+                      {p.legalName ? (
+                        <p className="text-note text-ink-tertiary">
+                          {`${p.legalName} · ${t('company.uenValue', { uen: p.uen ?? '' })}`}
+                        </p>
+                      ) : null}
                     </TD>
                     <TD>
                       {p.ownerName ? <p className="text-ink">{p.ownerName}</p> : null}
                       <p className={p.ownerName ? 'text-note text-ink-tertiary' : 'text-ink'}>
                         {p.ownerEmail}
                       </p>
+                    </TD>
+                    <TD>
+                      <Link
+                        to={`/plans/${p.plan.id}`}
+                        className="relative z-10 text-ink hover:text-brand-fg hover:underline"
+                      >
+                        {p.plan.name}
+                      </Link>
                     </TD>
                     <TD>
                       {site ? (

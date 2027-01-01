@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { ProfileRole, ProfileStatus, ProfileType } from '../domain/permissions'
+import type { ProfileRole, ProfileStatus } from '../domain/permissions'
 import { audienceSchema, emailSchema, type roleSchema } from './common'
 import { type Locale, localeSchema } from './preferences'
 
@@ -41,10 +41,9 @@ export const updateMeSchema = z.object({
 })
 export type UpdateMe = z.infer<typeof updateMeSchema>
 
-/** A teaching profile the user owns or belongs to, with their role on it. */
+/** An organisation the user owns or belongs to, with their role on it. */
 export type ProfileSummary = {
   id: string
-  type: ProfileType
   displayName: string
   status: ProfileStatus
   role: ProfileRole
@@ -56,7 +55,7 @@ export type AuthUser = {
   name: string | null
   avatarUrl: string | null
   roles: z.infer<typeof roleSchema>[]
-  /** Every profile the user owns or is a member of; empty for a user who only learns. */
+  /** Every organisation the user owns or is a member of; empty for a user who only learns. */
   profiles: ProfileSummary[]
   /** The account's language, for emails and Stripe; null until a device sends one. */
   locale: Locale | null

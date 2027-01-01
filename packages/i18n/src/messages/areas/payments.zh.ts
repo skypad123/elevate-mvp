@@ -13,8 +13,8 @@ export const paymentsZh = {
   'payments.badge.onboarding': '开通未完成',
   'payments.badge.notConnected': '未连接',
   'payments.nameCheck.note':
-    'Elevate 已将 Stripe 账户上的法定名称与此教学档案的公司核对，两者不一致。所有者已收到邮件，说明需要在 Stripe 中更改的内容。',
-  'payments.ownerOnly': '只有教学档案的所有者才能连接 Stripe 或打开其控制台。',
+    'Elevate 已将 Stripe 账户上的法定名称与此机构的公司核对，两者不一致。所有者已收到邮件，说明需要在 Stripe 中更改的内容。',
+  'payments.ownerOnly': '只有机构的所有者才能连接 Stripe 或打开其控制台。',
   'payments.finishOnboarding': '完成 Stripe 开通',
   'payments.commission': '您的课程佣金：{rate}',
   'payments.verifying': 'Stripe 正在验证您的资料。',

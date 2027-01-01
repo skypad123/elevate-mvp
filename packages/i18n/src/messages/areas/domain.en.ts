@@ -1,5 +1,5 @@
 /**
- * The vocabulary of teaching profiles, shared by Teach and Support. A segment that is looked up by
+ * The vocabulary of organisations, shared by Teach and Support. A segment that is looked up by
  * an enum value is that value as it is stored, so ``t(`status.course.${course.status}`)`` is
  * checked against the enum.
  */
@@ -10,14 +10,11 @@ export const domainEn = {
   'profileRole.writer': 'Writer',
   'profileRole.owner.summary': 'Everything, including payout settings and who the managers are.',
   'profileRole.manager.summary':
-    'Runs the profile with the owner: courses, prices, publishing, writers and earnings. Payout settings and managers stay with the owner.',
+    'Runs the organisation with the owner: courses, prices, publishing, writers and earnings. Payout settings and managers stay with the owner.',
   'profileRole.writer.summary':
     'Creates and edits course content. Cannot change prices, publish courses or see earnings. Edits to a live course wait for approval.',
   // A role and what it can do, with the role in bold: fill both slots with `fillSlots`.
   'profileRole.note': '{role}. {summary}',
-
-  'profileType.personal': 'Personal',
-  'profileType.corporate': 'Corporate',
 
   'status.profile.applied': 'Closed',
   'status.profile.approved': 'Open',
@@ -35,7 +32,7 @@ export const domainEn = {
   'company.uen': 'UEN',
   'company.uenValue': 'UEN {uen}',
 
-  // What a profile shows learners
+  // What an organisation shows learners
   'profileField.displayName': 'Display name',
   'profileField.headline': 'Headline',
   'profileField.bio': 'Bio',

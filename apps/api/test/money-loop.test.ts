@@ -68,7 +68,10 @@ describe('money loop', () => {
   })
 
   it('2. the teacher connects a Stripe account and charges get enabled by webhook', async () => {
-    const link = await t.api('POST', teach('/stripe/onboarding-link'), { token: teacher })
+    const link = await t.api('POST', teach('/stripe/onboarding-link'), {
+      token: teacher,
+      body: { payee: { kind: 'individual' } },
+    })
     expect(link.status).toBe(200)
     expect(link.body.url).toContain('connect.fake-stripe.test')
     const account = await t.db.query.payoutAccounts.findFirst({ where: { profileId } })

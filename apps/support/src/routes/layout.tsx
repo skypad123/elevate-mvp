@@ -5,6 +5,7 @@ import {
   CalendarDays,
   GraduationCap,
   Landmark,
+  Layers,
   LogOut,
   Receipt,
   ScrollText,
@@ -47,6 +48,7 @@ export function SupportLayout() {
         tone="brand"
         items={[
           { to: '/organisations', label: t('nav.profiles'), icon: GraduationCap },
+          { to: '/plans', label: t('nav.plans'), icon: Layers },
           { to: '/people', label: t('nav.people'), icon: Users },
           { to: '/transactions', label: t('nav.transactions'), icon: Receipt },
           ...(classesOn

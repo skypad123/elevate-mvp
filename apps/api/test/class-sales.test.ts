@@ -33,12 +33,12 @@ async function teach(email: string) {
 }
 
 /** A payable profile with a live course and a published class two weeks away. */
-async function seller(options: { type?: 'personal' | 'corporate' } = {}) {
+async function seller(options: { company?: boolean } = {}) {
   const k = ++n
   const owner = `sales-owner-${k}@example.com`
   const { profile, payoutAccount } = await t.createProfile(owner, {
     payable: true,
-    type: options.type,
+    company: options.company,
     displayName: `Seller ${k}`,
   })
   if (!payoutAccount?.stripeAccountId) throw new Error('no payout account')
@@ -126,7 +126,7 @@ describe('opting in', () => {
   })
 
   it('is the owner’s alone: a manager and a writer are refused', async () => {
-    const f = await seller({ type: 'corporate' })
+    const f = await seller({ company: true })
     await t.addMember(f.profileId, `sales-manager-${n}@example.com`, 'manager')
     await t.addMember(f.profileId, `sales-writer-${n}@example.com`, 'writer')
     for (const email of [`sales-manager-${n}@example.com`, `sales-writer-${n}@example.com`]) {
@@ -235,7 +235,7 @@ describe('opting in', () => {
 
 describe('leaving', () => {
   it('takes the classes off sale at notice, is the owner’s alone, and ends only when nothing is held', async () => {
-    const f = await seller({ type: 'corporate' })
+    const f = await seller({ company: true })
     const manager = `leave-manager-${n}@example.com`
     await t.addMember(f.profileId, manager, 'manager')
     await t.optIn(f.profileId)

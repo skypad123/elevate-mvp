@@ -1,8 +1,8 @@
 /**
- * Who may do what on a teaching profile. Pure rules, shared by the API (which enforces them) and
+ * Who may do what in an organisation (a row of `profiles`; ADR 018). Pure rules, shared by the API (which enforces them) and
  * the Teach portal (which hides what the API would refuse).
  *
- * A request is first resolved to an actor: the profile's owner, a member with a role, or platform
+ * A request is first resolved to an actor: the organisation's owner, a member with a role, or platform
  * staff. Every guarded Teach action then asks `can(actor, capability)`.
  */
 
@@ -33,14 +33,18 @@ export const CAPABILITIES = [
   // Selling classes: a discretionary refund of a seat spends the profile's money, so only the
   // owner and managers hold it.
   'class.refund',
+  // The organisation's plan, and what it uses of it (ADR 018). Choosing a plan is the owner's.
+  'plan.read',
+  'plan.manage',
+  // Deleting a file that nothing uses, which frees storage for good.
+  'media.delete',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
-export type ProfileType = 'personal' | 'corporate'
 /**
- * `approved` is an open profile: its site is up and it can teach. A profile is created open (ADR
- * 017). The other two are from when Support decided, and mean closed; the owner opens such a
- * profile by sending its form again.
+ * `approved` is an open organisation: its site is up and it can teach. It is created open (ADR
+ * 017). The other two are from when Support decided, and mean closed; the owner opens such an
+ * organisation by sending its form again.
  */
 export type ProfileStatus = 'applied' | 'approved' | 'rejected'
 
@@ -51,16 +55,18 @@ export type ProfileRole = Exclude<ActorRole, 'staff'>
 
 export type Actor = {
   role: ActorRole
-  profileType: ProfileType
   profileStatus: ProfileStatus
 }
 
 const ALL: readonly Capability[] = CAPABILITIES
 
-/** Everything except the two things only an owner does: Stripe links and choosing managers. */
-const MANAGER: readonly Capability[] = ALL.filter(
-  (capability) => capability !== 'stripe.links' && capability !== 'members.manageManagers',
-)
+/** What only an owner does: Stripe links, choosing managers and choosing the plan. */
+const OWNER_ONLY: ReadonlySet<Capability> = new Set<Capability>([
+  'stripe.links',
+  'members.manageManagers',
+  'plan.manage',
+])
+const MANAGER: readonly Capability[] = ALL.filter((capability) => !OWNER_ONLY.has(capability))
 
 const WRITER: readonly Capability[] = [
   'profile.read',
@@ -73,8 +79,8 @@ const WRITER: readonly Capability[] = [
 ]
 
 /**
- * Staff fix content and can read the profile, its members, its earnings, its classes and their
- * attendance. Money, publishing, membership and taking attendance stay with the teacher.
+ * Staff fix content and can read the profile, its members, its earnings, its plan, its classes
+ * and their attendance. Money, publishing, membership and taking attendance stay with the teacher.
  */
 const STAFF: readonly Capability[] = [
   'profile.read',
@@ -86,16 +92,14 @@ const STAFF: readonly Capability[] = [
   'members.read',
   'class.read',
   'attendance.read',
+  'plan.read',
 ]
 
-const NONE: readonly Capability[] = []
-
-const TABLE: Record<ActorRole, Record<ProfileType, ReadonlySet<Capability>>> = {
-  owner: { personal: new Set(ALL), corporate: new Set(ALL) },
-  // Managers exist only on corporate profiles.
-  manager: { personal: new Set(NONE), corporate: new Set(MANAGER) },
-  writer: { personal: new Set(WRITER), corporate: new Set(WRITER) },
-  staff: { personal: new Set(STAFF), corporate: new Set(STAFF) },
+const TABLE: Record<ActorRole, ReadonlySet<Capability>> = {
+  owner: new Set(ALL),
+  manager: new Set(MANAGER),
+  writer: new Set(WRITER),
+  staff: new Set(STAFF),
 }
 
 /**
@@ -105,7 +109,7 @@ const TABLE: Record<ActorRole, Record<ProfileType, ReadonlySet<Capability>>> = {
 const CLOSED: ReadonlySet<Capability> = new Set<Capability>(['profile.read', 'profile.edit'])
 
 export function can(actor: Actor, capability: Capability): boolean {
-  const granted = TABLE[actor.role][actor.profileType].has(capability)
+  const granted = TABLE[actor.role].has(capability)
   if (actor.profileStatus !== 'approved' && actor.role !== 'staff') {
     return granted && CLOSED.has(capability)
   }

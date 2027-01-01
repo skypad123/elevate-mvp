@@ -278,14 +278,14 @@ export class AuthService {
       with: {
         roles: true,
         ownedProfiles: {
-          columns: { id: true, type: true, displayName: true, status: true },
+          columns: { id: true, displayName: true, status: true },
           orderBy: { appliedAt: 'asc' },
         },
         memberships: {
           columns: { role: true },
           orderBy: { createdAt: 'asc' },
           with: {
-            profile: { columns: { id: true, type: true, displayName: true, status: true } },
+            profile: { columns: { id: true, displayName: true, status: true } },
           },
         },
       },
@@ -310,12 +310,11 @@ export class AuthService {
 }
 
 export function profileSummary(
-  profile: Pick<typeof s.profiles.$inferSelect, 'id' | 'type' | 'displayName' | 'status'>,
+  profile: Pick<typeof s.profiles.$inferSelect, 'id' | 'displayName' | 'status'>,
   role: ProfileSummary['role'],
 ): ProfileSummary {
   return {
     id: profile.id,
-    type: profile.type,
     displayName: profile.displayName,
     status: profile.status,
     role,
@@ -335,12 +334,11 @@ export async function loadActor(
 ): Promise<ProfileActor | null> {
   const profile = await deps.db.query.profiles.findFirst({
     where: { id: profileId },
-    columns: { id: true, type: true, status: true, ownerUserId: true },
+    columns: { id: true, status: true, ownerUserId: true },
   })
   if (!profile) return null
   const on = {
     profileId: profile.id,
-    profileType: profile.type,
     profileStatus: profile.status,
     userId: user.id,
   }

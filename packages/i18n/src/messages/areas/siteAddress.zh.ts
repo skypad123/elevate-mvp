@@ -10,18 +10,18 @@ export const siteAddressZh = {
   'siteAddress.problem.too_long': '最多 40 个字符。',
   'siteAddress.problem.characters': '只能使用小写字母、数字和单个连字符，且首尾不能是连字符。',
   'siteAddress.problem.reserved': '此名称由 Elevate 保留，请另选一个。',
-  'siteAddress.taken': '此网址已被其他教学档案使用，请另选一个。',
+  'siteAddress.taken': '此网址已被其他机构使用，请另选一个。',
   'siteAddress.needed': '请为课程网站选择一个网址。',
 
   'siteAddress.card.title': '课程网站',
-  'siteAddress.card.description': '学员在这里只会看到此教学档案已上线的课程。',
+  'siteAddress.card.description': '学员在这里只会看到此机构已上线的课程。',
   'siteAddress.copy': '复制网址',
   'siteAddress.copied': '网址已复制',
   'siteAddress.copyFailed': '无法复制网址',
   'siteAddress.open': '打开网站',
   'siteAddress.changeNote': '需要更换网址？请联系 Elevate 支持团队。更换后，旧链接将失效。',
 
-  'siteAddress.support.none': '教学档案未开放，因此没有网站。',
+  'siteAddress.support.none': '机构未开放，因此没有网站。',
   'siteAddress.support.change': '更换网址',
   'siteAddress.support.change.title': '更换课程网站网址',
   'siteAddress.support.change.warning':

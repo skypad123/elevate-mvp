@@ -3,12 +3,12 @@ import type { membersEn } from './members.en'
 export const membersZh = {
   'members.eyebrow': '成员',
   'members.title': '成员',
-  'members.description': '与您一起参与此教学档案课程工作的人。每个人都使用自己的账户登录。',
+  'members.description': '与您一起参与此机构课程工作的人。每个人都使用自己的账户登录。',
 
   'members.noAccess.title': '成员由所有者管理',
-  'members.noAccess.body': '您在此教学档案中的角色无权查看成员列表。',
+  'members.noAccess.body': '您在此机构中的角色无权查看成员列表。',
 
-  'members.list.title': '此教学档案中的人员',
+  'members.list.title': '此机构中的人员',
   'members.list.loadFailed': '无法加载成员',
   'members.list.person': '人员',
   'members.list.added': '添加日期',
@@ -39,13 +39,13 @@ export const membersZh = {
 
   'members.readOnly.title': '仅可查看',
   'members.readOnly.description':
-    '您可以查看此教学档案中有哪些人。邀请和移除成员由所有者和管理员负责。',
+    '您可以查看此机构中有哪些人。邀请和移除成员由所有者和管理员负责。',
 
   'members.roles.title': '各角色的权限',
 
   'members.remove.title': '要移除 {name} 吗？',
   'members.remove.description':
-    '该成员将立即失去对此教学档案的访问权限。其参与过的课程和文件仍保留在档案中，其等待批准的更改也会保留。',
+    '该成员将立即失去对此机构的访问权限。其参与过的课程和文件仍保留在机构中，其等待批准的更改也会保留。',
 
   'members.toast.role.manager': '{name} 现在是管理员',
   'members.toast.role.writer': '{name} 现在是撰稿人',

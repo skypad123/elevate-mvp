@@ -10,6 +10,9 @@ import { SupportLayout } from './routes/layout'
 import { PayoutsPage } from './routes/payouts'
 import { People } from './routes/people'
 import { Person } from './routes/person'
+import { Plan } from './routes/plan'
+import { EditPlan, NewPlan } from './routes/plan-form'
+import { Plans } from './routes/plans'
 import { Organisation } from './routes/profile'
 import { Organisations } from './routes/profiles'
 import { SettingsPage } from './routes/settings'
@@ -41,6 +44,10 @@ export const router = createBrowserRouter([
           { index: true, element: <Navigate to="/organisations" replace /> },
           { path: 'organisations', element: <Organisations /> },
           { path: 'organisations/:id', element: <Organisation /> },
+          { path: 'plans', element: <Plans /> },
+          { path: 'plans/new', element: <NewPlan /> },
+          { path: 'plans/:id', element: <Plan /> },
+          { path: 'plans/:id/edit', element: <EditPlan /> },
           { path: 'courses/:courseId', element: <CourseView /> },
           { path: 'people', element: <People /> },
           { path: 'people/:id', element: <Person /> },

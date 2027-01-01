@@ -399,10 +399,12 @@ describe('choosing an address', () => {
     const rival = await apply('rival@example.com', { siteSlug: 'nora-paints' })
     expect(rival.r.status).toBe(409)
     expect(rival.r.body.error.code).toBe('site_address_taken')
-    // and the form opens a profile once
-    const again = await t.api('POST', '/api/teach/apply', { token, body: application })
-    expect(again.status).toBe(409)
-    expect(again.body.error.code).toBe('profile_exists')
+    // nor can the same person, for a second organisation
+    const again = await t.api('POST', '/api/teach/apply', {
+      token,
+      body: { ...application, siteSlug: 'nora-paints' },
+    })
+    expect(again.body.error.code).toBe('site_address_taken')
   })
 
   it('refuses names that are not addresses or belong to Elevate', async () => {

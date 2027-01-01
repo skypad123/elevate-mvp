@@ -17,6 +17,7 @@ import { hmacHex, randomToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
 import { recordAudit } from './audit.service'
+import { PlansService } from './plans.service'
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const INVITATION_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -40,7 +41,7 @@ const WHAT_A_ROLE_DOES: Record<MembershipRole, string> = {
   writer:
     'Writers create and edit course content. They cannot change prices, publish courses or see earnings.',
   manager:
-    'Managers run the profile with the owner: courses, prices, members and earnings. Payout settings stay with the owner.',
+    'Managers run the organisation with the owner: courses, prices, members and earnings. Payout settings stay with the owner.',
 }
 
 function invitationView(
@@ -62,11 +63,14 @@ function invitationView(
  * Managers, writers and the invitations that bring them in.
  *
  * The owner is not a member: it is a column on the profile, and only Support's recovery changes
- * it. Managers exist only on corporate profiles. Every function that changes something takes the
+ * it. Every function that changes something takes the
  * actor `requireProfile` resolved and checks the capability for the role involved.
  */
 export class MembersService {
-  constructor(private readonly deps: Deps) {}
+  private readonly plans: PlansService
+  constructor(private readonly deps: Deps) {
+    this.plans = new PlansService(deps)
+  }
 
   private hash(token: string): string {
     return hmacHex(this.deps.env.SESSION_SECRET, token)
@@ -81,7 +85,7 @@ export class MembersService {
       where: { id: profileId },
       with: { owner: true },
     })
-    if (!profile) throw errors.notFound('Profile')
+    if (!profile) throw errors.notFound('Organisation')
     return profile
   }
 
@@ -131,7 +135,7 @@ export class MembersService {
       )
     if ((sent?.count ?? 0) >= INVITATIONS_PER_WINDOW) {
       throw errors.tooMany(
-        `This profile has sent ${INVITATIONS_PER_WINDOW} invitations in the last 24 hours. Try again later.`,
+        `This organisation has sent ${INVITATIONS_PER_WINDOW} invitations in the last 24 hours. Try again later.`,
       )
     }
   }
@@ -162,6 +166,7 @@ export class MembersService {
         addedBy: nameOf(m.adder),
       })),
       invitations: invitations.map(invitationView),
+      seats: await this.plans.seats(profileId),
     }
   }
 
@@ -177,16 +182,19 @@ export class MembersService {
     const { db } = this.deps
     this.assertCanManage(actor, input.role)
     const profile = await this.profile(actor.profileId)
-    if (input.role === 'manager' && profile.type !== 'corporate') {
-      throw errors.conflict('managers_corporate_only', 'Only a company profile can have managers')
-    }
     const invitee = await db.query.users.findFirst({ where: { email: input.email } })
     if (invitee) {
       if (invitee.id === profile.ownerUserId) {
-        throw errors.conflict('already_owner', 'That address belongs to the owner of this profile')
+        throw errors.conflict(
+          'already_owner',
+          'That address belongs to the owner of this organisation',
+        )
       }
       if (await this.membership(profile.id, invitee.id)) {
-        throw errors.conflict('already_member', 'That person is already a member of this profile')
+        throw errors.conflict(
+          'already_member',
+          'That person is already a member of this organisation',
+        )
       }
     }
     await this.expireOverdue(profile.id)
@@ -242,6 +250,9 @@ export class MembersService {
               eq(s.profileInvitations.status, 'pending'),
             ),
           )
+      } else {
+        // A new invitation takes a seat on the plan; sending an open one again does not.
+        await this.plans.assertSeat(tx, profile.id)
       }
       // Two invitations to one address at the same moment: the index lets one through.
       const [row] = await tx
@@ -344,7 +355,6 @@ export class MembersService {
     const { invitation, status } = await this.byToken(token)
     return {
       profileName: invitation.profile.displayName,
-      profileType: invitation.profile.type,
       role: invitation.role,
       invitedByName: nameOf(invitation.inviter),
       expiresAt: invitation.expiresAt.toISOString(),
@@ -371,16 +381,13 @@ export class MembersService {
     }
     const profile = invitation.profile
     if (profile.status !== 'approved') {
-      throw errors.conflict('profile_not_approved', 'This profile cannot take new members')
+      throw errors.conflict('profile_not_approved', 'This organisation cannot take new members')
     }
     if (profile.ownerUserId === user.id) {
-      throw errors.conflict('already_owner', 'You are the owner of this profile')
+      throw errors.conflict('already_owner', 'You are the owner of this organisation')
     }
     if (await this.membership(profile.id, user.id)) {
-      throw errors.conflict('already_member', 'You are already a member of this profile')
-    }
-    if (invitation.role === 'manager' && profile.type !== 'corporate') {
-      throw errors.conflict('managers_corporate_only', 'Only a company profile can have managers')
+      throw errors.conflict('already_member', 'You are already a member of this organisation')
     }
 
     const sameAddress = user.email.toLowerCase() === invitation.email.toLowerCase()
@@ -478,13 +485,13 @@ export class MembersService {
     }
     const accepter = invitation.accepter
     if (accepter.id === profile.ownerUserId) {
-      throw errors.conflict('already_owner', 'That person is the owner of this profile')
+      throw errors.conflict('already_owner', 'That person is the owner of this organisation')
     }
     if (await this.membership(profile.id, accepter.id)) {
-      throw errors.conflict('already_member', 'That person is already a member of this profile')
-    }
-    if (invitation.role === 'manager' && profile.type !== 'corporate') {
-      throw errors.conflict('managers_corporate_only', 'Only a company profile can have managers')
+      throw errors.conflict(
+        'already_member',
+        'That person is already a member of this organisation',
+      )
     }
     await db.transaction(async (tx) => {
       const claimed = await tx
@@ -527,7 +534,7 @@ export class MembersService {
           `${nameOf(user) ?? 'The owner'} confirmed you as ${article(invitation.role)} of "${profile.displayName}" on Elevate Teach.`,
           WHAT_A_ROLE_DOES[invitation.role],
         ],
-        cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the profile' },
+        cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the organisation' },
       }),
     )
     return this.list(actor.profileId)
@@ -555,7 +562,7 @@ export class MembersService {
     if (actor.role === 'owner') {
       throw errors.conflict(
         'owner_cannot_leave',
-        'The owner cannot leave a profile. Contact Elevate Support to change the owner.',
+        'The owner cannot leave an organisation. Contact Elevate Support to change the owner.',
       )
     }
     // Staff act inside a profile without belonging to it, so there is nothing to leave.
@@ -580,8 +587,7 @@ export class MembersService {
   }
 
   /**
-   * Writer to manager, or manager to writer. The route lets only the owner in, and only a
-   * corporate profile has managers, so on a personal profile there is no role to change to.
+   * Writer to manager, or manager to writer. The route lets only the owner in.
    */
   async changeRole(
     user: SessionUser,
@@ -591,9 +597,6 @@ export class MembersService {
   ): Promise<MembersView> {
     const { db, env, mailer } = this.deps
     const profile = await this.profile(actor.profileId)
-    if (profile.type !== 'corporate') {
-      throw errors.conflict('managers_corporate_only', 'Only a company profile can have managers')
-    }
     const membership = await this.membership(profile.id, userId)
     if (!membership) throw errors.notFound('Member')
     if (membership.role !== role) {
@@ -622,7 +625,7 @@ export class MembersService {
             `${nameOf(user) ?? 'The owner'} changed your role on "${profile.displayName}" from ${membership.role} to ${role}.`,
             WHAT_A_ROLE_DOES[role],
           ],
-          cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the profile' },
+          cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the organisation' },
         }),
       )
     }

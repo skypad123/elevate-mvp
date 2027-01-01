@@ -16,7 +16,9 @@ import {
 import { usePortalAuth } from '@elevate/web-ui/portal'
 import { useErrorMessage, useT } from '@elevate/web-ui/preferences'
 import { ArrowRight, BookOpen, CreditCard, ExternalLink, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
 import { Link } from 'react-router'
+import { PayeeDialog } from '../components/payee-dialog'
 import { useClassSales } from '../lib/classes'
 import { useCourses } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
@@ -28,6 +30,7 @@ export function StripeCard() {
   const stripe = useStripeStatus()
   const links = useStripeLinks()
   const t = useT()
+  const [askPayee, setAskPayee] = useState(false)
   const status = stripe.data
   const canManage = can('stripe.links')
   // Once the profile has accepted the held-payout terms, Elevate times its payouts, not Stripe.
@@ -93,7 +96,8 @@ export function StripeCard() {
             variant="accent"
             icon={CreditCard}
             loading={links.busy || stripe.isPending}
-            onClick={links.connect}
+            // The first time, Stripe has to be told whether a person or a company is paid.
+            onClick={() => (status?.connected ? links.connect() : setAskPayee(true))}
           >
             {status?.connected ? t('payments.finishOnboarding') : t('stripe.connect')}
           </Button>
@@ -109,6 +113,15 @@ export function StripeCard() {
           <span className="text-small text-ink-secondary">{t('payments.verifying')}</span>
         ) : null}
       </div>
+      {/* Mounted only while open, so it starts from what is known about the organisation. */}
+      {askPayee ? (
+        <PayeeDialog
+          open
+          onClose={() => setAskPayee(false)}
+          busy={links.busy}
+          onContinue={(payee) => void links.connect(payee)}
+        />
+      ) : null}
     </Card>
   )
 }

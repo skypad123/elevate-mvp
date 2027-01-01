@@ -129,7 +129,6 @@ function PersonView({ person }: { person: PersonDetail }) {
                     <span className="min-w-0">
                       <span className="block truncate font-semibold">{profile.displayName}</span>
                       <span className="text-note text-ink-tertiary">
-                        {profile.type === 'corporate' ? 'Corporate' : 'Personal'} ·{' '}
                         {ROLE_ON_PROFILE[profile.role]}
                       </span>
                     </span>

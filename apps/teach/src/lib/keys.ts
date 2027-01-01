@@ -9,6 +9,8 @@ export const teachKeys = {
   courseEarnings: (profileId: string, courseId: string) =>
     ['teach', profileId, 'earnings', 'course', courseId] as const,
   reconciliation: (profileId: string) => ['teach', profileId, 'earnings', 'reconcile'] as const,
+  plan: (profileId: string) => ['teach', profileId, 'plan'] as const,
+  files: (profileId: string) => ['teach', profileId, 'files'] as const,
   members: (profileId: string) => ['teach', profileId, 'members'] as const,
 }
 

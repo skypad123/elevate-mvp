@@ -31,7 +31,21 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Nobody at Elevate vets a teaching profile or a course (ADR 017). Sending the form opens the profile
   (`approved`), and a course reaches `live` only through Teach's publish route (`course.publish`,
   `CoursesService.publish`), which needs the readiness checklist to pass. Nothing takes it back.
-- In Support a teaching profile is called an organisation. Support's own staff are managed in its
+- What people read is "organisation"; the code, database and routes say `profile`, and both mean the
+  same (ADR 018). No text says "profile" for it, except the held-payout terms, whose text is
+  versioned. An organisation is not a person's or a company's: nothing reads `profiles.type`. Who is
+  paid is asked once, when payments are set up (`payeeSchema`), and only then is there a
+  `legal_entities` row. A person may own several, and any of them can have managers.
+- Only `PlansService` writes `plans` and `subscriptions`, and only its `changeTo` moves an
+  organisation from one plan to another. A plan's status is never stored: it is `planStatus()` in
+  `packages/core/src/domain/plans.ts`. A limit refuses a new invitation (`assertSeat`, in the
+  transaction that adds it) or a new upload (`assertStorage`) and never takes anything away. Nobody
+  is charged for a plan. A new organisation gets its plan in the transaction that creates it
+  (`start`). `FilesService` lists an organisation's files and deletes one that nothing uses: a new
+  column or text that points at a media asset goes into its `inUse` (courses: `usedInCourses`).
+- Inside `db.transaction` use only `tx`. A query on `deps.db` there waits for a second connection
+  and hangs the API tests.
+- Support's own staff are managed in its
   Settings, by a `super_admin`; People lists everyone else.
 - Brand colour as text/icon is `text-brand-fg`; as a fill it is `bg-brand` + `text-brand-ink`.
   Never `text-brand`. The green is the learner app's. Teach is all blue and Support all
@@ -50,8 +64,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - New user preference = a field with a `.default()` in `packages/core/src/contracts/preferences.ts`
   plus a row in `PreferenceRows` (web) and the learner Profile card.
 - Translated pages (the whole learner app, navigation, Settings/Preferences/Profile, the Teach
-  dashboard and start page, the teaching-profile screens of Teach and Support, their sign-in and
-  verify pages, and Teach's personal application) have no English literals: a new string there is a key in that page's area (a learner screen's in a `learner*` area),
+  dashboard and start page, the organisation and plan screens of Teach and Support, and their sign-in and
+  verify pages) have no English literals: a new string there is a key in that page's area (a learner screen's in a `learner*` area),
   `packages/i18n/src/messages/areas/<area>.en.ts` and `<area>.zh.ts`. A message is a whole sentence;
   enum labels, plurals, sentences with links, dates, lists and error text (`useErrorMessage()`)
   follow the patterns in `docs/adr/008-*`. A page may map an `error.code` it knows to a message

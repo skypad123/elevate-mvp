@@ -1,4 +1,4 @@
-import type { StripeStatusView } from '@elevate/core'
+import type { Payee, StripeStatusView } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import type { Deps } from '../deps'
@@ -57,19 +57,69 @@ export class ConnectService {
       where: { id: profileId },
       with: { owner: true, payoutAccount: true },
     })
-    if (!profile) throw errors.notFound('Profile')
+    if (!profile) throw errors.notFound('Organisation')
     return profile
   }
 
   /**
+   * Who the account is for, asked once, before Stripe makes it: Stripe cannot turn a person's
+   * account into a company's. A company's details go on the organisation (`legal_entities`) in the
+   * same transaction. An organisation that gave them before ADR 018 need not give them again.
+   */
+  private async savePayee(
+    tx: Parameters<Parameters<Deps['db']['transaction']>[0]>[0],
+    profile: { id: string; legalEntityId: string | null },
+    payee: Payee | undefined,
+  ): Promise<PayoutAccountRow['businessType']> {
+    if (!payee) {
+      if (profile.legalEntityId) return 'company'
+      throw errors.conflict(
+        'payee_needed',
+        'Say first whether a person or a company is paid. Stripe asks for different details.',
+      )
+    }
+    if (payee.kind === 'individual') return 'individual'
+    const { uen, legalName, entityType } = payee
+    const inUse = errors.conflict(
+      'uen_in_use',
+      'Another organisation on Elevate already uses this UEN. Contact Elevate Support if that is your company.',
+    )
+    const holder = await tx.query.legalEntities.findFirst({
+      where: { uen },
+      columns: { id: true },
+    })
+    if (holder && holder.id !== profile.legalEntityId) throw inUse
+    if (profile.legalEntityId) {
+      await tx
+        .update(s.legalEntities)
+        .set({ uen, legalName, entityType })
+        .where(eq(s.legalEntities.id, profile.legalEntityId))
+      return 'company'
+    }
+    // Two forms with one UEN at the same moment: the unique index lets one through.
+    const [entity] = await tx
+      .insert(s.legalEntities)
+      .values({ uen, legalName, entityType })
+      .onConflictDoNothing()
+      .returning()
+    if (!entity) throw inUse
+    await tx
+      .update(s.profiles)
+      .set({ legalEntityId: entity.id })
+      .where(eq(s.profiles.id, profile.id))
+    return 'company'
+  }
+
+  /**
    * The profile's payout account, created on first use. A profile has one account and keeps it:
-   * asking again reuses it whatever its status.
+   * asking again reuses it whatever its status, and `payee` is then not looked at.
    *
    * Creation runs in one transaction: insert our row, create the Stripe account with our row's ID
    * in its metadata, then store Stripe's ID. If Stripe refuses, the row is rolled back.
    */
   private async ensureAccount(
     profileId: string,
+    payee?: Payee,
   ): Promise<PayoutAccountRow & { stripeAccountId: string }> {
     const { db, payments } = this.deps
     const profile = await this.loadProfile(profileId)
@@ -81,10 +131,7 @@ export class ConnectService {
         ? [existing]
         : await tx
             .insert(s.payoutAccounts)
-            .values({
-              profileId,
-              businessType: profile.type === 'corporate' ? 'company' : 'individual',
-            })
+            .values({ profileId, businessType: await this.savePayee(tx, profile, payee) })
             .returning()
       if (!row) throw new Error('failed to create payout account')
       const { accountId } = await payments.createConnectedAccount({
@@ -120,8 +167,8 @@ export class ConnectService {
         to: profile.owner.email,
         title:
           kind === 'onboarding'
-            ? 'Stripe onboarding was opened for your profile'
-            : 'The Stripe dashboard was opened for your profile',
+            ? 'Stripe onboarding was opened for your organisation'
+            : 'The Stripe dashboard was opened for your organisation',
         paragraphs: [
           `A link to ${
             kind === 'onboarding' ? 'Stripe onboarding' : 'the Stripe dashboard'
@@ -133,8 +180,23 @@ export class ConnectService {
     )
   }
 
-  async onboardingLink(actor: ProfileActor): Promise<{ url: string }> {
-    const account = await this.ensureAccount(actor.profileId)
+  async onboardingLink(actor: ProfileActor, payee?: Payee): Promise<{ url: string }> {
+    const had = (await this.loadProfile(actor.profileId)).payoutAccount?.stripeAccountId
+    const account = await this.ensureAccount(actor.profileId, payee)
+    if (!had) {
+      const company =
+        account.businessType === 'company' && payee?.kind === 'company'
+          ? { uen: payee.uen, legalName: payee.legalName, entityType: payee.entityType }
+          : {}
+      await recordAudit(this.deps, {
+        actorId: actor.userId,
+        action: 'payout_account.create',
+        entityType: 'payout_account',
+        entityId: account.id,
+        profileId: actor.profileId,
+        metadata: { businessType: account.businessType, ...company },
+      })
+    }
     const base = `${this.deps.env.TEACH_URL}/p/${actor.profileId}/stripe`
     const link = await this.deps.payments.createOnboardingLink({
       accountId: account.stripeAccountId,

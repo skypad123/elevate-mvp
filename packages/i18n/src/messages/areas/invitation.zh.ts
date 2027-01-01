@@ -15,19 +15,17 @@ export const invitationZh = {
     '该邀请已被撤销，或已被新的邀请取代。请查看收件箱中是否有较新的邮件，或请对方重新发送邀请。',
   'invitation.closed.accepted.title': '此邀请已被使用',
   'invitation.closed.accepted.body':
-    '如果是您本人使用的，可以在 Elevate Teach 中您的账户下找到该教学档案。',
+    '如果是您本人使用的，可以在 Elevate Teach 中您的账户下找到该机构。',
   'invitation.closed.awaiting_confirmation.title': '等待所有者确认',
   'invitation.closed.awaiting_confirmation.body':
-    '使用此邀请的邮箱地址与收到邀请的邮箱地址不同。已请该教学档案的所有者确认。',
+    '使用此邀请的邮箱地址与收到邀请的邮箱地址不同。已请该机构的所有者确认。',
   'invitation.goToTeach': '前往 Elevate Teach',
 
   'invitation.badge': '邀请',
   'invitation.join.manager': '以管理员身份加入 {profile}',
   'invitation.join.writer': '以撰稿人身份加入 {profile}',
-  'invitation.invitedBy.personal': '{name} 邀请您参与其在 Elevate 上的课程工作。',
-  'invitation.invitedBy.corporate': '{name} 邀请您参与这家公司在 Elevate 上的课程工作。',
-  'invitation.invitedBy.someone.personal': '有人邀请您参与其在 Elevate 上的课程工作。',
-  'invitation.invitedBy.someone.corporate': '有人邀请您参与这家公司在 Elevate 上的课程工作。',
+  'invitation.invitedBy': '{name} 邀请您参与该机构在 Elevate 上的课程工作。',
+  'invitation.invitedBy.someone': '您受邀参与该机构在 Elevate 上的课程工作。',
   'invitation.accept': '使用 {email} 接受邀请',
   'invitation.notYou': '不是您本人？请{signOut}，再用您想使用的邮箱地址登录。',
   'invitation.signInToAccept': '登录以接受邀请',

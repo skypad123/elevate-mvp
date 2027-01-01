@@ -1,9 +1,8 @@
 import { RequireAuth, RouteError, SignInPage, VerifyPage } from '@elevate/web-ui/portal'
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { api } from './lib/api'
 import { ProfileProvider } from './lib/profile'
-import { ApplyPage } from './routes/apply'
-import { CorporateApplyPage, CorporateReopenPage } from './routes/apply-corporate'
+import { ApplyPage, ReopenPage } from './routes/apply'
 import { CodeScreen } from './routes/classes/code-screen'
 import { ClassDetailPage } from './routes/classes/detail'
 import { ClassFormPage } from './routes/classes/form'
@@ -18,12 +17,13 @@ import { CourseEarningsPage, EarningsPage } from './routes/earnings'
 import { HomeRedirect, OnboardingLayout, ProfileGate, StartPage } from './routes/gate'
 import { InvitationPage } from './routes/invitation'
 import { MembersPage } from './routes/members'
+import { PlanPage } from './routes/plan'
 import { SettingsPage } from './routes/settings'
 import { StripeRefresh, StripeReturn } from './routes/stripe'
 
 /**
- * A few pages sit outside a profile: the home redirect, the start page for someone on no profile,
- * the forms that open a profile, and the page an invitation link opens (the invitee is not on the profile
+ * A few pages sit outside a profile: the home redirect, the start page for someone in no organisation,
+ * the form that opens one, and the page an invitation link opens (the invitee is not on the profile
  * yet, and may not be signed in).
  * Everything else is under `/p/:profileId`, so the profile a page acts on is always in its URL.
  */
@@ -61,7 +61,8 @@ export const router = createBrowserRouter([
         children: [
           { path: 'start', element: <StartPage /> },
           { path: 'apply', element: <ApplyPage /> },
-          { path: 'apply/company', element: <CorporateApplyPage /> },
+          // Links from when a company had a form of its own.
+          { path: 'apply/company', element: <Navigate to="/apply" replace /> },
         ],
       },
       {
@@ -75,8 +76,8 @@ export const router = createBrowserRouter([
         ),
         children: [
           { index: true, element: <Dashboard /> },
-          // The form of a company profile that is still closed (ADR 017).
-          { path: 'apply', element: <CorporateReopenPage /> },
+          // The form of an organisation that is still closed (ADR 017).
+          { path: 'apply', element: <ReopenPage /> },
           { path: 'courses', element: <CoursesPage /> },
           { path: 'courses/:id', element: <CourseBuilder /> },
           { path: 'courses/:id/changes', element: <CourseChangesPage /> },
@@ -91,6 +92,7 @@ export const router = createBrowserRouter([
           { path: 'earnings', element: <EarningsPage /> },
           { path: 'earnings/:courseId', element: <CourseEarningsPage /> },
           { path: 'members', element: <MembersPage /> },
+          { path: 'plan', element: <PlanPage /> },
           { path: 'settings', element: <SettingsPage /> },
           { path: 'stripe/return', element: <StripeReturn /> },
           { path: 'stripe/refresh', element: <StripeRefresh /> },

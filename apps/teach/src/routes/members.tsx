@@ -1,4 +1,11 @@
-import type { InvitationView, MembershipRole, MemberView, ProfileRole } from '@elevate/core'
+import {
+  fitsLimit,
+  type InvitationView,
+  type MembershipRole,
+  type MembersView,
+  type MemberView,
+  type ProfileRole,
+} from '@elevate/core'
 import {
   Badge,
   Button,
@@ -19,21 +26,22 @@ import {
   useToast,
   WithAside,
 } from '@elevate/web-ui'
-import { fieldErrors } from '@elevate/web-ui/portal'
+import { ApiError, fieldErrors } from '@elevate/web-ui/portal'
 import { fillSlots, useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
 import { MailPlus, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { type FormEvent, useState } from 'react'
+import { Link } from 'react-router'
 import { useMemberActions, useMembers } from '../lib/members'
 import { useCurrentProfile } from '../lib/profile'
 
 /**
  * Who is on the profile, and the invitations that have not been taken up yet. The owner and
- * managers manage writers; only the owner manages managers, and only a company profile has them.
+ * managers manage writers; only the owner manages managers.
  * Staff can read the page and change nothing.
  */
 export function MembersPage() {
-  const { profile, type, can } = useCurrentProfile()
+  const { profile, can, path } = useCurrentProfile()
   const canRead = can('members.read')
   const members = useMembers(canRead)
   const actions = useMemberActions()
@@ -47,8 +55,7 @@ export function MembersPage() {
 
   const canManage = (role: MembershipRole) =>
     can(role === 'manager' ? 'members.manageManagers' : 'members.manageWriters')
-  // Roles can change only where there are two of them: on a company profile, by the owner.
-  const canChangeRoles = type === 'corporate' && can('members.manageManagers')
+  const canChangeRoles = can('members.manageManagers')
 
   /**
    * Runs one action, shows what went wrong if it fails, and marks the row as busy meanwhile.
@@ -160,9 +167,11 @@ export function MembersPage() {
           <>
             {can('members.manageWriters') ? (
               <InviteCard
-                // A manager can invite writers only; a personal profile has no managers at all.
+                // A manager can invite writers only.
                 roles={canChangeRoles ? ['writer', 'manager'] : ['writer']}
                 onInvite={actions.invite}
+                seats={members.data?.seats}
+                planPath={path('/plan')}
               />
             ) : (
               <Card as="section">
@@ -175,7 +184,7 @@ export function MembersPage() {
             <Card as="section" className="space-y-3">
               <CardHeader title={t('members.roles.title')} />
               <RoleNote profileRole="owner" />
-              {type === 'corporate' ? <RoleNote profileRole="manager" /> : null}
+              <RoleNote profileRole="manager" />
               <RoleNote profileRole="writer" />
             </Card>
           </>
@@ -215,7 +224,6 @@ export function MembersPage() {
                   role: (
                     <span className="inline-flex flex-wrap items-center gap-2">
                       <Badge>{t(`profileRole.${m.role}`)}</Badge>
-                      {/* Roles change only where there are two: on a company, by the owner. */}
                       {canChangeRoles ? (
                         <Button
                           variant="ghost"
@@ -494,10 +502,15 @@ function invitationCells({
 function InviteCard({
   roles,
   onInvite,
+  seats,
+  planPath,
 }: {
   roles: MembershipRole[]
   onInvite: (email: string, role: MembershipRole) => Promise<unknown>
+  seats: MembersView['seats'] | undefined
+  planPath: string
 }) {
+  const full = !!seats && !fitsLimit(seats.limit, seats.used, 1)
   const { toast } = useToast()
   const t = useT()
   const errorMessage = useErrorMessage()
@@ -523,7 +536,10 @@ function InviteCard({
       toast({
         tone: 'danger',
         title: t('members.toast.inviteFailed'),
-        description: errorMessage(error),
+        description:
+          error instanceof ApiError && error.code === 'seat_limit'
+            ? t('plan.members.full')
+            : errorMessage(error),
       })
     } finally {
       setBusy(false)
@@ -533,6 +549,17 @@ function InviteCard({
   return (
     <Card as="section">
       <CardHeader title={t('members.invite.title')} description={t('members.invite.description')} />
+      {seats && seats.limit !== null ? (
+        <div className="mb-4 space-y-2 text-small">
+          <p className="font-semibold text-ink">
+            {t('plan.members.seats', { used: seats.used, limit: seats.limit })}
+          </p>
+          {full ? <p className="text-ink-secondary">{t('plan.members.full')}</p> : null}
+          <Link to={planPath} className="font-semibold text-brand-fg hover:underline">
+            {t('plan.see')}
+          </Link>
+        </div>
+      ) : null}
       <form onSubmit={submit} className="space-y-4">
         <Input
           label={t('common.email')}
@@ -568,7 +595,7 @@ function InviteCard({
             })}
           </p>
         )}
-        <Button type="submit" icon={MailPlus} loading={busy} className="w-full">
+        <Button type="submit" icon={MailPlus} loading={busy} disabled={full} className="w-full">
           {t('members.invite.submit')}
         </Button>
       </form>

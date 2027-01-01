@@ -23,7 +23,7 @@ import { type PeopleFilter, usePeople } from '../lib/queries'
 import { useUrlSearch } from '../lib/search'
 
 // Elevate's own staff are in Settings. Teachers are also found through Organisations: teaching
-// belongs to a profile, not to a person.
+// belongs to an organisation, not to a person.
 const TABS: Array<{ value: string; label: string; filter: PeopleFilter }> = [
   { value: 'all', label: 'Everyone', filter: { role: 'non_staff' } },
   { value: 'learners', label: 'Learners', filter: { role: 'learner' } },
@@ -107,7 +107,7 @@ export function People() {
                   {p.profiles.length === 0 ? (
                     <span className="text-ink-tertiary">—</span>
                   ) : (
-                    // Above the row's link, so each profile opens its own page.
+                    // Above the row's link, so each organisation opens its own page.
                     <span className="relative z-10 flex flex-wrap gap-x-2 gap-y-1">
                       {p.profiles.map((profile) => (
                         <Link

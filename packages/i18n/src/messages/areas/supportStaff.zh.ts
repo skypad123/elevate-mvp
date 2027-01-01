@@ -23,7 +23,7 @@ export const supportStaffZh = {
     '对方可以查找教学机构、用户和交易，更改课程网站的网址，以及记录法定名称核对结果。此项更改会记入审计日志。',
   'staff.change.superAdmin.title': '要将 {name} 设为超级管理员吗？',
   'staff.change.superAdmin.effect':
-    '除客服专员的权限外，对方还可以更改佣金、办理退款、管理员工、恢复档案所有者，并在任何教学档案中操作。此项更改会记入审计日志。',
+    '除客服专员的权限外，对方还可以更改佣金、办理退款、管理员工、恢复机构所有者，并在任何机构中操作。此项更改会记入审计日志。',
   'staff.change.confirm': '更改权限',
   'staff.remove.title': '要将 {name} 从员工中移除吗？',
   'staff.remove.effect':

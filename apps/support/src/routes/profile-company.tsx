@@ -27,7 +27,7 @@ import { type ReactNode, useState } from 'react'
 import { api } from '../lib/api'
 import { profileKeys, useNameCheck } from '../lib/queries'
 
-/** The registered company behind a corporate profile, as its owner stated it. */
+/** The registered company an organisation is paid as, as its owner stated it. */
 export function CompanyCard({ entity }: { entity: SupportLegalEntity }) {
   const t = useT()
   const formatDate = useFormatDate()

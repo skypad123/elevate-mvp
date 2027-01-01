@@ -1,5 +1,10 @@
-import type { MediaAssetView, MediaKind, UploadInstructions } from '@elevate/core'
-import { ACCEPTED_MIME } from '@elevate/core'
+import type {
+  MediaAssetView,
+  MediaKind,
+  StorageLimitDetails,
+  UploadInstructions,
+} from '@elevate/core'
+import { ACCEPTED_MIME, formatBytes } from '@elevate/core'
 import { fontStacks } from '@elevate/tokens'
 import MuxUploader from '@mux/mux-uploader-react'
 import {
@@ -15,7 +20,7 @@ import {
 } from 'lucide-react'
 import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/cn'
-import { type PortalApi, unwrap } from '../portal/api'
+import { ApiError, type PortalApi, unwrap } from '../portal/api'
 import { useErrorMessage } from '../preferences/errors'
 import { useT } from '../preferences/PreferencesProvider'
 import { Badge, statusTone } from './Badge'
@@ -34,8 +39,8 @@ export type MediaUploaderProps = {
   value: MediaAssetView | null
   onChange: (asset: MediaAssetView | null) => void
   /**
-   * The teaching profile the file belongs to. Set it for a profile's own media (course content,
-   * thumbnails, its avatar), so everyone on the profile can use the file; leave it out for a
+   * The organisation the file belongs to. Set it for an organisation's own media (course content,
+   * thumbnails, its picture), so everyone in it can use the file; leave it out for a
    * person's own files, such as a teaching sample sent with an application.
    */
   profileId?: string
@@ -175,6 +180,17 @@ export function MediaUploader({
         pendingFile.current = file
       }
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'storage_limit') {
+        const { usedBytes, limitBytes } = error.details as StorageLimitDetails
+        setPhase({
+          kind: 'error',
+          message: t('ui.upload.storageLimit', {
+            left: formatBytes(Math.max(0, limitBytes - usedBytes)),
+            limit: formatBytes(limitBytes),
+          }),
+        })
+        return
+      }
       setPhase({ kind: 'error', message: errorMessage(error) })
     }
   }

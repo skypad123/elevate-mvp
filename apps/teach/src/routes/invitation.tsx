@@ -107,10 +107,10 @@ export function InvitationPage() {
             </h1>
             <p className="text-body text-ink-secondary">
               {invitation.invitedByName
-                ? t(`invitation.invitedBy.${invitation.profileType}`, {
+                ? t('invitation.invitedBy', {
                     name: invitation.invitedByName,
                   })
-                : t(`invitation.invitedBy.someone.${invitation.profileType}`)}
+                : t('invitation.invitedBy.someone')}
             </p>
           </div>
           <p className="rounded-card border border-border bg-surface-muted px-4 py-3 text-small text-ink-secondary">

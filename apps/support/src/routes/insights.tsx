@@ -62,7 +62,7 @@ export function InsightsPage() {
         <StatCard
           label="Time to first payout"
           value={a.firstPayout.medianDays === null ? '—' : `${a.firstPayout.medianDays} days`}
-          hint={`Median from the profile opening · ${a.firstPayout.teachersPaid} profile${a.firstPayout.teachersPaid === 1 ? '' : 's'} paid`}
+          hint={`Median from the organisation opening · ${a.firstPayout.teachersPaid} organisation${a.firstPayout.teachersPaid === 1 ? '' : 's'} paid`}
         />
         <StatCard
           label="Drop-off lesson"

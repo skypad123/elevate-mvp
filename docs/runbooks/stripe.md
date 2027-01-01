@@ -109,7 +109,7 @@ Create two endpoints in Dashboard → Developers → Webhooks, both pointing at
 
 ## 7. Company accounts and the legal-name check
 
-- A corporate profile's payout account is created with `business_type: company`. It becomes
+- The payout account of an organisation that is paid as a company is created with `business_type: company`. It becomes
   `active` when Stripe allows charges, like a person's account. Support's check does not come
   first (ADR 017): it is there to stop a company whose names turn out not to match.
 - **The check** is on the profile's page in Support ("Legal-name check"): the name Stripe holds

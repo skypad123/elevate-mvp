@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import type { BankDisputeStatus } from '../domain/class-sales'
-import type { ProfileStatus, ProfileType } from '../domain/permissions'
+import type { ProfileStatus } from '../domain/permissions'
 import type { ProfileSummary } from './auth'
 import type { SeatRefundView } from './class-sales'
 import { emailSchema, roleSchema, uuidSchema } from './common'
 import type { MediaAssetView } from './media'
+import type { OrganisationPlanView } from './plans'
 import { siteSlugSchema } from './site'
 import type {
   CourseSummary,
@@ -32,7 +33,8 @@ export const peopleQuerySchema = z.object({
 export const profilesQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   status: z.enum(['applied', 'approved', 'rejected']).optional(),
-  type: z.enum(['personal', 'corporate']).optional(),
+  /** Only the organisations on this plan. */
+  planId: uuidSchema.optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 })
@@ -54,9 +56,10 @@ export type PersonDetail = PersonSummary & {
 
 export type SupportProfileSummary = {
   id: string
-  type: ProfileType
   status: ProfileStatus
   displayName: string
+  /** The plan it is on. */
+  plan: { id: string; name: string }
   /** The address of its course site. Null on a closed profile that never had one. */
   siteSlug: string | null
   ownerId: string
@@ -65,7 +68,7 @@ export type SupportProfileSummary = {
   commissionBps: number
   /** The profile has an active payout account that can take charges. */
   payable: boolean
-  /** Corporate profiles only: the company's UEN and legal name. */
+  /** The company it is paid as, when it is: its UEN and legal name. */
   uen: string | null
   legalName: string | null
   courseCount: number
@@ -94,7 +97,7 @@ export type SupportPayoutAccount = {
   nameMismatchAt: string | null
 }
 
-/** The company behind a corporate profile, as its owner stated it. */
+/** The company an organisation is paid as, as its owner stated it. */
 export type SupportLegalEntity = LegalEntityView & {
   id: string
   checkedBy: string | null
@@ -106,8 +109,10 @@ export type SupportProfileDetail = {
   profile: ProfileView
   courses: CourseSummary[]
   payoutAccounts: SupportPayoutAccount[]
-  /** Corporate profiles only. */
+  /** The company it is paid as; null when a person is paid, or nobody has said yet. */
   legalEntity: SupportLegalEntity | null
+  /** The plan it is on, what it uses of it, and the plans it can move to. */
+  plan: OrganisationPlanView
   /** Its managers and writers, and the invitations still waiting on someone. */
   members: MembersView
   /** Totals over every payment made to the profile's payout account. */
@@ -180,15 +185,15 @@ export const nameCheckSchema = z
 export type NameCheckDecision = z.infer<typeof nameCheckSchema>
 
 /**
- * Owner recovery, `super_admin` only. A personal profile's owner gets a new email address. A
- * corporate profile gets a new owner, on the company officer's written authorisation.
+ * Owner recovery, `super_admin` only, one of two ways. The owner stays and gets a new email
+ * address; or another person becomes the owner, on a written authorisation.
  */
 export const recoverOwnerSchema = z.union([
   z.object({ newEmail: emailSchema }).strict(),
   z
     .object({
       newOwnerUserId: uuidSchema,
-      /** The uploaded authorisation from an officer of the company. */
+      /** The uploaded authorisation: the owner's, or for a company one of its officers'. */
       authorisationMediaId: uuidSchema,
       /** False keeps the previous owner on the profile as a manager. */
       removePreviousOwner: z.boolean(),
