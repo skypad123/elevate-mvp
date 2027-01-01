@@ -20,6 +20,7 @@ import { Link } from 'react-router'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
+import { useEditSession } from '../lib/use-edit-session'
 import { wasPublished } from './course-state'
 
 type Tab = 'curriculum' | 'map' | 'details' | 'publish'
@@ -36,6 +37,7 @@ const TAB_FOR_CODE: Record<PublishProblem['code'], Tab | 'settings'> = {
   media_not_ready: 'curriculum',
   empty_text: 'curriculum',
   empty_quiz: 'curriculum',
+  incomplete_quiz: 'curriculum',
   prerequisites: 'map',
   stripe: 'settings',
 }
@@ -51,6 +53,9 @@ export function PublishPanel({
   const { path, can } = useCurrentProfile()
   const { track, pending } = useSaveTracker()
   const { toast } = useToast()
+  const { session, state } = useEditSession()
+  // Publishing under someone would end their turn with work unsaved, and the API refuses it.
+  const editor = state.phase === 'reading' && course.lock ? course.lock.name : null
   const [busy, setBusy] = useState(false)
   const { checklist } = course
   const again = wasPublished(course)
@@ -67,6 +72,14 @@ export function PublishPanel({
   async function publish() {
     setBusy(true)
     try {
+      if (!(await session.saveAll())) {
+        toast({
+          tone: 'danger',
+          title: 'Not published',
+          description: 'Something you changed did not save. Check it and publish again.',
+        })
+        return
+      }
       await track(actions.publishCourse())
       toast({
         tone: 'success',
@@ -118,15 +131,17 @@ export function PublishPanel({
                 icon={Send}
                 loading={busy}
                 // A save on its way belongs to what is published.
-                disabled={!checklist.ok || pending > 0}
+                disabled={!checklist.ok || pending > 0 || editor !== null}
                 onClick={publish}
               >
                 {again ? 'Publish changes' : 'Publish'}
               </Button>
               <p className="text-note text-ink-tertiary">
-                {again
-                  ? 'It goes back on your course site, and everyone enrolled gets the new version. Progress in a lesson or item you deleted is deleted with it.'
-                  : 'It goes on your course site at once. To change it later, unpublish it first.'}
+                {editor
+                  ? `${editor} is editing. Wait until they are done, or take over, to publish.`
+                  : again
+                    ? 'It goes back on your course site, and everyone enrolled gets the new version. Progress in a lesson or item you deleted is deleted with it.'
+                    : 'It goes on your course site at once. To change it later, unpublish it first.'}
               </p>
             </div>
           ) : (

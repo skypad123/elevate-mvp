@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
+import { useSaver } from '../lib/use-edit-session'
 
 /** The state's sentence. `pending`, which only a live course can be, adds "Make clip". */
 const STATE_SENTENCE: Record<CoursePreviewState, string> = {
@@ -69,7 +70,9 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
 
   // The video that supplies the starts: the one selected, or the default video.
   const startsVideo = mediaId ? videoOf(mediaId) : videos[0]
-  const changed = enabled !== preview.enabled || mediaId !== startMediaId || start !== startStart
+  // Turning it off saves only the switch, so a video or start that was picked before does not count.
+  const changed =
+    enabled !== preview.enabled || (enabled && (mediaId !== startMediaId || start !== startStart))
   const makeClip = preview.state === 'pending' && can('course.publish')
   const resolvedVideo = preview.resolved ? videoOf(preview.resolved.mediaId) : undefined
 
@@ -94,6 +97,10 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
       : { previewEnabled: false }
     void send(makeClip ? actions.makeClip : () => actions.updateCourse(patch))
   }
+  useSaver(() => {
+    if (changed && !makeClip && !busy) onPress()
+    return undefined
+  })
 
   return (
     <Card as="section" className="space-y-4">

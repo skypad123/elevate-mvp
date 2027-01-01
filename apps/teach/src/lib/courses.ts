@@ -13,6 +13,7 @@ import { useMemo } from 'react'
 import { api } from './api'
 import { courseKeys } from './keys'
 import { useCurrentProfile } from './profile'
+import { lockHeader, lostTo, useEditSession } from './use-edit-session'
 
 export { courseKeys }
 
@@ -39,14 +40,20 @@ export function useCourses() {
 export const stableId = (item: { id: string; sourceId: string | null }): string =>
   item.sourceId ?? item.id
 
+const FOLLOW_MS = 10_000
+
 /** The course as the builder edits it: the draft of an unpublished course, else the course. */
 export function useCourse(id: string) {
+  const { phase } = useEditSession().state
   const { profileId } = useCurrentProfile()
   return useQuery({
     queryKey: courseKeys.detail(profileId, id),
     queryFn: async () =>
       (await unwrap(await scoped.courses[':id'].$get({ param: { profileId, id } })))
         .course as CourseView,
+    // Someone who reads a draft follows the person who edits it.
+    refetchInterval: (query) =>
+      phase === 'reading' && query.state.data?.status === 'draft' ? FOLLOW_MS : false,
   })
 }
 
@@ -60,10 +67,13 @@ export function useCourseActions(courseId: string) {
   const { profileId } = useCurrentProfile()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const { session } = useEditSession()
   return useMemo(() => {
+    const sent = () => lockHeader(session.token)
     const apply = (result: { course: CourseView }) => {
       queryClient.setQueryData(courseKeys.detail(profileId, courseId), result.course)
       void queryClient.invalidateQueries({ queryKey: courseKeys.list(profileId) })
+      if (result.course.status !== 'draft') session.ended()
       return result.course
     }
     const run = async (
@@ -71,8 +81,11 @@ export function useCourseActions(courseId: string) {
       fn: () => Promise<{ course: CourseView }>,
     ): Promise<CourseView> => {
       try {
-        return apply(await fn())
+        return apply(await session.watch(fn()))
       } catch (error) {
+        // The page says that someone took over, and keeps what was typed: reading the course again
+        // could take the item away from under it.
+        if (lostTo(error) && session.state.phase === 'lost') throw error
         toast({ tone: 'danger', title: label, description: errorMessage(error) })
         // A step may have been saved before the failure; read the course again.
         void queryClient.invalidateQueries({ queryKey: courseKeys.detail(profileId, courseId) })
@@ -84,7 +97,7 @@ export function useCourseActions(courseId: string) {
     return {
       updateCourse: (patch: UpdateCourse) =>
         run('Could not save course', async () =>
-          unwrap(await scoped.courses[':id'].$patch({ param: course, json: patch })),
+          unwrap(await scoped.courses[':id'].$patch({ param: course, json: patch }, sent())),
         ),
       /**
        * Saves the course details and, when `priceCents` is given, the price. Price has its own
@@ -92,67 +105,85 @@ export function useCourseActions(courseId: string) {
        */
       saveDetails: (patch: UpdateCourse, priceCents: number | null) =>
         run('Could not save course', async () => {
-          const saved = await unwrap(
-            await scoped.courses[':id'].$patch({ param: course, json: patch }),
-          )
-          if (priceCents === null) return saved
+          const saved = Object.keys(patch).length
+            ? await unwrap(
+                await scoped.courses[':id'].$patch({ param: course, json: patch }, sent()),
+              )
+            : null
+          if (priceCents === null) {
+            if (!saved) throw new Error('there is nothing to save')
+            return saved
+          }
           return unwrap(
-            await scoped.courses[':id'].price.$put({ param: course, json: { priceCents } }),
+            await scoped.courses[':id'].price.$put({ param: course, json: { priceCents } }, sent()),
           )
         }),
       publishCourse: () =>
         run('Could not publish', async () =>
-          unwrap(await scoped.courses[':id'].publish.$post({ param: course })),
+          unwrap(await scoped.courses[':id'].publish.$post({ param: course }, sent())),
         ),
       unpublishCourse: () =>
         run('Could not unpublish', async () =>
-          unwrap(await scoped.courses[':id'].unpublish.$post({ param: course })),
+          unwrap(await scoped.courses[':id'].unpublish.$post({ param: course }, sent())),
         ),
       archiveCourse: () =>
         run('Could not archive', async () =>
-          unwrap(await scoped.courses[':id'].archive.$post({ param: course })),
+          unwrap(await scoped.courses[':id'].archive.$post({ param: course }, sent())),
         ),
       restoreCourse: () =>
         run('Could not restore', async () =>
-          unwrap(await scoped.courses[':id'].restore.$post({ param: course })),
+          unwrap(await scoped.courses[':id'].restore.$post({ param: course }, sent())),
         ),
       /** Tries again to make the hover-preview clip of a live course. */
       makeClip: () =>
         run('Could not make the clip', async () =>
-          unwrap(await scoped.courses[':id']['preview-clip'].$post({ param: course })),
+          unwrap(await scoped.courses[':id']['preview-clip'].$post({ param: course }, sent())),
         ),
       addLesson: (title = 'Untitled lesson') =>
         run('Could not add lesson', async () =>
-          unwrap(await scoped.courses[':id'].lessons.$post({ param: course, json: { title } })),
+          unwrap(
+            await scoped.courses[':id'].lessons.$post({ param: course, json: { title } }, sent()),
+          ),
         ),
       updateLesson: (lessonId: string, patch: { title?: string; summary?: string | null }) =>
         run('Could not save lesson', async () =>
-          unwrap(await scoped.lessons[':id'].$patch({ param: on(lessonId), json: patch })),
+          unwrap(await scoped.lessons[':id'].$patch({ param: on(lessonId), json: patch }, sent())),
         ),
       deleteLesson: (lessonId: string) =>
         run('Could not delete lesson', async () =>
-          unwrap(await scoped.lessons[':id'].$delete({ param: on(lessonId) })),
+          unwrap(await scoped.lessons[':id'].$delete({ param: on(lessonId) }, sent())),
         ),
       reorderLessons: (ids: string[]) =>
         run('Could not reorder', async () =>
-          unwrap(await scoped.courses[':id'].lessons.order.$put({ param: course, json: { ids } })),
+          unwrap(
+            await scoped.courses[':id'].lessons.order.$put(
+              { param: course, json: { ids } },
+              sent(),
+            ),
+          ),
         ),
       setPrerequisites: (lessonId: string, prerequisiteIds: string[]) =>
         run('Could not save prerequisites', async () =>
           unwrap(
-            await scoped.lessons[':id'].prerequisites.$put({
-              param: on(lessonId),
-              json: { prerequisiteIds },
-            }),
+            await scoped.lessons[':id'].prerequisites.$put(
+              {
+                param: on(lessonId),
+                json: { prerequisiteIds },
+              },
+              sent(),
+            ),
           ),
         ),
       addArtefact: (lessonId: string, type: 'video' | 'audio' | 'text' | 'quiz', title: string) =>
         run('Could not add content', async () =>
           unwrap(
-            await scoped.lessons[':id'].artefacts.$post({
-              param: on(lessonId),
-              json: { type, title },
-            }),
+            await scoped.lessons[':id'].artefacts.$post(
+              {
+                param: on(lessonId),
+                json: { type, title },
+              },
+              sent(),
+            ),
           ),
         ),
       updateArtefact: (
@@ -165,27 +196,34 @@ export function useCourseActions(courseId: string) {
         },
       ) =>
         run('Could not save content', async () =>
-          unwrap(await scoped.artefacts[':id'].$patch({ param: on(artefactId), json: patch })),
+          unwrap(
+            await scoped.artefacts[':id'].$patch({ param: on(artefactId), json: patch }, sent()),
+          ),
         ),
       deleteArtefact: (artefactId: string) =>
         run('Could not delete content', async () =>
-          unwrap(await scoped.artefacts[':id'].$delete({ param: on(artefactId) })),
+          unwrap(await scoped.artefacts[':id'].$delete({ param: on(artefactId) }, sent())),
         ),
       reorderArtefacts: (lessonId: string, ids: string[]) =>
         run('Could not reorder', async () =>
           unwrap(
-            await scoped.lessons[':id'].artefacts.order.$put({
-              param: on(lessonId),
-              json: { ids },
-            }),
+            await scoped.lessons[':id'].artefacts.order.$put(
+              {
+                param: on(lessonId),
+                json: { ids },
+              },
+              sent(),
+            ),
           ),
         ),
       saveQuiz: (artefactId: string, quiz: QuizDefinition) =>
         run('Could not save quiz', async () =>
-          unwrap(await scoped.artefacts[':id'].quiz.$put({ param: on(artefactId), json: quiz })),
+          unwrap(
+            await scoped.artefacts[':id'].quiz.$put({ param: on(artefactId), json: quiz }, sent()),
+          ),
         ),
     }
-  }, [profileId, courseId, queryClient, toast])
+  }, [profileId, courseId, queryClient, toast, session])
 }
 
 export type CourseActions = ReturnType<typeof useCourseActions>

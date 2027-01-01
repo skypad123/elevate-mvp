@@ -1,4 +1,4 @@
-import type { ArtefactView, CourseView, LessonView } from '@elevate/core'
+import type { ArtefactView, CourseView, LessonView, RichTextDoc } from '@elevate/core'
 import {
   Badge,
   Button,
@@ -19,7 +19,7 @@ import { api } from '../lib/api'
 import { type CourseActions, stableId, uploadInlineImage, useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
-import { useDebounced } from '../lib/use-debounced'
+import { useDebounced, useEditorKey, useSaver } from '../lib/use-edit-session'
 import { QuizEditor } from './quiz-editor'
 import { SortableList } from './sortable-list'
 
@@ -61,6 +61,8 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
   }, [course.lessons, lessonKey])
   const lesson = course.lessons.find((l) => stableId(l) === lessonKey) ?? null
   const artefact = lesson?.artefacts.find((a) => stableId(a) === artefactKey) ?? null
+  const lessonFieldsKey = useEditorKey(lesson ? stableId(lesson) : 'none', lesson)
+  const artefactEditorKey = useEditorKey(artefact ? stableId(artefact) : 'none', artefact)
 
   const addLesson = async () => {
     const next = await track(actions.addLesson(`Lesson ${course.lessons.length + 1}`))
@@ -166,7 +168,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
           <>
             <div className="space-y-3 border-b border-border p-4">
               <LessonFields
-                key={stableId(lesson)}
+                key={lessonFieldsKey}
                 lesson={lesson}
                 actions={actions}
                 locked={locked}
@@ -272,7 +274,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
       <Card className="min-w-0">
         {artefact ? (
           <ArtefactEditor
-            key={stableId(artefact)}
+            key={artefactEditorKey}
             artefact={artefact}
             actions={actions}
             locked={locked}
@@ -335,7 +337,12 @@ function LessonFields({
   const flush = useDebounced(() => {
     const patch = pending.current
     pending.current = {}
-    if (Object.keys(patch).length) void track(actions.updateLesson(lesson.id, patch))
+    if (Object.keys(patch).length === 0) return
+    return track(actions.updateLesson(lesson.id, patch)).catch((error) => {
+      // Both fields wait for the next save, unless they have been changed again.
+      pending.current = { ...patch, ...pending.current }
+      throw error
+    })
   }, 700)
   const queue = (patch: { title?: string; summary?: string | null }) => {
     pending.current = { ...pending.current, ...patch }
@@ -380,12 +387,18 @@ function ArtefactEditor({
   const { profileId } = useCurrentProfile()
   const [title, setTitle] = useState(artefact.title)
   const [quizSaving, setQuizSaving] = useState(false)
+  const flushText = useRef<(() => boolean) | null>(null)
+  // First, so that the text it emits is waiting when `saveContent` is flushed.
+  useSaver(() => flushText.current?.() ?? true)
   const saveTitle = useDebounced(
-    (value: string) => void track(actions.updateArtefact(artefact.id, { title: value })),
+    (value: string) => track(actions.updateArtefact(artefact.id, { title: value })),
     700,
   )
-  const saveContent = (doc: Parameters<typeof actions.updateArtefact>[1]['contentJson']) =>
-    void track(actions.updateArtefact(artefact.id, { contentJson: doc }))
+  // The editor waits for a pause in typing itself.
+  const saveContent = useDebounced(
+    (doc: RichTextDoc) => track(actions.updateArtefact(artefact.id, { contentJson: doc })),
+    0,
+  )
   const meta = ARTEFACT_META[artefact.type]
 
   return (
@@ -427,6 +440,7 @@ function ArtefactEditor({
           disabled={locked}
           placeholder="Write the lesson text. Headings, lists, links and images are supported."
           onChange={saveContent}
+          flushRef={flushText}
           onPickImage={() => uploadInlineImage(profileId)}
           minHeight={320}
         />

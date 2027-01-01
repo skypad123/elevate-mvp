@@ -4,7 +4,6 @@ import {
   formatSgd,
   parseSgdToCents,
   quote,
-  type RichTextDoc,
 } from '@elevate/core'
 import {
   Button,
@@ -17,11 +16,13 @@ import {
   RichTextEditor,
   Textarea,
 } from '@elevate/web-ui'
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { uploadInlineImage, useCourseActions } from '../lib/courses'
+import { type DetailsFields, detailsChanges, detailsOf } from '../lib/details-changes'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
+import { useEditSession, useSaver } from '../lib/use-edit-session'
 import { PreviewCard } from './preview-card'
 
 /** The course's own details and price. `locked` shows them and lets nothing be changed. */
@@ -31,13 +32,18 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
   const { profileId, profile, can } = useCurrentProfile()
   // Price has its own permission: staff can fix a course's details but not what it costs.
   const canSetPrice = can('course.setPrice')
-  const [title, setTitle] = useState(course.title)
-  const [summary, setSummary] = useState(course.summary ?? '')
-  const [category, setCategory] = useState(course.category)
-  const [price, setPrice] = useState((course.priceCents / 100).toFixed(2))
-  const [description, setDescription] = useState<RichTextDoc | null>(course.descriptionJson)
-  const [dirty, setDirty] = useState(false)
+  const { session } = useEditSession()
+  const [form, setForm] = useState(() => detailsOf(course))
+  const { title, summary, category, price, description } = form
+  const latest = useRef(form)
+  const flushDescription = useRef<(() => boolean) | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const change = (patch: Partial<DetailsFields>) => {
+    latest.current = { ...latest.current, ...patch }
+    setForm(latest.current)
+    session.touch()
+  }
 
   const priceCents = parseSgdToCents(price)
   const preview =
@@ -50,34 +56,33 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
         })
       : null
 
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    if (priceCents === null) return
-    setBusy(true)
-    try {
-      await track(
-        actions.saveDetails(
-          {
-            title: title.trim(),
-            summary: summary.trim() || null,
-            category: category as (typeof COURSE_CATEGORIES)[number]['slug'],
-            descriptionJson: description,
-          },
-          // The price goes to its own route, and only when it changed.
-          canSetPrice && priceCents !== course.priceCents ? priceCents : null,
-        ),
-      )
-      setDirty(false)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const unsaved = detailsChanges(course, form)
+  const dirty =
+    !locked &&
+    (unsaved.invalid || unsaved.priceCents !== null || Object.keys(unsaved.patch).length > 0)
 
-  const mark = () => setDirty(true)
+  /** Saves every field that changed and can be saved. False when one of them cannot be. */
+  const save = (): boolean => {
+    const described = flushDescription.current?.() ?? true
+    const { patch, priceCents: cents, invalid } = detailsChanges(course, latest.current)
+    // The price goes to its own route, and only when it changed.
+    const newPrice = canSetPrice ? cents : null
+    if (newPrice !== null || Object.keys(patch).length > 0) {
+      setBusy(true)
+      track(actions.saveDetails(patch, newPrice))
+        .catch(() => {}) // toasted by actions
+        .finally(() => setBusy(false))
+    }
+    return described && !invalid
+  }
+  useSaver(save)
 
   return (
     <form
-      onSubmit={save}
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault()
+        save()
+      }}
       className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_46rem]"
     >
       <div className="space-y-6">
@@ -93,19 +98,13 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
               disabled={locked}
               required
               minLength={3}
-              onChange={(e) => {
-                setTitle(e.target.value)
-                mark()
-              }}
+              onChange={(e) => change({ title: e.target.value })}
             />
             <NativeSelect
               label="Category"
               value={category}
               disabled={locked}
-              onChange={(e) => {
-                setCategory(e.target.value)
-                mark()
-              }}
+              onChange={(e) => change({ category: e.target.value })}
             >
               {COURSE_CATEGORIES.map((c) => (
                 <option key={c.slug} value={c.slug}>
@@ -121,10 +120,7 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
             maxLength={400}
             value={summary}
             disabled={locked}
-            onChange={(e) => {
-              setSummary(e.target.value)
-              mark()
-            }}
+            onChange={(e) => change({ summary: e.target.value })}
           />
           <div>
             <p className="mb-1.5 text-small-strong text-ink-secondary">Description</p>
@@ -132,10 +128,8 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
               value={description}
               disabled={locked}
               placeholder="Who is this for, what will they make or learn, what do they need?"
-              onChange={(doc) => {
-                setDescription(doc)
-                mark()
-              }}
+              onChange={(doc) => change({ description: doc })}
+              flushRef={flushDescription}
               onPickImage={() => uploadInlineImage(profileId)}
               minHeight={260}
             />
@@ -173,10 +167,7 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
                   : 'Only the owner or a manager can change the price.'
               }
               error={priceCents === null ? 'Enter a valid amount' : undefined}
-              onChange={(e) => {
-                setPrice(e.target.value)
-                mark()
-              }}
+              onChange={(e) => change({ price: e.target.value })}
             />
             {preview ? (
               <DescriptionList

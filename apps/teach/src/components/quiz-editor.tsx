@@ -1,7 +1,13 @@
-import { type QuizDefinition, type QuizDefinitionInput, quizDefinitionSchema } from '@elevate/core'
+import {
+  draftQuizSchema,
+  type QuizDefinition,
+  type QuizDefinitionInput,
+  quizDefinitionSchema,
+} from '@elevate/core'
 import { Badge, Button, Card, Input, Textarea } from '@elevate/web-ui'
 import { Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { useEditSession, useSaver } from '../lib/use-edit-session'
 
 const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -37,28 +43,49 @@ export function QuizEditor({
   const [dirty, setDirty] = useState(false)
   const [issues, setIssues] = useState<string[]>([])
 
+  const { session } = useEditSession()
+  // The quiz as it is now, and whether it was last saved like that. A save on its way is not sent
+  // again; one that failed is.
+  const latest = useRef(quiz)
+  const saved = useRef(quiz)
+
   const update = (patch: Partial<QuizDefinitionInput>) => {
-    setQuiz((q) => ({ ...q, ...patch }))
+    latest.current = { ...latest.current, ...patch }
+    setQuiz(latest.current)
     setDirty(true)
+    session.touch()
   }
   const updateQuestion = (
     index: number,
     patch: Partial<QuizDefinitionInput['questions'][number]>,
   ) => update({ questions: quiz.questions.map((q, i) => (i === index ? { ...q, ...patch } : q)) })
 
-  const save = async () => {
-    const parsed = quizDefinitionSchema.safeParse(quiz)
+  /** Saves the quiz as it is, finished or not. False when even a draft cannot hold it. */
+  const save = (): boolean => {
+    const now = latest.current
+    if (now === saved.current) return true
+    // A finished quiz is saved as it will be published, without spaces around its texts.
+    const finished = quizDefinitionSchema.safeParse(now)
+    const parsed = finished.success ? finished : draftQuizSchema.safeParse(now)
     if (!parsed.success) {
-      setIssues([
-        ...new Set(
-          parsed.error.issues.map((i) => `${describePath(i.path.map(String), quiz)}: ${i.message}`),
-        ),
-      ])
-      return
+      setIssues(describe(parsed.error.issues, now))
+      return false
     }
-    setIssues([])
-    await onSave(parsed.data)
-    setDirty(false)
+    const before = saved.current
+    saved.current = now
+    onSave(parsed.data).then(
+      () => setDirty(latest.current !== now),
+      () => {
+        if (saved.current === now) saved.current = before
+      },
+    )
+    return true
+  }
+  useSaver(save)
+
+  const onPress = () => {
+    const finished = quizDefinitionSchema.safeParse(latest.current)
+    if (save()) setIssues(finished.success ? [] : describe(finished.error.issues, latest.current))
   }
 
   return (
@@ -210,21 +237,29 @@ export function QuizEditor({
           ) : value?.questions.length ? (
             <span className="text-small text-success">Saved</span>
           ) : null}
-          <Button onClick={save} loading={saving} disabled={disabled || !dirty}>
+          <Button onClick={onPress} loading={saving} disabled={disabled || !dirty}>
             Save quiz
           </Button>
         </div>
       </div>
       {issues.length ? (
-        <ul className="list-disc space-y-1 rounded-card border border-danger bg-danger-tint p-4 pl-8 text-small text-danger">
-          {issues.map((i) => (
-            <li key={i}>{i}</li>
-          ))}
-        </ul>
+        <div className="space-y-2 rounded-card border border-warning bg-warning-tint p-4 text-small text-warning">
+          <p className="font-semibold">Finish these before you publish</p>
+          <ul className="list-disc space-y-1 pl-4">
+            {issues.map((i) => (
+              <li key={i}>{i}</li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   )
 }
+
+const describe = (
+  issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>,
+  quiz: QuizDefinitionInput,
+) => [...new Set(issues.map((i) => `${describePath(i.path.map(String), quiz)}: ${i.message}`))]
 
 function describePath(path: string[], quiz: QuizDefinitionInput): string {
   if (path[0] === 'questions' && path[1] !== undefined) {

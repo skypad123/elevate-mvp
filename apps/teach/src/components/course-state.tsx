@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
+import { useEditSession, useStartEditing } from '../lib/use-edit-session'
 
 type Move = 'unpublish' | 'archive' | 'restore'
 
@@ -24,6 +25,8 @@ export function CourseMoves({ course }: { course: CourseView }) {
   const actions = useCourseActions(course.id)
   const { track, pending } = useSaveTracker()
   const { toast } = useToast()
+  const { session } = useEditSession()
+  const start = useStartEditing(course.id)
   const [asked, setAsked] = useState<Exclude<Move, 'restore'> | null>(null)
   const [busy, setBusy] = useState<Move | null>(null)
   const mayMove = can('course.publish')
@@ -31,6 +34,14 @@ export function CourseMoves({ course }: { course: CourseView }) {
   async function move(to: Move, done: { title: string; description: string }) {
     setBusy(to)
     try {
+      if (to === 'archive' && !(await session.saveAll())) {
+        toast({
+          tone: 'danger',
+          title: 'Not archived',
+          description: 'Something you changed did not save. Check it and try again.',
+        })
+        return
+      }
       await track(
         to === 'unpublish'
           ? actions.unpublishCourse()
@@ -39,6 +50,8 @@ export function CourseMoves({ course }: { course: CourseView }) {
             : actions.restoreCourse(),
       )
       toast({ tone: 'success', ...done })
+      // They unpublished it to edit it.
+      if (to === 'unpublish') await start()
     } catch {
       // toasted by actions
     } finally {
