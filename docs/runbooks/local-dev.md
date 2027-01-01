@@ -27,9 +27,12 @@ Magic links are delivered to Mailpit (http://localhost:8025). Each email carries
 6-digit code (mobile). The seeded super admin can sign in to Elevate Support.
 
 The seed creates four demo teachers, each as an approved personal profile, and their courses. The
-profiles have no payout account, so their paid courses cannot be bought (checkout answers
-`teacher_not_payable`). To try a purchase, sign in to Teach as a demo teacher and connect Stripe,
-or follow `docs/runbooks/money-loop.md` with a new teacher.
+profiles have no payout account, so checkout on this machine skips the payment and enrols at once:
+the button reads "Enrol without paying (development)". That holds for any teacher who cannot be paid,
+and for every teacher while `STRIPE_SECRET_KEY` is empty; it needs `DEV_ENDPOINTS_ENABLED=true` (as in
+`.env.example`) and `NODE_ENV` left at `development`. Such an enrolment has no payment, so it shows in
+no earnings and gets no receipt. To try a real test purchase, connect Stripe as a demo teacher in
+Teach, or follow `docs/runbooks/money-loop.md` with a new teacher.
 
 It also makes `writer@example.com` a writer on the first demo profile (Mei Lin Tan,
 `meilin@example.com`). Sign in to Teach as the writer and edit one of that profile's live courses:
@@ -45,13 +48,19 @@ with a new address, then approve it and run the legal-name check in Support
 
 ## Ports
 
-| Service            | URL                              |
-| ------------------ | -------------------------------- |
-| API                | http://localhost:4400/api/health |
-| Learner (Expo web) | http://localhost:8081            |
-| Teach              | http://localhost:5173            |
-| Support            | http://localhost:5174            |
-| Mailpit            | http://localhost:8025            |
+| Service            | URL                               |
+| ------------------ | --------------------------------- |
+| API                | http://localhost:4400/api/health  |
+| Learner (Expo web) | http://mei-lin-tan.localhost:8081 |
+| Teach              | http://localhost:5173             |
+| Support            | http://localhost:5174             |
+| Mailpit            | http://localhost:8025             |
+
+Each teaching profile has its own course site ([ADR 016](../adr/016-course-sites.md)), so the learner
+app needs a name in front of `localhost`: `http://<address>.localhost:8081`. Browsers send every
+`*.localhost` name to this machine, so there is nothing to set up. The seed's addresses come from the
+demo names, such as `mei-lin-tan` and `kiln-and-co-studio`; Support shows each profile's. Plain
+`http://localhost:8081` shows the "no course site here" page.
 
 Hover previews need Mux. With the default local video driver no clip is made.
 
@@ -60,6 +69,10 @@ Hover previews need Mux. With the default local video driver no clip is made.
 Open the learner app in Expo Go from the Metro QR code. The app targets the API on the same host as
 Metro (port 4400) by default, so a phone on the same Wi-Fi works without configuration. To override,
 create `apps/learner/.env` with `EXPO_PUBLIC_API_URL=http://<lan-ip>:4400`.
+
+A phone has no `<address>.localhost`, so name the course site it should open in the same file:
+`EXPO_PUBLIC_SITE=mei-lin-tan`. The same setting covers a browser that opens the app by IP address.
+Restart Metro after changing it.
 
 ## Useful commands
 
@@ -81,7 +94,7 @@ without a native build as long as only Expo's bundled modules are used, which is
    rewrites `localhost` API URLs to the host that served the bundle, so nothing to configure.
 2. Scan the QR code with Expo Go. Sign in with the 6-digit code from the email (Mailpit at
    http://localhost:8025, or the real inbox).
-3. Explore → course → Enrol on a free course, or "Continue on web" for a paid one → My Learning →
+3. Courses → course → Enrol on a free course, or "Continue on web" for a paid one → My Learning →
    trail → lesson (video through `expo-video`, audio through `expo-audio`, text, quiz) → certificate
    (Download PDF opens the system browser; Share uses the native share sheet).
 4. Dark mode follows the system setting; the tab bar respects the home-indicator inset.

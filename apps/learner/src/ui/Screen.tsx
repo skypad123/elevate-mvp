@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react'
-import { ScrollView, type ScrollViewProps, useWindowDimensions, View } from 'react-native'
+import { ScrollView, type ScrollViewProps, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useBreakpoint } from '@/lib/responsive'
 import { useTheme } from '@/theme/ThemeProvider'
 
 export type ScreenProps = PropsWithChildren<{
@@ -22,8 +23,8 @@ export function Screen({
 }: ScreenProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
-  const gutter = width >= theme.breakpoints.md ? theme.space[8] : theme.space[4]
+  const { isMd } = useBreakpoint()
+  const gutter = isMd ? theme.space[8] : theme.space[4]
   const inner = {
     width: '100%' as const,
     maxWidth: maxWidth ?? theme.layout.contentMaxWidth,

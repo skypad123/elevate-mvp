@@ -1,5 +1,11 @@
 import type { Locale } from '@elevate/core'
-import { CLASS_SALES_TERMS_VERSION, codePeriod, REFUND_TERMS_VERSION } from '@elevate/core'
+import {
+  CLASS_SALES_TERMS_VERSION,
+  codePeriod,
+  REFUND_TERMS_VERSION,
+  SITE_HEADER,
+  siteUrl,
+} from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { createPgliteDb } from '@elevate/db/pglite'
 import { and, asc, eq, isNull } from 'drizzle-orm'
@@ -7,6 +13,7 @@ import { createApp } from '../../src/app'
 import type { Deps } from '../../src/deps'
 import { loadEnv } from '../../src/env'
 import { codesFor, newBlockSecret } from '../../src/lib/class-code'
+import { hmacHex } from '../../src/lib/crypto'
 import { silentLogger } from '../../src/lib/logger'
 import { FakeMailer } from '../../src/providers/mailer'
 import { FakePaymentsProvider, type PaymentsWebhookEvent } from '../../src/providers/payments'
@@ -50,13 +57,152 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
   }
   const app = createApp(deps)
 
+  const hash = (value: string) => hmacHex(env.SESSION_SECRET, value)
+  const UUID_IN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
+
+  /** The profile a learner route's path or body is about, or null when it names none. */
+  async function profileBehind(path: string, body: unknown): Promise<string | null> {
+    const at = path.replace(/^\/api/, '').split('?')[0] ?? ''
+    const id = UUID_IN.exec(at)?.[0]
+    const course = async (where: { id: string } | { slug: string }) =>
+      (await db.query.courses.findFirst({ where, columns: { profileId: true } }))?.profileId ?? null
+    if (at.startsWith('/catalog/courses/'))
+      return course({ slug: decodeURIComponent(at.slice('/catalog/courses/'.length)) })
+    if (at === '/checkout/quote') {
+      const { courseId } = (body ?? {}) as { courseId?: unknown }
+      return typeof courseId === 'string' && UUID_IN.test(courseId)
+        ? course({ id: courseId })
+        : null
+    }
+    if (at.startsWith('/checkout/sessions/')) {
+      const sessionId = decodeURIComponent(at.split('/')[3] ?? '')
+      const held = await db.query.enrollments.findFirst({
+        where: { stripeCheckoutSessionId: sessionId },
+        columns: { courseId: true },
+      })
+      const courseId = held?.courseId ?? payments.sessions.get(sessionId)?.metadata.courseId
+      return courseId ? course({ id: courseId }) : null
+    }
+    if (!id) return null
+    if (at.startsWith('/checkout/courses/')) return course({ id })
+    if (at.startsWith('/checkout/classes/')) {
+      const found = await db.query.classes.findFirst({ where: { id } })
+      return found?.profileId ?? null
+    }
+    if (at.startsWith('/me/classes/blocks/')) {
+      const found = await db.query.classBlocks.findFirst({ where: { id }, with: { class: true } })
+      return found?.class.profileId ?? null
+    }
+    if (at.startsWith('/me/classes/attendance/')) {
+      const found = await db.query.attendanceEvents.findFirst({
+        where: { id },
+        with: { class: true },
+      })
+      return found?.class.profileId ?? null
+    }
+    if (at.startsWith('/me/')) {
+      const found = await db.query.enrollments.findFirst({
+        where: { id },
+        columns: { courseId: true },
+      })
+      return found ? course({ id: found.courseId }) : null
+    }
+    return null
+  }
+
+  /** The first approved profile with a live course, else any approved one, else a fixture one. */
+  async function anySite(): Promise<{ id: string; siteSlug: string | null }> {
+    const approved = await db.query.profiles.findMany({
+      where: { status: 'approved' },
+      columns: { id: true, siteSlug: true },
+      with: { courses: { where: { status: 'live' }, columns: { id: true }, limit: 1 } },
+      orderBy: { appliedAt: 'asc', id: 'asc' },
+    })
+    const known = approved.find((p) => p.courses.length > 0) ?? approved[0]
+    if (known) return known
+    const { profile } = await createProfile('site-owner@fixture.test', {
+      displayName: 'Fixture Site',
+    })
+    return profile
+  }
+
+  /**
+   * The site a learner would be on for a request that names none. A learner session is moved to
+   * that site, as if they had signed in there: a person has one session per site.
+   */
+  async function rightSite(
+    method: string,
+    path: string,
+    body: unknown,
+    token?: string,
+  ): Promise<string | null> {
+    const session = token
+      ? await db.query.sessions.findFirst({ where: { tokenHash: hash(token) } })
+      : undefined
+    const learnerRoute = /^\/api\/(catalog|checkout|me\/enrollments|me\/classes)\b/.test(path)
+    let profileId = learnerRoute ? await profileBehind(path, body) : null
+    if (method === 'POST' && path === '/api/auth/verify') {
+      const input = (body ?? {}) as { token?: string; email?: string }
+      const link = input.token
+        ? await db.query.magicLinks.findFirst({ where: { tokenHash: hash(input.token) } })
+        : input.email
+          ? await db.query.magicLinks.findFirst({
+              where: { email: input.email },
+              orderBy: { createdAt: 'desc' },
+            })
+          : undefined
+      profileId = link?.profileId ?? null
+      if (!profileId) return null
+    }
+    const signsIn =
+      path === '/api/auth/magic-link' &&
+      (body as { audience?: string } | undefined)?.audience === 'learner'
+    if (!learnerRoute && !signsIn && !profileId) return null
+    if (!profileId && session?.userId && learnerRoute) {
+      const latest = await db.query.enrollments.findFirst({
+        where: { userId: session.userId },
+        orderBy: { createdAt: 'desc' },
+        with: { course: { columns: { profileId: true } } },
+      })
+      profileId = latest?.course.profileId ?? null
+    }
+    const profile = profileId
+      ? await db.query.profiles.findFirst({
+          where: { id: profileId },
+          columns: { id: true, siteSlug: true },
+        })
+      : await anySite()
+    if (!profile?.siteSlug) return null
+    if (session?.audience === 'learner' && session.profileId !== profile.id)
+      await db
+        .update(s.sessions)
+        .set({ profileId: profile.id })
+        .where(eq(s.sessions.id, session.id))
+    return profile.siteSlug
+  }
+
   // biome-ignore lint/suspicious/noExplicitAny: test helper returns loosely typed JSON on purpose
   async function api<T = any>(
     method: string,
     path: string,
-    options: { body?: unknown; token?: string; headers?: Record<string, string> } = {},
+    options: {
+      body?: unknown
+      token?: string
+      headers?: Record<string, string>
+      /**
+       * The course site the request comes from, by its address; null sends none. Left out, a
+       * learner request is sent from the site of the profile it is about (`rightSite`), so a
+       * test that is not about sites reads as before. A test of what a site shows names one.
+       */
+      site?: string | null
+    } = {},
   ): Promise<ApiResponse<T>> {
     const headers: Record<string, string> = { ...options.headers }
+    const site =
+      options.site === undefined
+        ? await rightSite(method, path, options.body, options.token)
+        : options.site
+    if (site) headers[SITE_HEADER] = site
     if (options.body !== undefined) headers['content-type'] = 'application/json'
     if (options.token) headers.authorization = `Bearer ${options.token}`
     const res = await app.request(path, {
@@ -74,20 +220,25 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     return { status: res.status, body: body as T, res }
   }
 
-  /** Signs in by code. `opts` is the device's language, sent as the learner app sends it. */
+  /**
+   * Signs in by code. `opts` is the device's language, sent as the learner app sends it, and the
+   * course site to sign in on, by its address.
+   */
   async function signIn(
     email: string,
     audience: 'learner' | 'teach' | 'support' = 'learner',
-    opts: { locale?: Locale; localeChosen?: boolean } = {},
+    opts: { locale?: Locale; localeChosen?: boolean; site?: string } = {},
   ) {
     const requested = await api('POST', '/api/auth/magic-link', {
       body: { email, audience, locale: opts.locale },
+      site: opts.site,
     })
     if (requested.status !== 200)
       throw new Error(`magic link request failed: ${JSON.stringify(requested.body)}`)
     const code = requested.body.dev.code as string
     const verified = await api('POST', '/api/auth/verify', {
       body: { email, code, locale: opts.locale, localeChosen: opts.localeChosen },
+      site: opts.site,
     })
     return {
       status: verified.status,
@@ -165,6 +316,8 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       type?: 'personal' | 'corporate'
       status?: 'applied' | 'approved' | 'rejected'
       payable?: boolean
+      /** The course site's address; made up when left out, and none before approval. */
+      siteSlug?: string
     } = {},
   ) {
     const user = await ensureUser(email)
@@ -196,6 +349,8 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
         ownerUserId: user.id,
         displayName,
         legalEntityId,
+        siteSlug:
+          options.siteSlug ?? (status === 'approved' ? `fixture-site-${++siteCounter}` : null),
         status,
         reviewedAt: status === 'applied' ? null : clock,
       })
@@ -223,6 +378,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     return enrollment
   }
 
+  let siteCounter = 0
   let courseCounter = 0
   let companyCounter = 0
   let videoCounter = 0
@@ -729,6 +885,12 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     optIn,
     buySeat,
     learnerToken,
+    /** Where a profile's learners are sent, as emails and checkout build it. */
+    siteOf: async (profileId: string) => {
+      const found = await db.query.profiles.findFirst({ where: { id: profileId } })
+      if (!found?.siteSlug) throw new Error(`no site for ${profileId}`)
+      return siteUrl(env.LEARNER_URL, found.siteSlug)
+    },
     stripeWebhook,
     now: () => clock,
     setClock: (date: Date) => {

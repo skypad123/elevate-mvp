@@ -5,12 +5,14 @@ import { ArrowRight, MailCheck } from 'lucide-react-native'
 import { useState } from 'react'
 import { Platform, View } from 'react-native'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
+import { PoweredBy } from '@/components/PoweredBy'
+import { SiteBrand } from '@/components/SiteBrand'
 import { api } from '@/lib/api'
 import { unwrap, useErrorMessage } from '@/lib/api-error'
 import { usePreferences } from '@/lib/preferences'
 import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Button, Card, CodeInput, Input, Logo, Screen, Text } from '@/ui'
+import { Button, Card, CodeInput, Input, Screen, Text } from '@/ui'
 
 type Step = { kind: 'email' } | { kind: 'code'; email: string }
 /** Kept as data and worded at render, so a language switch rewords a shown error. */
@@ -90,7 +92,7 @@ export default function SignIn() {
   return (
     <Screen maxWidth={520} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
       <View style={{ gap: theme.space[6] }}>
-        <Logo size="lg" />
+        <SiteBrand size="lg" />
         <LanguageSwitch />
         {step.kind === 'email' ? (
           <Card style={{ gap: theme.space[5] }}>
@@ -190,6 +192,7 @@ export default function SignIn() {
         <Link href="/" asChild>
           <Button label={t('learnerAuth.browse')} variant="ghost" />
         </Link>
+        <PoweredBy />
       </View>
     </Screen>
   )

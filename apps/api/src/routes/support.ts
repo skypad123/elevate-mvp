@@ -1,4 +1,5 @@
 import {
+  approveProfileSchema,
   clearReviewSchema,
   commissionSchema,
   correctionSchema,
@@ -12,8 +13,8 @@ import {
   refundRowActionSchema,
   refundSchema,
   rejectSchema,
-  reviewNoteSchema,
   type SupportFeatures,
+  setSiteSlugSchema,
   supportClassSearchSchema,
   transactionsQuerySchema,
 } from '@elevate/core'
@@ -95,14 +96,19 @@ export const supportRoutes = (deps: Deps) => {
         const detail = await profiles.detail(c.req.param('id'))
         return c.json(detail, 200)
       })
-      .post('/profiles/:id/approve', profileId, validate('json', reviewNoteSchema), async (c) => {
-        const profile = await profiles.approve(
-          ensureUser(c.get('user')),
-          c.req.param('id'),
-          c.req.valid('json').note,
-        )
-        return c.json({ profile }, 200)
-      })
+      .post(
+        '/profiles/:id/approve',
+        profileId,
+        validate('json', approveProfileSchema),
+        async (c) => {
+          const profile = await profiles.approve(
+            ensureUser(c.get('user')),
+            c.req.param('id'),
+            c.req.valid('json'),
+          )
+          return c.json({ profile }, 200)
+        },
+      )
       .post('/profiles/:id/reject', profileId, validate('json', rejectSchema), async (c) => {
         const profile = await profiles.reject(
           ensureUser(c.get('user')),
@@ -111,6 +117,20 @@ export const supportRoutes = (deps: Deps) => {
         )
         return c.json({ profile }, 200)
       })
+      // The address of the course site. Any Support staff can change it, like the review.
+      .patch(
+        '/profiles/:id/site-address',
+        profileId,
+        validate('json', setSiteSlugSchema),
+        async (c) => {
+          const profile = await profiles.setSiteSlug(
+            ensureUser(c.get('user')),
+            c.req.param('id'),
+            c.req.valid('json').siteSlug,
+          )
+          return c.json({ profile }, 200)
+        },
+      )
       .patch(
         '/profiles/:id/commission',
         requireRole('super_admin'),

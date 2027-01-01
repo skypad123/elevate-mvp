@@ -56,6 +56,7 @@ const view = (overrides: Partial<ClassForSale> = {}, version = '2026-12'): Class
   courseTitle: 'Wheel throwing',
   quote: {
     quote,
+    paymentSkipped: false,
     promo: null,
     course: {
       id: 'course-1',
@@ -176,6 +177,21 @@ describe('class checkout', () => {
     await waitFor(() => expect(postCheckout).toHaveBeenCalledTimes(1))
     expect(postCheckout.mock.calls[0]?.[0]).toMatchObject({ param: { classId: CLASS_ID } })
     expect(sent()).toEqual({ locale: 'en', termsVersion: '2026-12' })
+    expect(await screen.findByText('Class screen')).toBeTruthy()
+  })
+
+  it('says so when a development copy skips the payment, and books at once', async () => {
+    await signIn()
+    const skipped = view()
+    getCheckout.mockResolvedValue(
+      jsonResponse({ ...skipped, quote: { ...skipped.quote, paymentSkipped: true } }),
+    )
+    await renderCheckout()
+    expect(await screen.findByText('Enrol without paying (development)')).toBeTruthy()
+    expect(screen.getByText(/^Stripe is not connected here/)).toBeTruthy()
+    expect(screen.queryByText('Pay S$500.00 with Stripe')).toBeNull()
+    postCheckout.mockResolvedValue(jsonResponse({ kind: 'enrolled', enrollmentId: ENROLLMENT_ID }))
+    await fireEvent.press(screen.getByTestId('class-checkout-pay'))
     expect(await screen.findByText('Class screen')).toBeTruthy()
   })
 

@@ -1,5 +1,6 @@
 import {
   ANALYTICS_EVENTS,
+  type ApproveProfile,
   type CorporateApplication,
   type Page,
   type PersonalApplication,
@@ -8,7 +9,11 @@ import {
   type SupportPayoutAccount,
   type SupportProfileDetail,
   type SupportProfileSummary,
+  siteSlugProblem,
+  siteUrl,
+  suggestSiteSlug,
   type UpdateProfile,
+  withSuffix,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { and, EmptyFilter, eq, exists, ilike, or, type SQL, sql } from 'drizzle-orm'
@@ -32,13 +37,20 @@ type ProfileWithRelations = ProfileRow & {
   owner: typeof s.users.$inferSelect
   payoutAccount: PayoutAccountRow | null
   avatar: MediaAssetRow | null
+  logo: MediaAssetRow | null
   legalEntity: LegalEntityRow | null
 }
 
 /** The teaching part of an application: the same fields for a person and for a company. */
 type TeachingFields = Pick<
   PersonalApplication,
-  'displayName' | 'headline' | 'bio' | 'credentials' | 'teachingSampleUrl' | 'teachingSampleMediaId'
+  | 'displayName'
+  | 'headline'
+  | 'bio'
+  | 'credentials'
+  | 'teachingSampleUrl'
+  | 'teachingSampleMediaId'
+  | 'siteSlug'
 >
 
 export type ProfilesQuery = {
@@ -117,7 +129,7 @@ export class ProfilesService {
   private async load(profileId: string): Promise<ProfileWithRelations> {
     const profile = await this.deps.db.query.profiles.findFirst({
       where: { id: profileId },
-      with: { owner: true, payoutAccount: true, avatar: true, legalEntity: true },
+      with: { owner: true, payoutAccount: true, avatar: true, logo: true, legalEntity: true },
     })
     if (!profile) throw errors.notFound('Profile')
     return profile
@@ -133,6 +145,11 @@ export class ProfilesService {
       type: profile.type,
       status: profile.status,
       displayName: profile.displayName,
+      siteSlug: profile.siteSlug,
+      siteUrl:
+        profile.status === 'approved' && profile.siteSlug
+          ? siteUrl(this.deps.env.LEARNER_URL, profile.siteSlug)
+          : null,
       headline: profile.headline,
       bio: profile.bio,
       credentials: profile.credentials,
@@ -140,6 +157,8 @@ export class ProfilesService {
       teachingSampleMediaId: profile.teachingSampleMediaId,
       avatarMediaId: profile.avatarMediaId,
       avatarUrl: await this.media.publicUrl(profile.avatar),
+      logoMediaId: profile.logoMediaId,
+      logoUrl: await this.media.publicUrl(profile.logo),
       reviewNote: profile.reviewNote,
       commissionBps: profile.commissionBps,
       payout: account
@@ -184,7 +203,7 @@ export class ProfilesService {
     })
     if (existing?.status === 'approved')
       throw errors.conflict('profile_exists', 'You already have an approved teaching profile')
-    const values = await this.applicationValues(user, input)
+    const values = await this.applicationValues(user, input, existing?.id)
     let profileId: string
     if (existing) {
       await db.update(s.profiles).set(values).where(eq(s.profiles.id, existing.id))
@@ -226,13 +245,15 @@ export class ProfilesService {
   }
 
   /** What an application writes to the profile: the teaching fields, and "waiting for review". */
-  private async applicationValues(user: SessionUser, input: TeachingFields) {
+  private async applicationValues(user: SessionUser, input: TeachingFields, profileId?: string) {
     if (input.teachingSampleMediaId) {
       const asset = await this.media.getOwnedReadyAsset(user, input.teachingSampleMediaId)
       if (asset.kind !== 'video' && asset.kind !== 'document')
         throw errors.badRequest('wrong_kind', 'Teaching samples must be a video or a PDF')
     }
+    if (input.siteSlug) await this.assertSiteSlugFree(input.siteSlug, profileId)
     return {
+      ...(input.siteSlug ? { siteSlug: input.siteSlug } : {}),
       displayName: input.displayName,
       headline: input.headline,
       bio: input.bio,
@@ -245,6 +266,45 @@ export class ProfilesService {
       reviewedBy: null,
       appliedAt: this.deps.now(),
     }
+  }
+
+  /** The database holds each address once; this says so in words before it refuses. */
+  private async assertSiteSlugFree(siteSlug: string, exceptProfileId?: string): Promise<void> {
+    const holder = await this.deps.db.query.profiles.findFirst({
+      where: { siteSlug },
+      columns: { id: true },
+    })
+    if (holder && holder.id !== exceptProfileId)
+      throw errors.conflict('site_address_taken', 'Another profile already has that address')
+  }
+
+  /**
+   * The address a profile is approved with: the one Support typed, else the one it asked for,
+   * else its name, numbered when another profile has it. A name that gives no address (one
+   * written only in Chinese) needs Support to type one.
+   */
+  private async siteSlugForApproval(profile: ProfileRow, typed?: string): Promise<string> {
+    const chosen = typed ?? profile.siteSlug
+    if (chosen) {
+      await this.assertSiteSlugFree(chosen, profile.id)
+      return chosen
+    }
+    const base = suggestSiteSlug(profile.displayName)
+    if (!base)
+      throw errors.conflict(
+        'site_address_needed',
+        'Choose an address for this profile’s course site before you approve it',
+      )
+    for (let n = 1; n < 100; n++) {
+      const siteSlug = withSuffix(base.slice(0, 36), n)
+      if (siteSlugProblem(siteSlug)) continue
+      const holder = await this.deps.db.query.profiles.findFirst({
+        where: { siteSlug },
+        columns: { id: true },
+      })
+      if (!holder) return siteSlug
+    }
+    throw errors.conflict('site_address_needed', 'Choose an address for this profile’s course site')
   }
 
   private async sendCorporateReceived(
@@ -341,7 +401,7 @@ export class ProfilesService {
     if (profile.status === 'approved') {
       throw errors.conflict('already_approved', 'This company profile is already approved')
     }
-    const values = await this.applicationValues(user, input)
+    const values = await this.applicationValues(user, input, profile.id)
     await this.entities.assertUenFree(input.uen, entity.id)
     if (input.registryDocumentMediaId !== entity.registryDocumentMediaId) {
       await this.entities.assertRegistryDocument(user, input.registryDocumentMediaId)
@@ -384,15 +444,12 @@ export class ProfilesService {
     if (patch.displayName !== undefined) values.displayName = patch.displayName
     if (patch.headline !== undefined) values.headline = patch.headline
     if (patch.bio !== undefined) values.bio = patch.bio
-    if (patch.avatarMediaId !== undefined) {
+    for (const key of ['avatarMediaId', 'logoMediaId'] as const) {
+      const id = patch[key]
+      if (id === undefined) continue
       // The picture is the profile's own file, like its course media.
-      if (patch.avatarMediaId) {
-        await this.media.getProfileAsset(profile.id, patch.avatarMediaId, {
-          ready: true,
-          kind: 'image',
-        })
-      }
-      values.avatarMediaId = patch.avatarMediaId
+      if (id) await this.media.getProfileAsset(profile.id, id, { ready: true, kind: 'image' })
+      values[key] = id
     }
     if (Object.keys(values).length > 0)
       await db.update(s.profiles).set(values).where(eq(s.profiles.id, profile.id))
@@ -472,6 +529,7 @@ export class ProfilesService {
         type: p.type,
         status: p.status,
         displayName: p.displayName,
+        siteSlug: p.siteSlug,
         ownerId: p.owner.id,
         ownerEmail: p.owner.email,
         ownerName: p.owner.name,
@@ -506,11 +564,17 @@ export class ProfilesService {
     }
   }
 
-  async approve(staff: SessionUser, profileId: string, note?: string): Promise<ProfileView> {
+  async approve(
+    staff: SessionUser,
+    profileId: string,
+    { note, siteSlug: typed }: ApproveProfile = {},
+  ): Promise<ProfileView> {
     const { db, env, mailer } = this.deps
     const profile = await this.load(profileId)
     if (profile.status === 'approved')
       throw errors.conflict('already_approved', 'This profile is already approved')
+    const siteSlug = await this.siteSlugForApproval(profile, typed)
+    const site = siteUrl(env.LEARNER_URL, siteSlug)
     const now = this.deps.now()
     const entity = profile.legalEntity
     // One review covers the teaching and, for a company, the company: approving the profile
@@ -520,6 +584,7 @@ export class ProfilesService {
         .update(s.profiles)
         .set({
           status: 'approved',
+          siteSlug,
           reviewNote: note ?? null,
           reviewedAt: now,
           reviewedBy: staff.id,
@@ -545,6 +610,7 @@ export class ProfilesService {
       profileId,
       metadata: {
         note: note ?? null,
+        siteSlug,
         ...(entity ? { uen: entity.uen, legalName: entity.legalName } : {}),
       },
     })
@@ -562,6 +628,7 @@ export class ProfilesService {
           entity
             ? `Next: connect a Stripe account in the name of ${entity.legalName}, the company we approved. When Stripe has finished, we check that the legal name on that account matches the company, and then you can build courses and learners can pay for them.`
             : 'Next: connect your Stripe account so learners can pay you, then build your first course. Courses go live after a quick review by our team.',
+          `Your course site is ${site}. Learners will find your live courses there, and only yours.`,
         ],
         cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'Open Elevate Teach' },
       }),
@@ -579,7 +646,14 @@ export class ProfilesService {
     await db.transaction(async (tx) => {
       await tx
         .update(s.profiles)
-        .set({ status: 'rejected', reviewNote: reason, reviewedAt: now, reviewedBy: staff.id })
+        // A refused application holds no address, so nobody can keep a name by applying for it.
+        .set({
+          status: 'rejected',
+          siteSlug: null,
+          reviewNote: reason,
+          reviewedAt: now,
+          reviewedBy: staff.id,
+        })
         .where(eq(s.profiles.id, profileId))
       if (entity) {
         await tx
@@ -613,6 +687,28 @@ export class ProfilesService {
         cta: { href: `${env.TEACH_URL}/p/${profileId}`, label: 'Update application' },
       }),
     )
+    return this.toView(await this.load(profileId), false)
+  }
+
+  /**
+   * Moves an approved profile's course site to another address. Only Support does this, because
+   * the old address stops working at once: links already sent, printed or shared are dead, and
+   * its learners sign in again at the new one. Their enrollments stay as they are.
+   */
+  async setSiteSlug(staff: SessionUser, profileId: string, siteSlug: string): Promise<ProfileView> {
+    const profile = await this.load(profileId)
+    if (profile.siteSlug !== siteSlug) {
+      await this.assertSiteSlugFree(siteSlug, profileId)
+      await this.deps.db.update(s.profiles).set({ siteSlug }).where(eq(s.profiles.id, profileId))
+      await recordAudit(this.deps, {
+        actorId: staff.id,
+        action: 'profile.site_address',
+        entityType: 'profile',
+        entityId: profileId,
+        profileId,
+        metadata: { from: profile.siteSlug, to: siteSlug },
+      })
+    }
     return this.toView(await this.load(profileId), false)
   }
 

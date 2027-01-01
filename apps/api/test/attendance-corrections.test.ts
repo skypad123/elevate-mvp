@@ -169,7 +169,7 @@ describe('marking by hand', () => {
     expect(sent[0]?.text).toContain(translate('zh', 'email.manualMark.dispute', { date }))
     // a disputed mark never counts for the class certificate (S13)
     expect(sent[0]?.text).toContain(translate('zh', 'email.manualMark.certificate'))
-    expect(sent[0]?.text).toContain(`http://learner.test/class/${absent.enrollment.id}`)
+    expect(sent[0]?.text).toContain(`${await t.siteOf(profileId)}/class/${absent.enrollment.id}`)
   })
 
   it('marks a learner who has not arrived, and refuses one who is present', async () => {

@@ -10,8 +10,7 @@
       "channel": "staging",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.staging.elevatelearn.app",
-        "EXPO_PUBLIC_WEB_URL": "https://staging.elevatelearn.app",
-        "EXPO_PUBLIC_TEACH_URL": "https://teach.staging.elevatelearn.app"
+        "EXPO_PUBLIC_WEB_URL": "https://staging.elevatelearn.app"
       }
     },
     "production": {
@@ -19,8 +18,7 @@
       "channel": "production",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://api.elevatelearn.app",
-        "EXPO_PUBLIC_WEB_URL": "https://elevatelearn.app",
-        "EXPO_PUBLIC_TEACH_URL": "https://teach.elevatelearn.app"
+        "EXPO_PUBLIC_WEB_URL": "https://elevatelearn.app"
       }
     }
   },

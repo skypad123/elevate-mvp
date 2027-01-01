@@ -10,6 +10,7 @@ export const apiErrorEn = {
   'apiError.reauth_required': 'Sign in again to continue. This step needs a recent sign-in.',
   'apiError.forbidden': 'You do not have access to this.',
   'apiError.not_found': 'We could not find that. It may have been removed.',
+  'apiError.site_not_found': 'There is no course site at this address.',
   'apiError.validation': 'Something you entered was not accepted. Check it and try again.',
   'apiError.rate_limited': 'Too many attempts. Try again in a few minutes.',
   'apiError.payments_not_configured': 'Payments are not available right now. Try again later.',

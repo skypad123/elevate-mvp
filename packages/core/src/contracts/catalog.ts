@@ -83,4 +83,15 @@ export type CoursePublicView = {
   viewerClassSeats: ViewerClassSeat[]
 }
 
+/** `GET /catalog/site`: the profile whose course site the request is for. */
+export type SiteView = {
+  slug: string
+  displayName: string
+  headline: string | null
+  bio: string | null
+  avatarUrl: string | null
+  /** The teacher's own logo, or null for Elevate's. */
+  logoUrl: string | null
+}
+
 export type CategoryCount = { slug: string; label: string; count: number }

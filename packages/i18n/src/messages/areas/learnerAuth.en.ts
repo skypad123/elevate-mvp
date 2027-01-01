@@ -9,8 +9,7 @@ export const learnerAuthEn = {
   'learnerAuth.email.placeholder': 'you@example.com',
   'learnerAuth.email.invalid': 'Enter a valid email address',
   'learnerAuth.email.request': 'Email me a sign-in code',
-  'learnerAuth.email.terms':
-    'By continuing you agree to the Elevate terms. Teachers sign in at Elevate Teach.',
+  'learnerAuth.email.terms': 'By continuing you agree to the Elevate terms.',
 
   // Sign-in, the code step
   'learnerAuth.code.eyebrow': 'Check your inbox',

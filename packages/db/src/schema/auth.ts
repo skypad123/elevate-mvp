@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   index,
   integer,
@@ -10,6 +11,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { citext, createdAt, id, ts, updatedAt } from './columns'
 import { audienceEnum, identityProviderEnum, localeEnum, userRoleEnum } from './enums'
+import { profiles } from './profiles'
 
 export const users = snakeCase.table('users', {
   id: id(),
@@ -49,6 +51,11 @@ export const sessions = snakeCase.table(
     /** sha256 of the bearer token; the token itself is never stored. */
     tokenHash: text().notNull().unique(),
     audience: audienceEnum().notNull(),
+    /**
+     * Learner sessions: the one profile whose course site this session is for (ADR 016). Null for
+     * Teach and Support.
+     */
+    profileId: uuid().references((): AnyPgColumn => profiles.id, { onDelete: 'cascade' }),
     userAgent: text(),
     expiresAt: ts().notNull(),
     lastSeenAt: ts().notNull().defaultNow(),
@@ -63,6 +70,8 @@ export const magicLinks = snakeCase.table(
     id: id(),
     email: citext().notNull(),
     audience: audienceEnum().notNull(),
+    /** The course site the link was asked for on; it signs in there and nowhere else. */
+    profileId: uuid().references((): AnyPgColumn => profiles.id, { onDelete: 'cascade' }),
     tokenHash: text().notNull().unique(),
     codeHash: text().notNull(),
     redirectPath: text(),

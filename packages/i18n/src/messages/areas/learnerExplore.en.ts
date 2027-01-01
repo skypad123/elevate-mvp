@@ -1,10 +1,10 @@
-/** Explore, the home tab, and the course card. */
+/** The home page of a teacher's course site, and the course card. */
 export const learnerExploreEn = {
-  'learnerExplore.hero.title': 'Learn a craft from people who practise it.',
-  'learnerExplore.hero.body':
-    'Short, serious courses by independent teachers in Singapore. Pay once, learn at your pace, earn a certificate you can verify.',
+  // The toggle under a long introduction by the teacher
+  'learnerExplore.about.more': 'Read more',
+  'learnerExplore.about.less': 'Show less',
 
-  'learnerExplore.search.placeholder': 'Search courses or teachers',
+  'learnerExplore.search.placeholder': 'Search courses',
   // The search field's accessible name
   'learnerExplore.search.label': 'Search courses',
 
@@ -25,6 +25,10 @@ export const learnerExploreEn = {
   'learnerExplore.sort.popular': 'Most enrolled',
 
   'learnerExplore.error.title': 'Could not load courses',
+
+  // A site whose teacher has no live course yet
+  'learnerExplore.none.title': 'No courses yet',
+  'learnerExplore.none.body': 'New courses will show here.',
 
   'learnerExplore.empty.title': 'No courses match',
   'learnerExplore.empty.body': 'Try another search or category.',

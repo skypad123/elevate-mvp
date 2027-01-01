@@ -24,7 +24,6 @@ export const learnerCertificateZh = {
   'learnerCertificate.verify.notFound.title': '未找到证书',
   'learnerCertificate.verify.notFound.body':
     '没有与此链接对应的证书。请检查网址，或向证书持有人索取印在其 PDF 上的链接。',
-  'learnerCertificate.verify.notFound.action': '浏览课程',
   'learnerCertificate.verify.title': '已验证的证书',
   'learnerCertificate.verify.body':
     'Elevate 确认此证书真实有效：{name} 已完成这门课程的所有课时并通过所有测验，证书随即颁发。任何人都可以通过此链接验证，无需创建账户。',

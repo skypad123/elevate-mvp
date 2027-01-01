@@ -16,17 +16,18 @@ for. Budget about 30 minutes the first time.
 3. `npm run dev`. Mailpit at http://localhost:8025 shows every email (sign-in codes, receipts,
    certificates).
 
-| Portal  | URL                   | Sign in as                                                              |
-| ------- | --------------------- | ----------------------------------------------------------------------- |
-| Teach   | http://localhost:5173 | any new email (apply)                                                   |
-| Support | http://localhost:5174 | `SEED_SUPER_ADMIN_EMAIL` (super admin) or `support@example.com` (agent) |
-| Learner | http://localhost:8081 | any new email                                                           |
+| Portal  | URL                                             | Sign in as                                                              |
+| ------- | ----------------------------------------------- | ----------------------------------------------------------------------- |
+| Teach   | http://localhost:5173                           | any new email (apply)                                                   |
+| Support | http://localhost:5174                           | `SEED_SUPER_ADMIN_EMAIL` (super admin) or `support@example.com` (agent) |
+| Learner | `http://<the profile's address>.localhost:8081` | any new email                                                           |
 
 ## The loop
 
 1. **Teacher applies.** Teach → sign in with a fresh email → fill the application (name, headline,
    bio, credentials, a sample link or upload) → "Application received".
-2. **Support approves the profile.** Support → Profiles → Applications → open → Approve. No role is
+2. **Support approves the profile.** Support → Profiles → Applications → open → Approve, with the
+   address of the profile's course site (the dialog suggests one). No role is
    granted: the profile itself is approved, and the teacher sees it on their next request
    ("Check status", no re-login needed).
 3. **Teacher connects Stripe.** Teach dashboard → Connect Stripe → complete the hosted Express
@@ -38,7 +39,7 @@ for. Budget about 30 minutes the first time.
    The checklist tells you what is missing; it needs the profile's payout account to be active.
 5. **Support approves the course.** Support → Review queue → open → walk the preview → Approve.
    This is the only path to `live`.
-6. **Learner pays.** Learner web → Explore → the course → Enrol → sign in with a third email →
+6. **Learner pays.** The profile's course site (Teach → Settings → Course site) → the course → Enrol → sign in with a third email →
    checkout (try `WELCOME10`) → Stripe Checkout with `4242 4242 4242 4242` → success page →
    "Start learning". Mailpit has the confirmation; the Stripe dashboard (test mode) shows the
    payment, the application fee and the transfer to the connected account.
@@ -62,6 +63,6 @@ for. Budget about 30 minutes the first time.
 ## Mobile (Expo Go)
 
 Install Expo Go on a phone on the same network, run `npm -w apps/learner start` and scan the QR
-code. Sign in with the 6-digit code from Mailpit, open Explore → the course → the trail → a lesson
+code; set `EXPO_PUBLIC_SITE` to the profile's address first (`local-dev.md`, "Mobile"). Sign in with the 6-digit code from Mailpit, open Courses → the course → the trail → a lesson
 (video through `expo-video`, text, quiz) → the certificate. Enrol on a paid course hands off to the
 web (`Continue on web`); there is no checkout in the app.

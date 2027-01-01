@@ -34,6 +34,10 @@ export const learnerCheckoutEn = {
   'learnerCheckout.pay.free': 'Enrol for free',
   // {price} is like "S$120.00"
   'learnerCheckout.pay.stripe': 'Pay {price} with Stripe',
+  // Development machines only, while Stripe is not connected: the button, and the line under it
+  'learnerCheckout.pay.skipped': 'Enrol without paying (development)',
+  'learnerCheckout.skippedNote':
+    'Stripe is not connected here, so this development copy skips the payment.',
   'learnerCheckout.belowMinimum':
     'The discounted price is below the minimum card payment. Remove the code to continue.',
   'learnerCheckout.stripeNote':
@@ -49,7 +53,7 @@ export const learnerCheckoutEn = {
   'learnerCheckout.success.backToCourse': 'Back to course page',
   'learnerCheckout.expired.title': 'That checkout expired',
   'learnerCheckout.expired.body': 'No payment was taken. Start again from the course page.',
-  'learnerCheckout.expired.explore': 'Explore courses',
+  'learnerCheckout.expired.explore': 'See the courses',
   'learnerCheckout.failed.title': 'We could not confirm the payment',
   // The page was opened without Stripe's ?session_id=
   'learnerCheckout.failed.noSession': 'This page needs a checkout session.',

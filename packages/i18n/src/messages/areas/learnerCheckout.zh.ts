@@ -27,6 +27,8 @@ export const learnerCheckoutZh = {
   'learnerCheckout.fees': '已包含所有支付手续费，无需订阅。',
   'learnerCheckout.pay.free': '免费报名',
   'learnerCheckout.pay.stripe': '通过 Stripe 支付 {price}',
+  'learnerCheckout.pay.skipped': '跳过付款直接报名（开发环境）',
+  'learnerCheckout.skippedNote': '这里尚未连接 Stripe，因此开发环境会跳过付款。',
   'learnerCheckout.belowMinimum': '优惠后的价格低于最低银行卡付款金额。请移除优惠码后继续。',
   'learnerCheckout.stripeNote': '您将前往 Stripe 的安全结账页面，完成后会返回这里。',
 
@@ -39,7 +41,7 @@ export const learnerCheckoutZh = {
   'learnerCheckout.success.backToCourse': '返回课程页面',
   'learnerCheckout.expired.title': '此次结账已过期',
   'learnerCheckout.expired.body': '本次未收取任何费用。请从课程页面重新开始。',
-  'learnerCheckout.expired.explore': '浏览课程',
+  'learnerCheckout.expired.explore': '查看课程',
   'learnerCheckout.failed.title': '无法确认付款',
   'learnerCheckout.failed.noSession': '此页面缺少结账信息。',
   'learnerCheckout.failed.slow':

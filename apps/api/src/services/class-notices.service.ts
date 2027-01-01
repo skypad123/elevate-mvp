@@ -2,6 +2,7 @@ import type { Deps } from '../deps'
 import { classDetailsChangedEmail } from '../emails/class-notices'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit } from './audit.service'
+import { profileSiteUrl } from './sites.service'
 
 /** What changed; a key is set only for a field that changed. */
 export type ClassDetailsChange = {
@@ -58,12 +59,13 @@ export class ClassNoticesService {
       profileId: row.profileId,
       metadata: { fields, seats: seats.length },
     })
+    const learnerUrl = await profileSiteUrl(this.deps, row.profileId)
     for (const seat of seats) {
       await this.deps.mailer.send(
         classDetailsChangedEmail({
           to: seat.user.email,
           locale: seat.user.locale ?? 'en',
-          learnerUrl: this.deps.env.LEARNER_URL,
+          learnerUrl,
           enrollmentId: seat.id,
           className: row.name,
           venue: changed.venue ?? null,

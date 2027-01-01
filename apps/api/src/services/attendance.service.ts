@@ -66,6 +66,7 @@ import {
   toFacts,
 } from './classes.service'
 import { SeatsService } from './seats.service'
+import { profileSiteUrl, type Site } from './sites.service'
 
 type EventInsert = typeof s.attendanceEvents.$inferInsert
 type Reading = { lat: number; lng: number; accuracyM: number }
@@ -401,13 +402,14 @@ export class AttendanceService {
    * seat: every active seat, and a seat that was refunded or withdrawn with a seat refund row
    * created in the last 30 days, so the learner can see where the refund is.
    */
-  async listForLearner(user: SessionUser): Promise<LearnerClass[]> {
+  async listForLearner(user: SessionUser, site: Pick<Site, 'profileId'>): Promise<LearnerClass[]> {
     const { db } = this.deps
     const now = this.deps.now()
     const enrollments = await db.query.enrollments.findMany({
       where: {
         userId: user.id,
         classId: { isNotNull: true },
+        course: { profileId: site.profileId },
         status: { in: ['active', 'refunded', 'cancelled'] },
       },
       orderBy: { createdAt: 'desc' },
@@ -565,7 +567,10 @@ export class AttendanceService {
     const { db } = this.deps
     const mark = await db.query.attendanceEvents.findFirst({
       where: { id: eventId, type: 'manual_mark', learnerUserId: user.id },
-      with: { enrollment: { columns: { userId: true, classId: true, status: true } } },
+      with: {
+        enrollment: { columns: { userId: true, classId: true, status: true } },
+        class: { columns: { profileId: true } },
+      },
     })
     if (!mark || mark.enrollment.userId !== user.id || mark.enrollment.status !== 'active') {
       throw errors.notFound('Mark')
@@ -603,7 +608,7 @@ export class AttendanceService {
       blockId: mark.blockId,
       learnerUserId: mark.learnerUserId,
     })
-    const mine = await this.listForLearner(user)
+    const mine = await this.listForLearner(user, mark.class)
     const updated = mine.find((c) => c.enrollmentId === mark.enrollmentId)
     if (!updated) throw errors.notFound('Mark')
     return updated
@@ -746,11 +751,12 @@ export class AttendanceService {
     }
     const now = this.deps.now().getTime()
     const current = codePeriod(now)
+    const learnerUrl = await profileSiteUrl(this.deps, classRow.profileId)
     const codes: CodeView['codes'] = []
     for (let i = 0; i < CODES_PER_ANSWER; i++) {
       const period = current + i
       const { typed, link } = codesFor(block.codeSecret, period)
-      const url = `${this.deps.env.LEARNER_URL}/class/check-in/${block.id}?c=${link}`
+      const url = `${learnerUrl}/class/check-in/${block.id}?c=${link}`
       codes.push({
         typed,
         qrSvg: await qrSvg(url),
@@ -865,7 +871,7 @@ export class AttendanceService {
         manualMarkEmail({
           to: learner.email,
           locale: learner.locale ?? 'en',
-          learnerUrl: this.deps.env.LEARNER_URL,
+          learnerUrl: await profileSiteUrl(this.deps, classRow.profileId),
           enrollmentId: enrollment.id,
           className: classRow.name,
           timeZone: classRow.timeZone,

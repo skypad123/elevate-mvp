@@ -475,8 +475,8 @@ describe('the payment page', () => {
       productName: expect.stringContaining('Wheel throwing'),
       amountCents: 50000,
       applicationFeeCents: 8988,
-      successUrl: 'http://learner.test/checkout/success?session_id={CHECKOUT_SESSION_ID}&lang=zh',
-      cancelUrl: `http://learner.test/course/${courseSlug}?class=${classId}&checkout=cancelled&lang=zh`,
+      successUrl: `${await t.siteOf(profileId)}/checkout/success?session_id={CHECKOUT_SESSION_ID}&lang=zh`,
+      cancelUrl: `${await t.siteOf(profileId)}/course/${courseSlug}?class=${classId}&checkout=cancelled&lang=zh`,
     })
     expect(session?.metadata).toMatchObject({
       enrollmentId: enrollment?.id,
@@ -543,7 +543,7 @@ describe('fulfilment', () => {
       escapeHtml(translate('zh', 'email.classReceipt.where', { address: '2 Clay Street' })),
     )
     expect(mail?.text).toContain('S$450.00')
-    expect(mail?.text).toContain(`http://learner.test/class/${seat.enrollmentId}`)
+    expect(mail?.text).toContain(`${await t.siteOf(profileId)}/class/${seat.enrollmentId}`)
     expect(mail?.text).not.toContain(translate('zh', 'email.receipt.start'))
   })
 
@@ -567,7 +567,9 @@ describe('fulfilment', () => {
     expect(mail?.text).toMatch(
       /You can withdraw until \w+, \d+ \w+ \d{4}, \d{1,2}:\d{2}\s(am|pm) SGT, as long/,
     )
-    expect(mail?.text).toContain(`View your class: http://learner.test/class/${seat.enrollmentId}`)
+    expect(mail?.text).toContain(
+      `View your class: ${await t.siteOf(profileId)}/class/${seat.enrollmentId}`,
+    )
   })
 
   it('gives a late payment the seat when one is free and the class has not started', async () => {
@@ -771,7 +773,7 @@ describe('the Teach class page and edits once seats are sold', () => {
     expect(mails[0]?.subject).toBe('New times for Evening wheel')
     expect(mails[0]?.text).toContain('The times were')
     expect(mails[0]?.text).toContain(translate('en', 'email.classTimesChanged.withdraw'))
-    expect(mails[0]?.text).toContain(`http://learner.test/class/`)
+    expect(mails[0]?.text).toContain(`${await t.siteOf(profileId)}/class/`)
     const audit = await t.db.query.auditLog.findFirst({
       where: { action: 'class.times_changed', entityId: classId },
     })

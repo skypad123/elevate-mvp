@@ -1,70 +1,36 @@
 import { Link, usePathname } from 'expo-router'
-import { Compass, GraduationCap, LogIn, type LucideIcon, UserRound } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useT } from '@/lib/preferences'
+import { useNavItems } from '@/components/nav-items'
+import { useIsWideWeb } from '@/lib/responsive'
 import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Text } from '@/ui/Text'
 
-type Item = {
-  href: '/' | '/learning' | '/profile' | '/sign-in'
-  label: string
-  icon: LucideIcon
-  match: (p: string) => boolean
-  testID?: string
+const TAB_BAR_HEIGHT = 64
+
+/** The tabs are a signed-in learner's menu wherever the side menu has no room. */
+export function useHasTabBar(): boolean {
+  const isWideWeb = useIsWideWeb()
+  const { isSignedIn } = useSession()
+  return isSignedIn && !isWideWeb
 }
 
-export const TAB_BAR_HEIGHT = 64
+/** The space a page leaves at its foot for the tabs; 0 where there are none. */
+export function useTabBarInset(): number {
+  return useHasTabBar() ? TAB_BAR_HEIGHT : 0
+}
 
 export function TabBar() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const pathname = usePathname()
-  const { isSignedIn } = useSession()
-  const t = useT()
-
-  const items: Item[] = isSignedIn
-    ? [
-        {
-          href: '/',
-          label: t('nav.explore'),
-          icon: Compass,
-          match: (p) => p === '/' || p.startsWith('/course'),
-        },
-        {
-          href: '/learning',
-          label: t('nav.myLearning'),
-          icon: GraduationCap,
-          match: (p) => p.startsWith('/learning') || p.startsWith('/learn'),
-        },
-        {
-          href: '/profile',
-          label: t('nav.profile'),
-          icon: UserRound,
-          testID: 'nav-profile',
-          match: (p) => p.startsWith('/profile'),
-        },
-      ]
-    : [
-        {
-          href: '/',
-          label: t('nav.explore'),
-          icon: Compass,
-          match: (p) => p === '/' || p.startsWith('/course'),
-        },
-        {
-          href: '/sign-in',
-          label: t('nav.signIn'),
-          icon: LogIn,
-          testID: 'nav-sign-in',
-          match: (p) => p.startsWith('/sign-in'),
-        },
-      ]
+  const items = useNavItems()
 
   // One line of tabs on the screen's bottom edge. The open one carries the lift line on top.
   return (
     <View
+      testID="tab-bar"
       accessibilityRole="tablist"
       style={{
         position: 'absolute',

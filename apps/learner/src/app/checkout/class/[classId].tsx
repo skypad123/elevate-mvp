@@ -190,7 +190,7 @@ export default function ClassCheckout() {
     )
   }
 
-  if (Platform.OS !== 'web' && view) {
+  if (Platform.OS !== 'web' && view && !view.quote.paymentSkipped) {
     return (
       <Screen maxWidth={640}>
         <Card style={{ gap: theme.space[4] }}>
@@ -334,17 +334,23 @@ export default function ClassCheckout() {
                   </Text>
                   <Button
                     testID="class-checkout-pay"
-                    label={t('learnerCheckout.pay.stripe', { price: formatSgd(q.amountCents) })}
+                    label={
+                      view.quote.paymentSkipped
+                        ? t('learnerCheckout.pay.skipped')
+                        : t('learnerCheckout.pay.stripe', { price: formatSgd(q.amountCents) })
+                    }
                     variant="accent"
                     size="lg"
                     fullWidth
-                    icon={Lock}
+                    icon={view.quote.paymentSkipped ? undefined : Lock}
                     loading={paying}
                     onPress={pay}
                   />
-                  <Text variant="note" tone="tertiary">
-                    {t('learnerCheckout.class.seatHeld')}
-                  </Text>
+                  {view.quote.paymentSkipped ? null : (
+                    <Text variant="note" tone="tertiary">
+                      {t('learnerCheckout.class.seatHeld')}
+                    </Text>
+                  )}
                 </>
               )}
               {payError !== null ? (
@@ -360,7 +366,11 @@ export default function ClassCheckout() {
                 />
               ) : null}
               <Text variant="note" tone="tertiary" align="center">
-                {t('learnerCheckout.stripeNote')}
+                {t(
+                  view.quote.paymentSkipped
+                    ? 'learnerCheckout.skippedNote'
+                    : 'learnerCheckout.stripeNote',
+                )}
               </Text>
             </Card>
           </>

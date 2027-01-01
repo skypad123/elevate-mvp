@@ -10,7 +10,6 @@ export const chromeZh = {
   'nav.transactions': '交易',
   'nav.insights': '洞察',
   'nav.auditLog': '审计日志',
-  'nav.explore': '探索',
   'nav.myLearning': '我的学习',
   'nav.profile': '个人资料',
   'nav.signIn': '登录',

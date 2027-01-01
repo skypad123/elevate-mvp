@@ -9,6 +9,7 @@ import { recordAudit, trackEvent } from './audit.service'
 import { CoursePreviewService } from './course-preview.service'
 import { CoursesService } from './courses.service'
 import { ownerAndManagerEmails } from './recipients'
+import { profileSiteUrl } from './sites.service'
 
 /** Support-side course review. Approval here is the only way a course becomes live. */
 export class ReviewService {
@@ -37,7 +38,7 @@ export class ReviewService {
   }
 
   async approve(actor: SessionUser, courseId: string): Promise<CourseView> {
-    const { db, env, mailer } = this.deps
+    const { db, mailer } = this.deps
     const course = await db.query.courses.findFirst({
       where: { id: courseId },
       with: { profile: { with: { owner: true } } },
@@ -71,6 +72,7 @@ export class ReviewService {
     // After the audit row, so a crash while waiting on Mux can't leave an approval unrecorded;
     // before the emails, which are awaited without a catch. `refresh` never throws.
     const preview = await this.previews.refresh(courseId)
+    const learnerUrl = await profileSiteUrl(this.deps, course.profileId)
     for (const to of await this.reviewRecipients(course.profile)) {
       await mailer.send(
         simpleEmail({
@@ -85,7 +87,7 @@ export class ReviewService {
                 ]
               : []),
           ],
-          cta: { href: `${env.LEARNER_URL}/course/${course.slug}`, label: 'View course page' },
+          cta: { href: `${learnerUrl}/course/${course.slug}`, label: 'View course page' },
         }),
       )
     }

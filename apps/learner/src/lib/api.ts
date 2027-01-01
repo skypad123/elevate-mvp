@@ -1,6 +1,7 @@
 import { createApiClient } from '@elevate/api/client'
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
+import { currentSiteSlug } from './site-address'
 import { tokenStorage } from './token-storage'
 
 const API_PORT = 4400
@@ -9,10 +10,15 @@ const API_PORT = 4400
  * Where the API lives. EXPO_PUBLIC_API_URL wins; otherwise in dev we point at the same host that
  * serves Metro (so a phone on the LAN reaches the Mac without configuration).
  */
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1'])
+/** This machine. A course site runs on `<name>.localhost` in development. */
+const isLocalHost = (host: string) =>
+  host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')
 
 function devHost(): string | null {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.hostname
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const { hostname } = window.location
+    return isLocalHost(hostname) ? 'localhost' : hostname
+  }
   return Constants.expoConfig?.hostUri?.split(':')[0] ?? null
 }
 
@@ -26,7 +32,7 @@ export function apiBaseUrl(): string {
   const host = devHost()
   if (fromEnv) {
     const match = fromEnv.match(/^(https?:\/\/)([^/:]+)(:\d+)?(\/.*)?$/)
-    if (match && LOCAL_HOSTS.has(match[2] ?? '') && host && !LOCAL_HOSTS.has(host)) {
+    if (match && isLocalHost(match[2] ?? '') && host && !isLocalHost(host)) {
       return `${match[1]}${host}${match[3] ?? ''}${match[4] ?? ''}`
     }
     return fromEnv
@@ -34,7 +40,12 @@ export function apiBaseUrl(): string {
   return host ? `http://${host}:${API_PORT}` : `http://localhost:${API_PORT}`
 }
 
-export const apiClient = createApiClient(apiBaseUrl(), () => tokenStorage.get())
+export const apiClient = createApiClient(
+  apiBaseUrl(),
+  () => tokenStorage.get(),
+  undefined,
+  currentSiteSlug,
+)
 
 /** Typed RPC root: `api.auth['magic-link'].$post(...)`. */
 export const api = apiClient.api

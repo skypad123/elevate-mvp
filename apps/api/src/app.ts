@@ -1,3 +1,4 @@
+import { SITE_HEADER, siteSlugFromOrigin } from '@elevate/core'
 import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { secureHeaders } from 'hono/secure-headers'
@@ -41,10 +42,15 @@ export function createApp(deps: Deps) {
     )
     .use(
       cors({
-        // Dev: any origin (Expo web on a LAN IP, Expo Go). Prod: the three portals only.
+        // Dev: any origin (Expo web on a LAN IP, Expo Go). Prod: the three portals, and the
+        // profiles' course sites, each one name under the learner domain.
         origin: (origin) =>
-          env.isProd ? (allowedOrigins.includes(origin) ? origin : null) : origin,
-        allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id'],
+          !env.isProd ||
+          allowedOrigins.includes(origin) ||
+          siteSlugFromOrigin(env.LEARNER_URL, origin) !== null
+            ? origin
+            : null,
+        allowHeaders: ['Authorization', 'Content-Type', 'X-Request-Id', SITE_HEADER],
         exposeHeaders: ['X-Request-Id'],
         maxAge: 600,
       }),

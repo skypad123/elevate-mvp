@@ -111,7 +111,7 @@ describe('the venue position', () => {
     expect(link.startsWith(shown.body.code.codes[0].typed)).toBe(true)
     // The image is drawn from the learner web address, the block and the link code.
     expect(shown.body.code.codes[0].qrSvg).toBe(
-      await qrSvg(`http://learner.test/class/check-in/${c.blockId}?c=${link}`),
+      await qrSvg(`${await t.siteOf(profileId)}/class/check-in/${c.blockId}?c=${link}`),
     )
   })
 })

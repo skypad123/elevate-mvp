@@ -2,11 +2,10 @@ import type { learnerExploreEn } from './learnerExplore.en'
 
 /** Drafted by Claude; reviewed and signed off by the author. */
 export const learnerExploreZh = {
-  'learnerExplore.hero.title': '向真正的从业者学一门手艺。',
-  'learnerExplore.hero.body':
-    '由新加坡独立教师开设的精炼而扎实的课程。一次付款，按自己的节奏学习，获得可验证的证书。',
+  'learnerExplore.about.more': '展开',
+  'learnerExplore.about.less': '收起',
 
-  'learnerExplore.search.placeholder': '搜索课程或教师',
+  'learnerExplore.search.placeholder': '搜索课程',
   'learnerExplore.search.label': '搜索课程',
 
   'learnerExplore.category.all': '全部',
@@ -21,6 +20,9 @@ export const learnerExploreZh = {
   'learnerExplore.sort.popular': '报名最多',
 
   'learnerExplore.error.title': '无法加载课程',
+
+  'learnerExplore.none.title': '暂无课程',
+  'learnerExplore.none.body': '新课程会显示在这里。',
 
   'learnerExplore.empty.title': '没有符合条件的课程',
   'learnerExplore.empty.body': '请尝试其他搜索词或分类。',

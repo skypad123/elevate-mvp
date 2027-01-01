@@ -1,4 +1,4 @@
-import { formatSgd, type SupportProfileDetail } from '@elevate/core'
+import { formatSgd, type SupportProfileDetail, suggestSiteSlug } from '@elevate/core'
 import {
   Badge,
   Button,
@@ -25,7 +25,7 @@ import {
   TR,
   useToast,
 } from '@elevate/web-ui'
-import { unwrap, usePortalAuth } from '@elevate/web-ui/portal'
+import { SiteAddressField, siteAddressProblem, unwrap, usePortalAuth } from '@elevate/web-ui/portal'
 import { useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Check, ExternalLink, X } from 'lucide-react'
@@ -33,7 +33,7 @@ import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { api } from '../lib/api'
 import { profileKeys, useProfile } from '../lib/queries'
-import { teachUrl } from '../lib/urls'
+import { learnerUrl, teachUrl } from '../lib/urls'
 import { CompanyCard, NameCheckCard } from './profile-company'
 import { OwnerRecovery } from './profile-recovery'
 
@@ -66,18 +66,23 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
   const { hasRole } = usePortalAuth()
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const [dialog, setDialog] = useState<'approve' | 'reject' | 'commission' | null>(null)
+  const [dialog, setDialog] = useState<'approve' | 'reject' | 'commission' | 'address' | null>(null)
   // Separate fields: an internal approval note must never end up in a reason emailed to the owner.
   const [approveNote, setApproveNote] = useState('')
   const [rejectReason, setRejectReason] = useState('')
-  const [busy, setBusy] = useState<'approve' | 'reject' | 'commission' | null>(null)
+  const [busy, setBusy] = useState<'approve' | 'reject' | 'commission' | 'address' | null>(null)
   const [commission, setCommission] = useState((profile.commissionBps / 100).toString())
+  // Before approval: the address asked for, else one made from the name, else Support types one.
+  const startAddress = profile.siteSlug ?? suggestSiteSlug(profile.displayName) ?? ''
+  const [address, setAddress] = useState(startAddress)
+  const addressValid = !siteAddressProblem(address)
   const location = useLocation()
   const backTo = (location.state as { from?: string } | null)?.from ?? '/profiles'
   /** Opens a dialog, or closes them all; either way nothing typed for another one carries over. */
   const openDialog = (next: typeof dialog) => {
     setApproveNote('')
     setRejectReason('')
+    setAddress(startAddress)
     setDialog(next)
   }
   const newBps = Math.round(Number.parseFloat(commission) * 100)
@@ -88,7 +93,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
 
   /** Runs one action on the profile; `done` is the title of the toast when it succeeds. */
   async function act(
-    kind: 'approve' | 'reject' | 'commission',
+    kind: 'approve' | 'reject' | 'commission' | 'address',
     done: string,
     fn: () => Promise<unknown>,
   ) {
@@ -116,7 +121,10 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
       unwrap(
         await api.support.profiles[':id'].approve.$post({
           param,
-          json: approveNote.trim() ? { note: approveNote.trim() } : {},
+          json: {
+            siteSlug: address,
+            ...(approveNote.trim() ? { note: approveNote.trim() } : {}),
+          },
         }),
       ),
     )
@@ -126,6 +134,15 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
         await api.support.profiles[':id'].reject.$post({
           param,
           json: { reason: rejectReason.trim() },
+        }),
+      ),
+    )
+  const saveAddress = () =>
+    act('address', t('siteAddress.support.change.done'), async () =>
+      unwrap(
+        await api.support.profiles[':id']['site-address'].$patch({
+          param,
+          json: { siteSlug: address },
         }),
       ),
     )
@@ -346,6 +363,36 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
         </div>
 
         <div className="space-y-6">
+          <Card as="section" className="space-y-3">
+            <CardHeader
+              title={t('siteAddress.card.title')}
+              description={t('siteAddress.card.description')}
+            />
+            {profile.siteUrl ? (
+              <>
+                <a
+                  href={profile.siteUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 break-all text-small font-semibold text-brand-fg hover:underline"
+                >
+                  {profile.siteUrl.replace(/^https?:\/\//, '')}{' '}
+                  <ExternalLink className="size-3.5 shrink-0" />
+                </a>
+                <div>
+                  <Button variant="secondary" size="sm" onClick={() => openDialog('address')}>
+                    {t('siteAddress.support.change')}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-small text-ink-secondary">
+                {profile.siteSlug
+                  ? t('siteAddress.support.asked', { address: profile.siteSlug })
+                  : t('siteAddress.support.none')}
+              </p>
+            )}
+          </Card>
           <Card as="section">
             <CardHeader
               title={t('profileDetail.owner.title')}
@@ -526,17 +573,52 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
             <Button variant="ghost" onClick={() => openDialog(null)}>
               {t('common.cancel')}
             </Button>
-            <Button loading={busy === 'approve'} onClick={approve}>
+            <Button loading={busy === 'approve'} disabled={!addressValid} onClick={approve}>
               {t('profileDetail.approve')}
             </Button>
           </>
         }
       >
-        <Textarea
-          label={t('profileDetail.approve.note')}
-          value={approveNote}
-          onChange={(e) => setApproveNote(e.target.value)}
-          rows={3}
+        <div className="space-y-4">
+          <SiteAddressField
+            value={address}
+            onChange={setAddress}
+            learnerUrl={learnerUrl()}
+            required
+          />
+          <Textarea
+            label={t('profileDetail.approve.note')}
+            value={approveNote}
+            onChange={(e) => setApproveNote(e.target.value)}
+            rows={3}
+          />
+        </div>
+      </Dialog>
+      <Dialog
+        open={dialog === 'address'}
+        onOpenChange={(o) => !o && openDialog(null)}
+        title={t('siteAddress.support.change.title')}
+        description={t('siteAddress.support.change.warning')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => openDialog(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              loading={busy === 'address'}
+              disabled={!addressValid || address.trim().toLowerCase() === profile.siteSlug}
+              onClick={saveAddress}
+            >
+              {t('siteAddress.support.change')}
+            </Button>
+          </>
+        }
+      >
+        <SiteAddressField
+          value={address}
+          onChange={setAddress}
+          learnerUrl={learnerUrl()}
+          required
         />
       </Dialog>
       <Dialog

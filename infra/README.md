@@ -19,7 +19,7 @@ Per environment, in one AWS account, region `ap-southeast-1`:
 | API               | ECS Fargate, one task, behind an HTTPS Application Load Balancer; logs in CloudWatch           | `api.`                                 |
 | Database          | RDS Postgres 17 in private subnets, reachable only from the API's tasks; two database users    | –                                      |
 | Uploads           | Private S3 bucket (presigned uploads and downloads), accessed through the task's IAM role      | –                                      |
-| Learner web       | S3 + CloudFront, single-page-app fallback                                                      | `<domain>`                             |
+| Learner web       | S3 + CloudFront, single-page-app fallback; one course site per profile                         | `<domain>`, `*.<domain>`               |
 | Teach, Support    | S3 + CloudFront, single-page-app fallback                                                      | `teach.`, `support.`                   |
 | DNS and TLS       | Route 53 records, ACM certificates (regional for the API, `us-east-1` for CloudFront)          | under `<domain>` or `staging.<domain>` |
 | Release job       | EventBridge Scheduler starts a Fargate task every 15 minutes; dead-letter queue; email alarms  | –                                      |
@@ -229,6 +229,33 @@ aws logs tail "$(terraform output -raw api_log_group)" --follow
 The sites send their Content-Security-Policy in report-only mode at first. Click through each
 site with the browser console open; when it reports no violations, set `csp_report_only = false`
 in `terraform.tfvars` and apply.
+
+## Course sites
+
+Each teaching profile's course site is `<address>.<base>` (`<address>.staging.<domain>` on staging),
+served by the learner app's distribution ([ADR 016](../docs/adr/016-course-sites.md)). Terraform puts
+`*.<base>` on that distribution, on the CloudFront certificate and in the uploads bucket's CORS rule.
+`api.`, `teach.` and `support.` are more specific names, so they keep their own targets. A new
+profile needs nothing here.
+
+Moving an environment to course sites, before the first deploy that has them:
+
+1. Apply the commit's Terraform in `envs/<environment>` (see "Terraform before deploy"). It issues a
+   new certificate and swaps it in on the three distributions. ACM validates `*.<base>` with the
+   record that validates `<base>`, so no new validation record is needed as long as the present ones
+   are still in the DNS that answers for the domain. If the apply waits at
+   `aws_acm_certificate_validation.sites`, one of them is missing there.
+2. Where Route 53 does not answer for the domain (another DNS provider holds it), add the wildcard
+   record by hand: `terraform output course_sites_dns_record` gives its name and target. At
+   Cloudflare, set it to "DNS only", like the records of the three sites.
+3. Deploy. The migration gives every approved profile an address made from its name.
+4. Check that a profile's address (Support → Profiles → the profile → Course site) shows its courses,
+   that `teach.<base>` still shows Teach, and that a made-up name shows the "no course site here" page.
+   On staging, with Tailscale on; its policy already covers `*.staging.<domain>`.
+
+Rolling back the application: the wildcard can stay, and learners use the learner domain again as
+before. The database still refuses an approved profile with no address, and the previous version
+does not set one, so approving a profile fails until the course sites are deployed again.
 
 ## Private staging (Tailscale)
 

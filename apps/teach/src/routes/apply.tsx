@@ -1,4 +1,9 @@
-import type { MediaAssetView, PersonalApplication, ProfileView } from '@elevate/core'
+import {
+  type MediaAssetView,
+  type PersonalApplication,
+  type ProfileView,
+  suggestSiteSlug,
+} from '@elevate/core'
 import {
   Badge,
   Button,
@@ -12,7 +17,14 @@ import {
   Textarea,
   useToast,
 } from '@elevate/web-ui'
-import { fieldErrors, unwrap, usePortalAuth } from '@elevate/web-ui/portal'
+import {
+  ApiError,
+  fieldErrors,
+  SiteAddressField,
+  siteAddressProblem,
+  unwrap,
+  usePortalAuth,
+} from '@elevate/web-ui/portal'
 import { fillSlots, useErrorMessage, useT } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
@@ -21,7 +33,7 @@ import { Link, Navigate, useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { teachKeys } from '../lib/keys'
 import { useProfileView } from '../lib/profile'
-import { profilePath } from '../lib/urls'
+import { learnerUrl, profilePath } from '../lib/urls'
 
 /**
  * The application for a personal profile: one person teaching under their own name. A person has
@@ -70,6 +82,9 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
   })
   const [sample, setSample] = useState<MediaAssetView | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
+  // The address follows the name until the person types one of their own.
+  const [typedAddress, setTypedAddress] = useState<string | null>(existing?.siteSlug ?? null)
+  const siteSlug = typedAddress ?? suggestSiteSlug(form.displayName) ?? ''
   const [busy, setBusy] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -78,11 +93,16 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (siteSlug.trim() && siteAddressProblem(siteSlug)) {
+      focusFirstInvalid(formRef.current)
+      return
+    }
     setBusy(true)
     setErrors({})
     try {
       const body: PersonalApplication = {
         ...form,
+        siteSlug: siteSlug.trim() || undefined,
         teachingSampleUrl: form.teachingSampleUrl?.trim()
           ? form.teachingSampleUrl.trim()
           : undefined,
@@ -100,6 +120,8 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
       navigate(profilePath(profile.id), { replace: true })
     } catch (error) {
       const fields = fieldErrors(error)
+      if (error instanceof ApiError && error.code === 'site_address_taken')
+        fields.siteSlug = t('siteAddress.taken')
       setErrors(fields)
       focusFirstInvalid(formRef.current)
       if (Object.keys(fields).length === 0)
@@ -173,6 +195,12 @@ function ApplicationForm({ existing }: { existing: ProfileView | null }) {
             error={errors.bio}
             required
             rows={6}
+          />
+          <SiteAddressField
+            value={siteSlug}
+            onChange={setTypedAddress}
+            learnerUrl={learnerUrl()}
+            error={errors.siteSlug}
           />
         </Card>
 

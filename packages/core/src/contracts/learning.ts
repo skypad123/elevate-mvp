@@ -139,6 +139,7 @@ export type CertificateVerification =
   | {
       valid: true
       certificate: Omit<CertificateView, 'pdfUrl'> & { pdfUrl: string }
-      courseSlug: string
+      /** The course's page, on its teacher's site. */
+      courseUrl: string
     }
   | { valid: false; reason: 'not_found' | 'revoked'; revokedAt?: string }

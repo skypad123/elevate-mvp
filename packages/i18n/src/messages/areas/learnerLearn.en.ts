@@ -34,7 +34,7 @@ export const learnerLearnEn = {
   'learnerLearn.learning.empty.title': 'Nothing in progress yet',
   'learnerLearn.learning.empty.body':
     'Courses you enrol in appear here with your progress and certificates.',
-  'learnerLearn.learning.empty.action': 'Explore courses',
+  'learnerLearn.learning.empty.action': 'See the courses',
   'learnerLearn.learning.continue': 'Continue',
   // The resume card's progress, by {total} (lesson items: videos, texts, quizzes)
   'learnerLearn.learning.progress.one': '{completed} of {total} item · {percent}%',

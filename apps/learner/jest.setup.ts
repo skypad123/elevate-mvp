@@ -62,7 +62,11 @@ jest.mock('@/lib/api', () => ({
       },
     },
     certificates: { verify: { ':token': { $get: jest.fn() } } },
-    catalog: { courses: { ':slug': { $get: jest.fn() } } },
+    catalog: {
+      site: { $get: jest.fn() },
+      categories: { $get: jest.fn() },
+      courses: { $get: jest.fn(), ':slug': { $get: jest.fn() } },
+    },
     checkout: {
       classes: { ':classId': { $get: jest.fn(), $post: jest.fn() } },
       sessions: { ':id': { sync: { $get: jest.fn() } } },

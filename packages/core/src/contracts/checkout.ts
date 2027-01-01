@@ -34,6 +34,11 @@ export type QuoteResponse = {
     thumbnailUrl: string | null
     teacherName: string
   }
+  /**
+   * On a development machine with Stripe not connected, checkout enrols without a payment. Always
+   * false on a deployed server, and on a free quote.
+   */
+  paymentSkipped: boolean
 }
 
 export type CheckoutStartResponse =

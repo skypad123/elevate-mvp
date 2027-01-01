@@ -7,6 +7,7 @@ export const apiErrorZh = {
   'apiError.reauth_required': '此操作需要近期登录验证，请重新登录后继续。',
   'apiError.forbidden': '您没有访问权限。',
   'apiError.not_found': '找不到该内容，可能已被删除。',
+  'apiError.site_not_found': '此网址没有课程网站。',
   'apiError.validation': '您输入的内容有误，请检查后重试。',
   'apiError.rate_limited': '尝试次数过多，请几分钟后再试。',
   'apiError.payments_not_configured': '暂时无法付款，请稍后再试。',

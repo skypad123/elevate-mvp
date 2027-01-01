@@ -43,6 +43,7 @@ import {
   toFacts,
 } from './classes.service'
 import { SeatRefundsService, seatRefundView, type Tx } from './seat-refunds.service'
+import { profileSiteUrl } from './sites.service'
 
 type EnrollmentRow = typeof s.enrollments.$inferSelect
 type PaymentRow = typeof s.payments.$inferSelect
@@ -352,7 +353,7 @@ export class SeatsService {
         seatMovedEmail({
           to: learner.email,
           locale: learner.locale ?? 'en',
-          learnerUrl: this.deps.env.LEARNER_URL,
+          learnerUrl: await profileSiteUrl(this.deps, actor.profileId),
           enrollmentId,
           fromClass: moved.from.name,
           courseTitle: course?.title ?? '',
@@ -651,6 +652,7 @@ export class SeatsService {
         })
       })
     }
+    const learnerUrl = await profileSiteUrl(this.deps, row.profileId)
     for (const notice of done.notices) {
       const learner = await db.query.users.findFirst({
         where: { id: notice.userId },
@@ -660,7 +662,7 @@ export class SeatsService {
       const base = {
         to: learner.email,
         locale: learner.locale ?? 'en',
-        learnerUrl: this.deps.env.LEARNER_URL,
+        learnerUrl,
         enrollmentId: notice.enrollmentId,
         className: row.name,
       }
@@ -696,6 +698,7 @@ export class SeatsService {
     const found = await db.query.enrollments.findFirst({
       where: { id: enrollmentId, userId: user.id, classId: { isNotNull: true } },
       columns: { classId: true },
+      with: { course: { columns: { profileId: true } } },
     })
     if (!found?.classId) throw errors.notFound('Class')
     const classId = found.classId
@@ -767,7 +770,7 @@ export class SeatsService {
         metadata: { classId, kind: decision, paymentId: payment.id },
       })
     })
-    const mine = await new AttendanceService(this.deps).listForLearner(user)
+    const mine = await new AttendanceService(this.deps).listForLearner(user, found.course)
     const updated = mine.find((c) => c.enrollmentId === enrollmentId)
     if (!updated) throw errors.notFound('Class')
     return updated

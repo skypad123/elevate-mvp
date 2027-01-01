@@ -34,29 +34,41 @@ afterAll(async () => {
 
 describe('catalogue', () => {
   it('lists live courses with filters, search and sorting', async () => {
-    const all = await t.api('GET', '/api/catalog/courses?limit=50')
+    // One profile's site: Mei Lin Tan has two of the demo's six live courses.
+    const owner = await t.db.query.profiles.findFirst({ where: { displayName: 'Mei Lin Tan' } })
+    const site = owner?.siteSlug as string
+    expect(site).toBe('mei-lin-tan')
+    const list = (query: string) => t.api('GET', `/api/catalog/courses?${query}`, { site })
+    const slugs = (r: { body: { items: { slug: string }[] } }) => r.body.items.map((c) => c.slug)
+    const all = await list('limit=50')
     expect(all.status).toBe(200)
-    expect(all.body.items.length).toBe(6)
+    expect(slugs(all).sort()).toEqual([
+      'glazing-fundamentals',
+      'wheel-thrown-ceramics-for-beginners',
+    ])
     expect(all.body.items.every((c: { publishedAt: string | null }) => c.publishedAt)).toBe(true)
-    const food = await t.api('GET', '/api/catalog/courses?category=food-drink')
-    expect(food.body.items.map((c: { slug: string }) => c.slug)).toEqual(['sourdough-from-scratch'])
-    const search = await t.api('GET', '/api/catalog/courses?q=mei%20lin')
-    expect(search.body.items.length).toBe(2)
-    const popular = await t.api('GET', '/api/catalog/courses?sort=popular')
-    expect(popular.body.items[0].slug).toBe('sourdough-from-scratch')
-    const paged = await t.api('GET', '/api/catalog/courses?limit=2')
-    expect(paged.body.items).toHaveLength(2)
+    expect(slugs(await list('category=craft-making'))).toHaveLength(2)
+    expect(slugs(await list('category=food-drink'))).toEqual([])
+    expect(slugs(await list('q=GLAZING'))).toEqual(['glazing-fundamentals'])
+    // every course here is hers, so her name is not a search term
+    expect(slugs(await list('q=mei%20lin'))).toEqual([])
+    const popular = await list('sort=popular')
+    const enrolled = popular.body.items.map((c: { enrolCount: number }) => c.enrolCount)
+    expect(enrolled).toEqual([...enrolled].sort((x: number, y: number) => y - x))
+    const paged = await list('limit=1')
+    expect(paged.body.items).toHaveLength(1)
     expect(paged.body.nextCursor).toBeTruthy()
-    const next = await t.api('GET', `/api/catalog/courses?limit=2&cursor=${paged.body.nextCursor}`)
+    const next = await list(`limit=1&cursor=${paged.body.nextCursor}`)
     expect(next.body.items[0].id).not.toBe(paged.body.items[0].id)
+    expect(next.body.nextCursor).toBeNull()
     // Seeded courses have no video, so no card has a hover-preview clip.
     expect(all.body.items.every((c: { previewUrl: string | null }) => c.previewUrl === null)).toBe(
       true,
     )
-    const categories = await t.api('GET', '/api/catalog/categories')
-    expect(
-      categories.body.items.find((c: { slug: string }) => c.slug === 'craft-making').count,
-    ).toBe(2)
+    const categories = await t.api('GET', '/api/catalog/categories', { site })
+    expect(categories.body.items).toEqual([
+      expect.objectContaining({ slug: 'craft-making', count: 2 }),
+    ])
   })
 
   it('serves a public course detail with syllabus and hides drafts', async () => {
@@ -196,11 +208,17 @@ describe('checkout', () => {
     })
     expect(free.status).toBe(200)
     expect(free.body.kind).toBe('enrolled')
-    const mine = await t.api('GET', '/api/me/enrollments', { token: learner })
-    expect(mine.body.items.map((e: { course: { slug: string } }) => e.course.slug).sort()).toEqual([
-      'figma-to-prototype',
-      'sourdough-from-scratch',
-    ])
+    // My Learning is each teacher's own: one person, two teachers, one course on each site
+    for (const [site, slug] of [
+      ['priya-nair', 'figma-to-prototype'],
+      ['daniel-goh', 'sourdough-from-scratch'],
+    ] as const) {
+      const { token } = await t.signIn('buyer@example.com', 'learner', { site })
+      const mine = await t.api('GET', '/api/me/enrollments', { token, site })
+      expect(mine.body.items.map((e: { course: { slug: string } }) => e.course.slug)).toEqual([
+        slug,
+      ])
+    }
   })
 })
 
@@ -776,7 +794,7 @@ describe('self-paced checkout beside class sales', () => {
     expect(session?.productName).toBeUndefined()
     expect(session?.courseTitle).toBe(before?.title)
     expect(session?.cancelUrl).toBe(
-      'http://learner.test/course/sourdough-from-scratch?checkout=cancelled',
+      'http://daniel-goh.learner.test/course/sourdough-from-scratch?checkout=cancelled',
     )
     expect(session?.metadata).toEqual({
       enrollmentId: enrollment?.id,

@@ -29,7 +29,8 @@ Branches: `main` is development (local only); `staging` and `production` deploy 
    runs every hour (`infra/README.md`, "The certificates task"), with the workspace packages
    bundled in. Outside Docker: `npm run build -w @elevate/api`, then `npm run start:prod`.
 2. Required env: `DATABASE_URL`, `SESSION_SECRET` (32+ random chars), `API_URL`, `LEARNER_URL`,
-   `TEACH_URL`, `SUPPORT_URL` (these three are also the CORS allow-list in production),
+   `TEACH_URL`, `SUPPORT_URL` (these three, and the course sites one level under
+   `LEARNER_URL`, are also the CORS allow-list in production),
    `NODE_ENV=production`, and `STORAGE_DRIVER=s3` + `S3_BUCKET` + `S3_REGION`. On AWS leave the S3
    keys unset so the task role is used; for R2 or MinIO set `S3_ENDPOINT` and the two keys.
    Optional integrations: `MAIL_DRIVER=resend` + `RESEND_API_KEY` + `MAIL_FROM`,
@@ -67,9 +68,13 @@ Branches: `main` is development (local only); `staging` and `production` deploy 
 - Serve each `dist/` as a static site with a rewrite of every path to `index.html` (React Router
   and expo-router are client-side routers; the public certificate URL `/c/{token}` depends on it).
   CloudFront does this through its error responses.
-- `VITE_API_URL` and `VITE_LEARNER_URL` (portals) and `EXPO_PUBLIC_API_URL`,
-  `EXPO_PUBLIC_WEB_URL` and `EXPO_PUBLIC_TEACH_URL` (learner) are compiled in at build time; the
-  Deploy workflow sets them from the GitHub Environment.
+- `VITE_API_URL` and `VITE_LEARNER_URL` (portals) and `EXPO_PUBLIC_API_URL`
+  and `EXPO_PUBLIC_WEB_URL` (learner) are compiled in at build time; the Deploy workflow sets them
+  from the GitHub Environment.
+- The learner build must answer for `LEARNER_URL` and for every name one level under it: each
+  profile's course site is `<address>.<learner domain>` ([ADR 016](../adr/016-course-sites.md)). That
+  takes a wildcard certificate, a wildcard name on the site and a wildcard DNS record
+  (`infra/README.md`, "Course sites").
 - Security headers (`X-Frame-Options: DENY`, `Referrer-Policy`, HSTS and a CSP allowing the API,
   the uploads bucket, Mux, Stripe and Google Fonts) are set by the CloudFront response headers
   policy in `infra/terraform/modules/static_site`.

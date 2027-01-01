@@ -5,6 +5,7 @@ import type { ProfileSummary } from './auth'
 import type { SeatRefundView } from './class-sales'
 import { emailSchema, roleSchema, uuidSchema } from './common'
 import type { MediaAssetView } from './media'
+import { siteSlugSchema } from './site'
 import type {
   CourseSummary,
   LegalEntityView,
@@ -15,6 +16,10 @@ import type {
 
 export const rejectSchema = z.object({ reason: z.string().trim().min(10).max(2000) })
 export const reviewNoteSchema = z.object({ note: z.string().trim().max(2000).optional() })
+/** `siteSlug` left out approves the address the profile asked for, or one made from its name. */
+export const approveProfileSchema = reviewNoteSchema.extend({ siteSlug: siteSlugSchema.optional() })
+export type ApproveProfile = z.infer<typeof approveProfileSchema>
+export const setSiteSlugSchema = z.object({ siteSlug: siteSlugSchema })
 export const commissionSchema = z.object({ commissionBps: z.number().int().min(0).max(5000) })
 export const refundSchema = z.object({ reason: z.string().trim().min(3).max(500) })
 export const grantRoleSchema = z.object({ role: roleSchema, grant: z.boolean() })
@@ -53,6 +58,8 @@ export type SupportProfileSummary = {
   type: ProfileType
   status: ProfileStatus
   displayName: string
+  /** The address of its course site; before approval, the one asked for. */
+  siteSlug: string | null
   ownerId: string
   ownerEmail: string
   ownerName: string | null

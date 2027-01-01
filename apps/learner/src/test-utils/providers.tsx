@@ -3,6 +3,7 @@ import type { PropsWithChildren } from 'react'
 import { PreferencesProvider } from '@/lib/preferences'
 import { queryClient } from '@/lib/query-client'
 import { SessionProvider } from '@/lib/session'
+import { SiteProvider } from '@/lib/site'
 import { ThemeProvider } from '@/theme/ThemeProvider'
 
 /** The providers the root layout wraps every screen in, in the same order. */
@@ -11,7 +12,9 @@ export function TestProviders({ children }: PropsWithChildren) {
     <PreferencesProvider>
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
-          <SessionProvider>{children}</SessionProvider>
+          <SiteProvider>
+            <SessionProvider>{children}</SessionProvider>
+          </SiteProvider>
         </QueryClientProvider>
       </ThemeProvider>
     </PreferencesProvider>

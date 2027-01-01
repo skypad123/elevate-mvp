@@ -6,8 +6,9 @@ import { ArrowLeft, ArrowRight, Clock, Layers, Users } from 'lucide-react-native
 import { useState } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import { ClassChoice } from '@/components/ClassChoice'
+import { PoweredBy } from '@/components/PoweredBy'
 import { RichText } from '@/components/RichText'
-import { TAB_BAR_HEIGHT } from '@/components/TabBar'
+import { useTabBarInset } from '@/components/TabBar'
 import { Trail } from '@/components/Trail'
 import { useErrorMessage } from '@/lib/api-error'
 import { startCheckout, useCourseDetail } from '@/lib/catalog'
@@ -28,7 +29,8 @@ export default function CourseDetail() {
   } = useLocalSearchParams<{ slug: string; checkout?: string; class?: string }>()
   const theme = useTheme()
   const router = useRouter()
-  const { isWideWeb, isLg } = useBreakpoint()
+  const { isLg } = useBreakpoint()
+  const tabBarInset = useTabBarInset()
   const { isSignedIn } = useSession()
   const { locale, t } = usePreferences()
   const wordError = useErrorMessage()
@@ -39,7 +41,7 @@ export default function CourseDetail() {
 
   if (course.isPending) {
     return (
-      <Screen bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
+      <Screen bottomInset={tabBarInset}>
         <View style={{ gap: theme.space[4] }}>
           <Skeleton height={isLg ? 360 : 220} radius={theme.radii.card} />
           <Skeleton width="60%" height={32} />
@@ -50,7 +52,7 @@ export default function CourseDetail() {
   }
   if (course.isError) {
     return (
-      <Screen bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
+      <Screen bottomInset={tabBarInset}>
         <EmptyState
           tone="danger"
           title={t('learnerCourse.notFound.title')}
@@ -188,7 +190,7 @@ export default function CourseDetail() {
   )
 
   return (
-    <Screen bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
+    <Screen bottomInset={tabBarInset}>
       <View style={{ gap: theme.space[6] }}>
         <Link href="/" asChild>
           <Pressable
@@ -301,6 +303,7 @@ export default function CourseDetail() {
             </View>
           ) : null}
         </View>
+        <PoweredBy />
       </View>
     </Screen>
   )

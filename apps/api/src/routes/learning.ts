@@ -3,10 +3,14 @@ import { Hono } from 'hono'
 import type { Deps } from '../deps'
 import { validate } from '../lib/validate'
 import { type AppEnv, ensureUser, requireUser } from '../middleware/auth'
+import { onSite } from '../middleware/site'
 import { CertificatesService } from '../services/certificates.service'
 import { LearningService } from '../services/learning.service'
 
-/** Learner-side player endpoints, mounted at /me/enrollments/:id. */
+/**
+ * Learner-side player endpoints, mounted at /me/enrollments/:id. An enrollment in another
+ * profile's course than the site's answers 404 (ADR 016).
+ */
 export const learningRoutes = (
   deps: Deps,
   learning = new LearningService(deps),
@@ -15,6 +19,7 @@ export const learningRoutes = (
   learning.onCompleted = (enrollmentId) =>
     certificates.issueForEnrollment(enrollmentId).then(() => undefined)
   return new Hono<AppEnv>()
+    .use('/:id/*', requireUser(), onSite(deps, 'id', 'enrollment'))
     .get('/:id', requireUser(), async (c) =>
       c.json(
         { enrollment: await learning.detail(ensureUser(c.get('user')), c.req.param('id')) },

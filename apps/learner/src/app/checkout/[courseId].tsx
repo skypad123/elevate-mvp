@@ -83,7 +83,7 @@ export default function Checkout() {
     )
   }
 
-  if (Platform.OS !== 'web' && quote && !quote.quote.isFree) {
+  if (Platform.OS !== 'web' && quote && !quote.quote.isFree && !quote.paymentSkipped) {
     return (
       <Screen maxWidth={640}>
         <Card style={{ gap: theme.space[4] }}>
@@ -229,12 +229,14 @@ export default function Checkout() {
                 label={
                   q.isFree
                     ? t('learnerCheckout.pay.free')
-                    : t('learnerCheckout.pay.stripe', { price: formatSgd(q.amountCents) })
+                    : quote.paymentSkipped
+                      ? t('learnerCheckout.pay.skipped')
+                      : t('learnerCheckout.pay.stripe', { price: formatSgd(q.amountCents) })
                 }
                 variant="accent"
                 size="lg"
                 fullWidth
-                icon={q.isFree ? undefined : Lock}
+                icon={q.isFree || quote.paymentSkipped ? undefined : Lock}
                 loading={paying}
                 disabled={q.belowMinimum}
                 onPress={pay}
@@ -250,7 +252,11 @@ export default function Checkout() {
                 </Text>
               ) : null}
               <Text variant="note" tone="tertiary" align="center">
-                {t('learnerCheckout.stripeNote')}
+                {t(
+                  quote.paymentSkipped
+                    ? 'learnerCheckout.skippedNote'
+                    : 'learnerCheckout.stripeNote',
+                )}
               </Text>
             </Card>
           </>

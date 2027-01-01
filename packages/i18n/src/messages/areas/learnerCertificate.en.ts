@@ -39,7 +39,6 @@ export const learnerCertificateEn = {
   'learnerCertificate.verify.notFound.title': 'Certificate not found',
   'learnerCertificate.verify.notFound.body':
     'No certificate matches this link. Check the address, or ask the holder for the link printed on their PDF.',
-  'learnerCertificate.verify.notFound.action': 'Explore courses',
   'learnerCertificate.verify.title': 'Verified certificate',
   // {name}: the learner's name as printed on the certificate
   'learnerCertificate.verify.body':

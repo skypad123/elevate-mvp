@@ -20,12 +20,8 @@ maestro test .maestro/learner-preferences.yaml
 
 Android emulator: `-e API_URL=http://10.0.2.2:4400`. Screenshots land in the current directory.
 
-The Teach banner flow runs signed out, so it needs no account, only the API running (a failed
-course load hides the banner; an empty list does not):
-
-```bash
-maestro test .maestro/teach-banner.yaml
-```
+The build has to know which course site to open: set `EXPO_PUBLIC_SITE` in `apps/learner/.env`
+(`docs/runbooks/local-dev.md`, "Mobile").
 
 ## What is asserted
 
@@ -35,10 +31,6 @@ maestro test .maestro/teach-banner.yaml
 - Translated labels (`我的学习`, `偏好设置`) confirm the language preference survived the relaunch.
 
 `learner-preferences.yaml` ends by restoring `System` and `English`.
-
-`teach-banner.yaml` opens `/teach` from the banner at the end of Explore (`teach-banner-open`,
-then `teach-open` on the screen), closes the banner (`teach-banner-close`), and checks after a
-relaunch that it stays hidden, scrolling to `explore-end`, the last element on Explore.
 
 ## Unit tests
 
