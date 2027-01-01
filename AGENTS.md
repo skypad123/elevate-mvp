@@ -79,6 +79,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   organisation `teachingName()`, and a learner email's language is `learnerLocale()`
   (`apps/api/src/lib/account-settings.ts`); in a client it is `name` of the session. Only
   `AccountService.update` writes them.
+- Support is in English only and offers no language (`onlyLocale` in its `App.tsx`, ADR 010). The texts of
+  its pages stay keys with a Chinese message, as below, so the choice can come back.
 - Translated pages (the whole learner app, navigation, a person's settings, the Teach
   dashboard and start page, the organisation and plan screens of Teach and Support, and their sign-in and
   verify pages) have no English literals: a new string there is a key in that page's area (a learner screen's in a `learner*` area),

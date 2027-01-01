@@ -32,6 +32,8 @@ export type PreferencesContextValue = {
   resolvedScheme: ColorScheme
   /** The language actually on screen: the stored choice, or the browser's language under `system`. */
   locale: Locale
+  /** Whether this portal has more than one language to choose from. */
+  hasLanguages: boolean
   t: Translator
 }
 
@@ -79,9 +81,12 @@ const defaultStore = createPreferencesStore()
 
 export function PreferencesProvider({
   store = defaultStore,
+  onlyLocale,
   children,
 }: {
   store?: PreferencesStore
+  /** For a portal in one language: no choice, link or browser changes it, and none is offered. */
+  onlyLocale?: Locale
   children: ReactNode
 }) {
   const [device, setDevice] = useState<DevicePreferences>(() => store.read())
@@ -91,12 +96,13 @@ export function PreferencesProvider({
   const systemScheme = useSyncExternalStore(subscribeSystemScheme, getSystemScheme, getServerScheme)
   const locale = useMemo(
     () =>
+      onlyLocale ??
       resolveLocale({
         chosen: preferences.locale,
         param: linkLocale,
         deviceLanguages: deviceLanguages(),
       }),
-    [preferences.locale, linkLocale],
+    [onlyLocale, preferences.locale, linkLocale],
   )
 
   // Persist after every change (also normalises whatever was stored before) and apply to <html>.
@@ -167,9 +173,10 @@ export function PreferencesProvider({
       account,
       resolvedScheme: preferences.theme === 'system' ? systemScheme : preferences.theme,
       locale,
+      hasLanguages: !onlyLocale,
       t,
     }),
-    [preferences, setPreference, account, systemScheme, locale, t],
+    [preferences, setPreference, account, systemScheme, locale, onlyLocale, t],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

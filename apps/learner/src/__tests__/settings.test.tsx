@@ -31,7 +31,7 @@ const ADA = {
     global: { theme: 'system', locale: 'en' },
     student: { name: null, preferences: { theme: null, locale: null } },
     teaching: { name: null, preferences: { theme: null, locale: null } },
-    support: { name: null, avatarUrl: null, preferences: { theme: 'system', locale: 'system' } },
+    support: { name: null, avatarUrl: null, preferences: { theme: 'system' } },
   },
   createdAt: '2026-11-08T04:00:00.000Z',
 }

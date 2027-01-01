@@ -51,7 +51,8 @@ export function settingScopeOf(audience: Audience): SettingScope {
 export type SupportSettings = {
   name: string | null
   avatarUrl: string | null
-  preferences: Preferences
+  /** The look only: Support is in English. */
+  preferences: Pick<Preferences, 'theme'>
 }
 
 /**
@@ -84,7 +85,7 @@ export function avatarIn(
 
 /** The preferences that hold somewhere: a role's own where it has one, else Global's. */
 export function preferencesIn(settings: AccountSettings, scope: SettingScope): Preferences {
-  if (scope === 'support') return settings.support.preferences
+  if (scope === 'support') return { ...settings.support.preferences, locale: 'system' }
   const own = settings[scope].preferences
   return Object.fromEntries(
     preferenceKeys.map((key) => [key, own[key] ?? settings.global[key]]),
@@ -101,7 +102,7 @@ export function changeInForce(
   scope: SettingScope,
   chosen: Partial<Preferences>,
 ): UpdateMe {
-  if (scope === 'support') return Object.keys(chosen).length ? { support: chosen } : {}
+  if (scope === 'support') return chosen.theme ? { support: { theme: chosen.theme } } : {}
   const keys = preferenceKeys.filter((key) => chosen[key] !== undefined)
   const own = keys.filter((key) => settings[scope].preferences[key] !== null)
   const pick = (from: PreferenceKey[]): Partial<Preferences> =>

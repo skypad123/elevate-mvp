@@ -43,7 +43,7 @@ describe('a role’s own name and preferences', () => {
     global: { theme: 'dark', locale: 'en' },
     student: { name: null, preferences: { theme: null, locale: null } },
     teaching: { name: null, preferences: { theme: null, locale: null } },
-    support: { name: null, avatarUrl: null, preferences: { theme: 'light', locale: 'system' } },
+    support: { name: null, avatarUrl: null, preferences: { theme: 'light' } },
     ...own,
   })
   const ownTeaching = settings({
@@ -80,6 +80,11 @@ describe('a role’s own name and preferences', () => {
     expect(changeInForce(settings(), 'support', { theme: 'dark' })).toEqual({
       support: { theme: 'dark' },
     })
+    // Support has no language to choose.
+    expect(changeInForce(settings(), 'support', { theme: 'dark', locale: 'zh' })).toEqual({
+      support: { theme: 'dark' },
+    })
+    expect(changeInForce(settings(), 'support', { locale: 'zh' })).toEqual({})
     expect(changeInForce(settings(), 'support', {})).toEqual({})
   })
 

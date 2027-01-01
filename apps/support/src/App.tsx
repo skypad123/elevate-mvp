@@ -12,8 +12,8 @@ const queryClient = new QueryClient({
 
 export function App() {
   return (
-    // Preferences sit outside auth so the sign-in page is themed and translated too.
-    <PreferencesProvider>
+    // Preferences sit outside auth so the sign-in page is themed too. Support is in English only.
+    <PreferencesProvider onlyLocale="en">
       <QueryClientProvider client={queryClient}>
         <PortalAuthProvider api={api} tokenStore={tokenStore} audience="support">
           <ToastProvider>

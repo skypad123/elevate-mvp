@@ -124,6 +124,7 @@ cannot corrupt what users already have stored.
 - The shared components that carry text (`Dialog`, `Toast`, `MediaUploader`, `MediaPreview`,
   `FullPageSpinner`, `SignInPage`, `VerifyPage`) call `useT()`, so they must be rendered inside `PreferencesProvider`. Both
   portals put it outermost in `App.tsx`.
-- A portal's stored language is per origin: Teach and Support each remember their own.
+- A portal's stored preferences are per origin: Teach and Support each remember their own. Support has
+  no language to choose (ADR 010).
 - Favicons: portals ship `public/favicon.svg` + PNG fallbacks in their brand colour; the learner's
   `assets/images/favicon.png` is the green mark (Expo derives `favicon.ico` from it).

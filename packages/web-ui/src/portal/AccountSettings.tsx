@@ -5,6 +5,7 @@ import {
   openAccountTab,
   openSection,
   preferenceKeys,
+  preferencesIn,
   type RolePreferences,
   SETTING_ROLES,
   type SettingRole,
@@ -352,7 +353,12 @@ function Preferences({ of, tabs }: { of: SettingsOf; tabs: AccountTab[] }) {
 
   if (!user) return null
   const { settings } = user
-  const values = of === 'global' ? settings.global : settings[of].preferences
+  const values =
+    of === 'global'
+      ? settings.global
+      : of === 'support'
+        ? preferencesIn(settings, of)
+        : settings[of].preferences
   // Where a change to Global has no effect, which would otherwise look like a fault
   const apart = SETTING_ROLES.filter(
     (role) =>

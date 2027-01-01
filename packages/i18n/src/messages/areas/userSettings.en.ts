@@ -52,8 +52,7 @@ export const userSettingsEn = {
   'userSettings.prefs.teaching.description':
     'How Teach looks for you, and the language of its pages.',
   'userSettings.prefs.support': 'Preferences in Support',
-  'userSettings.prefs.support.description':
-    'How Support looks for you, and the language of its pages. They hold only here.',
+  'userSettings.prefs.support.description': 'How Support looks for you. It holds only here.',
   // A note on the global ones when a role does not follow them
   'userSettings.prefs.student.own':
     'Course sites use the preferences you chose under Student instead.',

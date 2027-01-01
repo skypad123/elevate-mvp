@@ -25,6 +25,8 @@ export const chromeEn = {
   // Preferences (shared by all three portals)
   'prefs.title': 'Preferences',
   'prefs.description': 'How Elevate looks and which language it uses.',
+  // The same line in a portal with one language
+  'prefs.description.look': 'How Elevate looks.',
   'prefs.appearance': 'Appearance',
   'prefs.appearance.description': 'System follows your device setting.',
   'prefs.theme.system': 'System',
