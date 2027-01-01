@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { DRAFT_LOCK, DRAFT_LOCK_HEADER } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
@@ -279,5 +281,19 @@ describe('staff', () => {
         JSON.stringify(a.metadata).includes(`/courses/${courseId}/lock`),
     )
     expect(rows.map((a) => a.action.split(' ')[0])).toEqual(['staff.POST'])
+  })
+})
+
+describe('the code', () => {
+  it('reads and writes the locks in one file', () => {
+    const src = fileURLToPath(new URL('../src', import.meta.url))
+    const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) =>
+      f.endsWith('.ts'),
+    )
+    expect(
+      files.filter((f) =>
+        /courseDraftLocks|course_draft_locks/.test(readFileSync(`${src}/${f}`, 'utf8')),
+      ),
+    ).toEqual(['services/draft-lock.service.ts'])
   })
 })
