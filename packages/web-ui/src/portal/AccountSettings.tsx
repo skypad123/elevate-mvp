@@ -92,9 +92,9 @@ export function AccountSettings({ api }: { api: PortalApi }) {
 }
 
 /**
- * The settings of Support's staff: one page with no tabs, because Support is apart from Teach and the
- * course sites. Nothing here follows Global, and nothing there follows this (ADR 020). `sections` are
- * what Support adds to a person's own.
+ * A person's own settings in Support: one page with no tabs, because Support is apart from Teach and
+ * the course sites. Nothing here follows Global, and nothing there follows this (ADR 020). `sections`
+ * are what else Support says about the person. What belongs to Support itself is a page of its own.
  */
 export function SupportAccountSettings({
   api,

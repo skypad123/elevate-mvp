@@ -14,7 +14,6 @@ export const userSettingsZh = {
   'userSettings.section.preferences': '偏好设置',
   'userSettings.section.signIn': '登录',
   'userSettings.section.access': '您的权限',
-  'userSettings.section.staff': '员工',
 
   'userSettings.name.global': '全局显示名称',
   'userSettings.name.global.description': '用于没有单独名称的每个角色。',

@@ -70,8 +70,9 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   `packages/core`), and each tab has a menu of sections (`SectionNav`, `?tab=&section=`): a setting
   goes on the tab of its role, in the portal that holds it, and a tab never stands in for a check in
   the API. Support's page stands alone: no tabs, `?section=` only, and no other portal names Support.
-- The page behind a name holds only what is the person's. An organisation's settings are Teach's menu
-  item Settings (`/p/:profileId/settings`); the person's are at `/p/:profileId/account` there.
+- The page behind a name holds only what is the person's. The menu item Settings is the organisation's
+  in Teach (`/p/:profileId/settings`) and Support's own in Support (`/settings`, the staff list); the
+  person's are at `/p/:profileId/account` and `/account`.
 - A name and preferences are Global's unless the role has its own; null is "same as Global" (ADR 020).
   Support's name, picture and preferences follow nothing: no name there means the email shows.
   Never show `users.name` for a role: in the API a learner is `studentName()` and someone in an

@@ -30,11 +30,13 @@ and be Support staff, and saw no one place for it.
   Support. What a person sets there holds only there (ADR 020).
 - **Each portal shows it, because each has its own sign-in.** A session is for one audience, and a
   learner's is for one course site (ADR 016), so there is no address that serves all. What a portal
-  holds itself is there, such as the staff list in Support.
+  holds itself is on a page of its own, as the next point says.
 - **The page is about the person and nothing else.** An organisation's settings (details, picture and
   logo, course site, payments, and leaving it) are a page of their own in Teach, opened by Settings in
   the menu. They were under the person's Teach tab at first, where it was not plain whose they were.
-  In Teach the word under the person's name is Your settings, to tell the two apart.
+  Support has the same split: Settings in its menu is Support's own, which is the staff list, and the
+  person's are behind their name. In both, the word under the name is Your settings, to tell the two
+  apart.
 - **Tabs give no access.** Support's staff list is still served only to staff, and an organisation's
   settings only to its people. The page names no organisation and no course site, so a course site
   still says nothing about others.
@@ -43,6 +45,6 @@ and be Support staff, and saw no one place for it.
 
 - The organisation's settings are at `/p/:profileId/settings`, and emails link to
   `?section=payments` there. The person's are at `/p/:profileId/account`, or at `/account` with no
-  open organisation.
+  open organisation. In Support they are at `/settings` and `/account`.
 - A new setting of a role goes on that role's tab.
 - The learner app shows the person's picture but has no way to upload one; Teach and Support do.

@@ -1,5 +1,12 @@
-/** The Staff card in Support's Settings: who can sign in to Support, and what they can do there. */
+/** Support's Settings page, and its Staff card: who can sign in to Support, and what they can do there. */
 export const supportStaffEn = {
+  // The page's own title, and the line under it
+  'supportSettings.title': 'Support settings',
+  'supportSettings.description':
+    'These belong to Elevate Support as a whole. Your own settings open from your name.',
+  // The entry of the page's menu
+  'supportSettings.section.staff': 'Staff',
+
   'staff.title': 'Staff',
   'staff.description': 'Who can sign in to Elevate Support, and what they can do here.',
   // Button, and the title of the dialog it opens

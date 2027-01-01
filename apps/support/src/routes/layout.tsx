@@ -8,6 +8,7 @@ import {
   Layers,
   Receipt,
   ScrollText,
+  Settings,
   ShieldAlert,
   TrendingUp,
   Users,
@@ -58,10 +59,13 @@ export function SupportLayout() {
             : []),
           { to: '/insights', label: t('nav.insights'), icon: TrendingUp },
           { to: '/audit', label: t('nav.auditLog'), icon: ScrollText },
+          // Support's own. A person's are behind their name.
+          { to: '/settings', label: t('nav.settings'), icon: Settings },
         ]}
         footer={
           <AccountFooter
-            to="/settings"
+            to="/account"
+            label={t('userSettings.title')}
             name={name}
             email={user?.email}
             avatarUrl={avatarUrl}

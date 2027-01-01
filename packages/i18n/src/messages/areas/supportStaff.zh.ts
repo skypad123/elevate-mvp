@@ -2,6 +2,10 @@ import type { supportStaffEn } from './supportStaff.en'
 
 /** Drafted by Claude; not yet reviewed by the author. */
 export const supportStaffZh = {
+  'supportSettings.title': 'Support 设置',
+  'supportSettings.description': '这些设置属于整个 Elevate Support。点击您的姓名可打开个人设置。',
+  'supportSettings.section.staff': '员工',
+
   'staff.title': '员工',
   'staff.description': '可以登录 Elevate Support 的人员及其权限。',
   'staff.add': '添加员工',

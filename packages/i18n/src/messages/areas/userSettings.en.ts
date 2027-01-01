@@ -19,7 +19,6 @@ export const userSettingsEn = {
   'userSettings.section.preferences': 'Preferences',
   'userSettings.section.signIn': 'Signing in',
   'userSettings.section.access': 'Your access',
-  'userSettings.section.staff': 'Staff',
 
   // Display name: one for everywhere, and one that a role may have instead
   'userSettings.name.global': 'Global display name',
