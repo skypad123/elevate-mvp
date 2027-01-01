@@ -24,7 +24,7 @@ export const organisationFormEn = {
   'organisationForm.about.hint': '50–3000 characters. Learners read this on your course pages.',
   // Under the section: the plan the organisation starts on is not chosen here
   'organisationForm.plan':
-    'You start on the plan Elevate gives every new organisation. The Plan page shows what it includes.',
+    'You start on the plan Elevate gives every new organisation. You find what it includes under Settings.',
   // Agreement wording, beside the button. "It" in "while it is listed" is the content
   'organisationForm.agreement':
     'By opening an organisation you confirm that you may act for it, and agree to the teacher agreement: the organisation owns its content; Elevate holds a non-exclusive hosting licence while it is listed.',

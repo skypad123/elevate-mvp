@@ -32,7 +32,7 @@ and be Support staff, and saw no one place for it.
   learner's is for one course site (ADR 016), so there is no address that serves all. What a portal
   holds itself is on a page of its own, as the next point says.
 - **The page is about the person and nothing else.** An organisation's settings (details, picture and
-  logo, course site, payments, and leaving it) are a page of their own in Teach, opened by Settings in
+  logo, course site, plan, payments, and leaving it) are a page of their own in Teach, opened by Settings in
   the menu. They were under the person's Teach tab at first, where it was not plain whose they were.
   Support has the same split: Settings in its menu is Support's own, which is the staff list, and the
   person's are behind their name. In both, the word under the name is Your settings, to tell the two
@@ -44,7 +44,7 @@ and be Support staff, and saw no one place for it.
 ## Consequences
 
 - The organisation's settings are at `/p/:profileId/settings`, and emails link to
-  `?section=payments` there. The person's are at `/p/:profileId/account`, or at `/account` with no
+  `?section=payments` and `?section=plan` there. The person's are at `/p/:profileId/account`, or at `/account` with no
   open organisation. In Support they are at `/settings` and `/account`.
 - A new setting of a role goes on that role's tab.
 - The learner app shows the person's picture but has no way to upload one; Teach and Support do.

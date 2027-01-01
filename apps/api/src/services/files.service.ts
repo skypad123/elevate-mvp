@@ -9,7 +9,7 @@ import { usedInCourses } from './courses.service'
 import { countedFile } from './plans.service'
 
 /**
- * The files an organisation's storage goes to (ADR 018): the list on Teach's Plan page, and
+ * The files an organisation's storage goes to (ADR 018): the list under Plan in Teach's settings, and
  * deleting one that nothing uses, which is the way back under a plan's storage.
  */
 export class FilesService {

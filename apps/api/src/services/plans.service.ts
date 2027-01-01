@@ -697,9 +697,12 @@ export class PlansService {
           title: `${profile.displayName} is now on the ${moved.to.name} plan`,
           paragraphs: [
             `Elevate Support moved ${profile.displayName} from the ${moved.from.name} plan to the ${moved.to.name} plan.`,
-            'Your courses, people and files are as they were. The plan page shows what the new plan gives you and what you use of it.',
+            'Your courses, people and files are as they were. Plan, in your organisation’s settings, shows what the new plan gives you and what you use of it.',
           ],
-          cta: { href: `${env.TEACH_URL}/p/${profileId}/plan`, label: 'See the plan' },
+          cta: {
+            href: `${env.TEACH_URL}/p/${profileId}/settings?section=plan`,
+            label: 'See the plan',
+          },
         }),
       )
     return this.view(profileId)

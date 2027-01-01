@@ -34,6 +34,7 @@ import {
   ExternalLink,
   Globe,
   ImageIcon,
+  Layers,
 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -44,6 +45,7 @@ import { useMemberActions } from '../lib/members'
 import { useCurrentProfile } from '../lib/profile'
 import { useSignInAgain } from '../lib/queries'
 import { StripeCard } from './dashboard'
+import { PlanSettings } from './plan'
 
 /** For a manager or writer: what their role is, and the way out. The owner cannot leave. */
 function MembershipCard() {
@@ -536,7 +538,7 @@ function CourseSiteCard() {
 
 /** The open organisation's settings. A person's own are behind their name (`AccountPage`). */
 export function SettingsPage() {
-  const { profile, profileId, displayName } = useCurrentProfile()
+  const { profile, profileId, displayName, can } = useCurrentProfile()
   const t = useT()
   const sections: SettingsSection[] = [
     {
@@ -558,6 +560,17 @@ export function SettingsPage() {
             label: t('organisationSettings.section.site'),
             icon: Globe,
             content: <CourseSiteCard />,
+          },
+        ]
+      : []),
+    // A writer has no plan to see: the API would refuse it.
+    ...(can('plan.read')
+      ? [
+          {
+            id: 'plan',
+            label: t('organisationSettings.section.plan'),
+            icon: Layers,
+            content: <PlanSettings key={profileId} />,
           },
         ]
       : []),

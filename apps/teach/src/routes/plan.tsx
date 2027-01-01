@@ -16,7 +16,6 @@ import {
   Columns,
   Dialog,
   EmptyState,
-  PageHeader,
   SegmentedControl,
   Skeleton,
   Table,
@@ -27,34 +26,32 @@ import {
   TR,
   UsageMeter,
   useToast,
-  WithAside,
 } from '@elevate/web-ui'
 import { useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
-import { CircleAlert, HardDrive, Layers, Trash2, Users } from 'lucide-react'
+import { CircleAlert, HardDrive, Trash2, Users } from 'lucide-react'
 import { useState } from 'react'
 import { priceOf, useFiles, usePlan, usePlanActions } from '../lib/plan'
 import { useCurrentProfile } from '../lib/profile'
 
+// Two menus stand beside these cards, so two columns fit only from `xl`.
+const BESIDE = 'lg:grid-cols-1 xl:grid-cols-2 3xl:grid-cols-2'
+
 /**
- * The organisation's plan (ADR 018): what it gives, how much of it is used, the plans it can move
- * to and the files that take the space. The owner changes the plan; a manager sees it and can
- * delete files. Nobody is charged, and the page says so.
+ * The Plan section of the organisation's settings (ADR 018): what the plan gives, how much of it is
+ * used, the plans it can move to and the files that take the space. The owner changes the plan; a
+ * manager sees it and can delete files; a writer has no such section. Nobody is charged, and the
+ * section says so.
  */
-export function PlanPage() {
-  const { can } = useCurrentProfile()
+export function PlanSettings() {
   const t = useT()
   const errorMessage = useErrorMessage()
   const query = usePlan()
-  if (!can('plan.read'))
-    return (
-      <EmptyState icon={Layers} title={t('plan.noAccess.title')} body={t('plan.noAccess.body')} />
-    )
   if (query.isPending)
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
+      <Columns className={BESIDE}>
         <Skeleton className="h-64 w-full" />
-      </div>
+        <Skeleton className="h-64 w-full" />
+      </Columns>
     )
   if (query.isError)
     return (
@@ -72,25 +69,17 @@ export function PlanPage() {
   const view = query.data
   return (
     <>
-      <PageHeader
-        eyebrow={t('nav.plan')}
-        title={t('plan.title', { name: view.plan.name })}
-        description={t('plan.description')}
-      />
       <OverNotice view={view} />
-      <WithAside
-        // Where the two columns are one, the plan itself comes first.
-        className="[&>*:last-child]:order-first lg:[&>*:last-child]:order-none"
-        aside={<CurrentPlan view={view} />}
-      >
-        <Columns className="3xl:grid-cols-2">
+      <Columns className={BESIDE}>
+        <CurrentPlan view={view} />
+        <div className="space-y-6">
           <SeatsCard view={view} />
           <StorageCard view={view} />
-        </Columns>
-        <OptionsCard view={view} />
-        <FilesCard />
-        <HistoryCard view={view} />
-      </WithAside>
+        </div>
+      </Columns>
+      <OptionsCard view={view} />
+      <FilesCard />
+      <HistoryCard view={view} />
     </>
   )
 }
@@ -111,7 +100,7 @@ function OverNotice({ view }: { view: OrganisationPlanView }) {
   return (
     <div
       role="status"
-      className="mb-6 flex gap-3 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
+      className="flex gap-3 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
     >
       <CircleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
       <div>

@@ -102,7 +102,7 @@ export type PlanPeriod = {
   startedBy: string | null
 }
 
-/** Teach's plan page. */
+/** Plan, in Teach's organisation settings. */
 export type OrganisationPlanView = {
   plan: PlanView
   billingInterval: BillingInterval | null
@@ -113,7 +113,7 @@ export type OrganisationPlanView = {
   history: PlanPeriod[]
 }
 
-/** A file of the organisation, on Teach's plan page. */
+/** A file of the organisation, as Plan lists it. */
 export type OrganisationFile = Pick<MediaAssetView, 'id' | 'kind' | 'status' | 'filename'> & {
   sizeBytes: number
   createdAt: string

@@ -57,8 +57,8 @@ one organisation.
   finished stops counting after a day.
 - **A limit stops what is new and takes nothing away.** At the limit a new invitation answers
   409 `seat_limit` and a new upload 409 `storage_limit`. An organisation that is over, because its
-  plan changed, keeps its people, files and courses, and is told so on its Plan page.
-- **Files can be deleted** on the Plan page by the owner and managers, when nothing uses them. Without
+  plan changed, keeps its people, files and courses, and is told so under Plan in its settings.
+- **Files can be deleted** there by the owner and managers, when nothing uses them. Without
   it an organisation at its limit would have no way back.
 
 ### No billing
@@ -81,7 +81,7 @@ window has no plan, and `PlansService.current` puts it on the default one.
 
 - Without billing, an owner can move to any published plan for free. Until there is billing, publish
   a plan for everyone only if that is meant.
-- Nobody is emailed when a plan's terms change; the Plan page shows them. Before anyone is charged,
+- Nobody is emailed when a plan's terms change; Plan in the organisation's settings shows them. Before anyone is charged,
   a change of price needs notice.
 - A person can open several organisations, so a limit for each organisation is not one for a person.
 - Two uploads that start at the same moment can together pass the limit by the size of one of them.

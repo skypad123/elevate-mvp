@@ -304,9 +304,9 @@ describe('changing the plan', () => {
     const o = await organisation('assigned')
     const planId = await published({ name: 'Assigned' })
     expect((await assign(o, planId)).status).toBe(200)
-    expect(t.mailer.sent.filter((m) => m.to === o.email).at(-1)?.subject).toBe(
-      'assigned is now on the Assigned plan',
-    )
+    const mail = t.mailer.sent.filter((m) => m.to === o.email).at(-1)
+    expect(mail?.subject).toBe('assigned is now on the Assigned plan')
+    expect(mail?.html).toContain(`/p/${o.id}/settings?section=plan`)
     // the organisation is not told which member of staff it was
     expect((await view(o)).history[0]).toMatchObject({ planName: 'Assigned', startedBy: null })
     const list = await t.api('GET', `/api/support/profiles?planId=${planId}`, { token: agent })

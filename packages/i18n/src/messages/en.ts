@@ -9,7 +9,7 @@
  * Translated today: the whole learner app; navigation, the Settings/Preferences/Profile screens,
  * and the organisation screens of Teach and Support (the Teach dashboard and start page,
  * members, invitations, held changes, the form that opens an organisation, its plan, Support's
- * organisation and plan pages), the sign-in and verify pages of Teach and Support, and the learner emails. Other
+ * organisation and plan screens), the sign-in and verify pages of Teach and Support, and the learner emails. Other
  * pages are still English. The `apiError` area words the API's
  * error codes (ADR 010).
  *
