@@ -462,21 +462,43 @@ export type ResolveChangeSet = z.infer<typeof resolveChangeSetSchema>
 export type ChangeSetConflictDetails = { conflicts: ChangeSetConflict[] }
 
 // ── Earnings ───────────────────────────────────────────────────────────────
+/** How many months the earnings page charts. */
+export const EARNINGS_MONTHS = 12
+
 export type MoneyBreakdown = {
   paymentCount: number
   grossCents: number
   discountCents: number
   stripeFeeCents: number
   commissionCents: number
-  /** The profile's share after refunds: gross − Stripe fees − commission − refunded + feeReturned. */
+  /**
+   * The profile's share after refunds and lost bank disputes: gross − Stripe fees − commission −
+   * refunded + feeReturned − disputeLost.
+   */
   netCents: number
   refundedCents: number
   /** The part of Elevate's fee that refunds returned to the profile. */
   feeReturnedCents: number
+  /** What the profile lost on class payments that a bank took back in a dispute. */
+  disputeLostCents: number
+}
+
+/**
+ * The payments made in one calendar month in Singapore, each as it stands now: a later refund
+ * lowers the month of the payment, so that the months add up to the totals.
+ */
+export type EarningsMonth = {
+  /** `YYYY-MM`. */
+  month: string
+  paymentCount: number
+  grossCents: number
+  netCents: number
 }
 
 export type EarningsView = {
   totals: MoneyBreakdown
+  /** The last `EARNINGS_MONTHS` months, oldest first, ending with this one; a quiet month is zero. */
+  months: EarningsMonth[]
   courses: Array<MoneyBreakdown & { courseId: string; title: string; slug: string; status: string }>
   recent: Array<{
     paymentId: string

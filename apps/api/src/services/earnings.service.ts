@@ -1,13 +1,17 @@
-import type {
-  CourseEarningsView,
-  EarningsView,
-  MoneyBreakdown,
-  ReconciliationView,
+import {
+  CLASS_TIME_ZONE,
+  type CourseEarningsView,
+  EARNINGS_MONTHS,
+  type EarningsMonth,
+  type EarningsView,
+  instantToZoned,
+  type MoneyBreakdown,
+  type ReconciliationView,
 } from '@elevate/core'
 import type { schema as s } from '@elevate/db'
 import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
-import { feeReturned, type LedgerAmounts, paymentShare } from '../lib/share'
+import { disputeLost, feeReturned, type LedgerAmounts, paymentShare } from '../lib/share'
 import type { ProfileActor } from '../middleware/auth'
 import { PayoutsService } from './payouts.service'
 
@@ -36,13 +40,36 @@ export function breakdown(rows: PaymentRow[]): MoneyBreakdown {
     grossCents: sum((p) => p.amountCents),
     discountCents: sum((p) => p.discountCents),
     // The fee taken inside Elevate's fee at checkout, so that gross − these fees − commission −
-    // refunded + feeReturned is the net. Elevate pays Stripe's actual fee, which can differ.
+    // refunded + feeReturned − disputeLost is the net. Elevate pays Stripe's actual fee, which can
+    // differ.
     stripeFeeCents: sum((p) => p.stripeFeeEstimateCents),
     commissionCents: sum((p) => p.commissionCents),
     netCents: sum(netOf),
     refundedCents: sum((p) => p.refundedCents),
     feeReturnedCents: sum(feeReturnedOf),
+    disputeLostCents: sum(disputeLost),
   }
+}
+
+/** `YYYY-MM` in Singapore. */
+const monthOf = (at: Date) => instantToZoned(at, CLASS_TIME_ZONE).date.slice(0, 7)
+
+/** The last `EARNINGS_MONTHS` months up to the one `now` is in, oldest first. */
+export function byMonth(rows: PaymentRow[], now: Date): EarningsMonth[] {
+  const [year, month] = monthOf(now).split('-').map(Number) as [number, number]
+  const months = new Map<string, EarningsMonth>()
+  for (let back = EARNINGS_MONTHS - 1; back >= 0; back--) {
+    const key = new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 7)
+    months.set(key, { month: key, paymentCount: 0, grossCents: 0, netCents: 0 })
+  }
+  for (const p of rows) {
+    const m = months.get(monthOf(p.paidAt))
+    if (!m) continue
+    m.paymentCount += 1
+    m.grossCents += p.amountCents
+    m.netCents += netOf(p)
+  }
+  return [...months.values()]
 }
 
 /**
@@ -113,6 +140,7 @@ export class EarningsService {
       .sort((a, b) => b.netCents - a.netCents || a.title.localeCompare(b.title))
     return {
       totals: breakdown(rows),
+      months: byMonth(rows, this.deps.now()),
       courses,
       recent: rows.slice(0, 20).map((p) => ({
         paymentId: p.id,
