@@ -34,10 +34,13 @@ address.
   exception is a certificate's verify link, which stays on the learner domain itself: it is printed
   on paper and has to outlive a change of address. `/c/{token}` is therefore the one page that the
   learner domain serves.
-- **The site has a side menu, like Teach and Support.** On a wide screen it stands at the left of
-  every page but signing in and the certificate check, with the branding at its top left and who is
-  signed in at its foot (`SideNav`). On a phone the branding runs across the top (`SiteHeader`) and
-  the pages stay in the tab bar at the bottom. `SiteBrand` is the one place that draws the branding.
+- **A signed-in learner has a side menu, like Teach and Support.** On a wide screen it stands at the
+  left of every page but the certificate check, with the branding at its top left and who is signed
+  in at its foot (`SideNav`). On a phone the branding runs across the top (`SiteHeader`) and the
+  pages are in the tab bar at the bottom. `SiteBrand` is the one place that draws the branding.
+- **A signed-out visitor has no menu and no tabs.** Every page but signing in and the certificate
+  check has one line across its top on any screen (`VisitorHeader`): the branding, which leads to
+  the teacher's courses, and "Sign in" at the right, which comes back to the page it was pressed on.
 - **The branding is Elevate's until the teacher swaps it.** With Elevate's logo the site says the
   teacher's name under it. In Teach, Settings, "Course site branding", whoever may edit the profile
   uploads a logo (`profiles.logo_media_id`, the profile's own media, a public image), and removing it

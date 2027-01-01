@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SiteBrand } from '@/components/SiteBrand'
 import { useTheme } from '@/theme/ThemeProvider'
 
-/** The branding across the top of a narrow screen, where the side menu has no room. */
+/** The branding across the top of a narrow screen for a signed-in learner, whose menu is the tabs. */
 export function SiteHeader() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()

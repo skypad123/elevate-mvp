@@ -7,6 +7,7 @@ import Courses from '@/app/(tabs)/index'
 import VerifyCertificate from '@/app/c/[token]'
 import { api } from '@/lib/api'
 import { queryClient } from '@/lib/query-client'
+import { tokenStorage } from '@/lib/token-storage'
 import { jsonResponse, offline } from '@/test-utils/api'
 
 jest.mock('expo-font', () => ({
@@ -17,6 +18,7 @@ jest.mock('expo-font', () => ({
 const site = api.catalog.site.$get as unknown as jest.Mock
 const list = api.catalog.courses.$get as unknown as jest.Mock
 const categories = api.catalog.categories.$get as unknown as jest.Mock
+const me = api.auth.me.$get as unknown as jest.Mock
 const verify = api.certificates.verify[':token'].$get as unknown as jest.Mock
 
 const FERN = {
@@ -165,34 +167,53 @@ describe('the menu and its branding', () => {
       size.mockRestore()
     })
   }
-  afterEach(() => {
+  afterEach(async () => {
     for (const undo of restore.splice(0)) undo()
+    await tokenStorage.clear()
   })
 
-  it('stands beside the courses and a course page on a wide screen, with Elevate and the name', async () => {
+  const signedIn = async () => {
+    await tokenStorage.set('session-token')
+    me.mockResolvedValue(
+      jsonResponse({
+        user: {
+          id: 'u1',
+          email: 'ada@example.com',
+          name: 'Ada Lim',
+          avatarUrl: null,
+          roles: [],
+          locale: 'en',
+        },
+      }),
+    )
+  }
+
+  it('stands beside the courses for a signed-in learner on a wide screen', async () => {
     wideWeb()
+    await signedIn()
     await open('/')
     const menu = within(await screen.findByTestId('side-nav'))
     expect(menu.getByLabelText('Elevate')).toBeTruthy()
     expect(menu.getByText('Fern Tan')).toBeTruthy()
     expect(menu.getByText('Courses')).toBeTruthy()
-    expect(menu.getByTestId('nav-sign-in')).toBeTruthy()
-    expect(menu.queryByText('My Learning')).toBeNull()
+    expect(menu.getByText('My Learning')).toBeTruthy()
+    expect(menu.getByText('Ada Lim')).toBeTruthy()
     expect(screen.queryByTestId('site-header')).toBeNull()
+    expect(screen.queryByTestId('visitor-header')).toBeNull()
+    expect(screen.queryByTestId('nav-sign-in')).toBeNull()
   })
 
-  it('stays beside a course page, and leaves the sign-in page alone', async () => {
+  it('stays beside a course page', async () => {
     wideWeb()
+    await signedIn()
     await open('/course/loaf')
     expect(await screen.findByText('a course page')).toBeTruthy()
     expect(screen.getByTestId('side-nav')).toBeTruthy()
-    await open('/sign-in')
-    expect(await screen.findByText('the sign-in page')).toBeTruthy()
-    expect(screen.queryByTestId('side-nav')).toBeNull()
   })
 
   it('shows the teacher’s own logo in place of Elevate’s', async () => {
     wideWeb()
+    await signedIn()
     site.mockResolvedValue(jsonResponse({ site: { ...FERN, logoUrl: 'https://x.test/fern.png' } }))
     await open('/')
     const menu = within(await screen.findByTestId('side-nav'))
@@ -200,12 +221,55 @@ describe('the menu and its branding', () => {
     expect(menu.queryByLabelText('Elevate')).toBeNull()
   })
 
-  it('keeps the tabs on a phone, with the branding across the top', async () => {
+  it('is the tabs on a phone, with the branding across the top', async () => {
+    await signedIn()
     await open('/')
     const header = within(await screen.findByTestId('site-header'))
     expect(header.getByLabelText('Elevate')).toBeTruthy()
     expect(screen.queryByTestId('side-nav')).toBeNull()
-    expect(screen.getAllByText('Courses').length).toBeGreaterThan(0)
-    expect(screen.getByTestId('nav-sign-in')).toBeTruthy()
+    expect(screen.queryByTestId('visitor-header')).toBeNull()
+    expect(screen.getByTestId('tab-bar')).toBeTruthy()
+    expect(screen.getByTestId('nav-profile')).toBeTruthy()
+  })
+
+  describe.each([
+    ['a wide screen', wideWeb],
+    ['a phone', () => {}],
+  ])('for a signed-out visitor on %s', (_name, setScreen) => {
+    it.each(['/', '/course/loaf'])(
+      'is only the branding and a way to sign in, at %s',
+      async (path) => {
+        setScreen()
+        await open(path)
+        const header = within(await screen.findByTestId('visitor-header'))
+        expect(header.getByLabelText('Elevate')).toBeTruthy()
+        expect(header.getByText('Fern Tan')).toBeTruthy()
+        expect(header.getByText('Sign in')).toBeTruthy()
+        expect(screen.queryByTestId('side-nav')).toBeNull()
+        expect(screen.queryByTestId('site-header')).toBeNull()
+        expect(screen.queryByTestId('tab-bar')).toBeNull()
+        expect(screen.queryByText('Courses')).toBeNull()
+      },
+    )
+
+    it('leaves the sign-in page alone', async () => {
+      setScreen()
+      await open('/sign-in')
+      expect(await screen.findByText('the sign-in page')).toBeTruthy()
+      expect(screen.queryByTestId('visitor-header')).toBeNull()
+      expect(screen.queryByTestId('side-nav')).toBeNull()
+    })
+  })
+
+  it('leads from a course page to the courses, and through sign-in back to the page', async () => {
+    const app = await open('/course/loaf')
+    await fireEvent.press(await screen.findByTestId('nav-sign-in'))
+    expect(await screen.findByText('the sign-in page')).toBeTruthy()
+    expect(app.getPathnameWithParams()).toBe('/sign-in?redirect=%2Fcourse%2Floaf')
+    await open('/course/loaf')
+    await fireEvent.press(
+      within(await screen.findByTestId('visitor-header')).getByLabelText('Elevate'),
+    )
+    expect(await screen.findByText('Bread, slowly')).toBeTruthy()
   })
 })

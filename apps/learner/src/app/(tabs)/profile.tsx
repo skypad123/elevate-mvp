@@ -4,18 +4,17 @@ import { LogOut } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
 import { PoweredBy } from '@/components/PoweredBy'
-import { TAB_BAR_HEIGHT } from '@/components/TabBar'
+import { useTabBarInset } from '@/components/TabBar'
 import { api } from '@/lib/api'
 import { unwrap, useErrorMessage } from '@/lib/api-error'
 import { usePreferences } from '@/lib/preferences'
-import { useBreakpoint } from '@/lib/responsive'
 import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Avatar, Badge, Button, Card, Chip, Input, Screen, Text } from '@/ui'
 
 export default function Profile() {
   const theme = useTheme()
-  const { isWideWeb } = useBreakpoint()
+  const tabBarInset = useTabBarInset()
   const { user, signOut, refreshUser, chooseLocale } = useSession()
   const { preferences, setPreference, t } = usePreferences()
   const errorMessage = useErrorMessage()
@@ -39,7 +38,7 @@ export default function Profile() {
   }
 
   return (
-    <Screen maxWidth={720} bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
+    <Screen maxWidth={720} bottomInset={tabBarInset}>
       <View style={{ gap: theme.space[6] }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[4] }}>
           <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="lg" />

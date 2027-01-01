@@ -14,13 +14,14 @@ import { Text } from '@/ui/Text'
 export const SIDE_NAV_WIDTH = 248
 
 /**
- * The menu beside every page on a wide screen, built like the one in Teach and Support: the
- * branding at the top, the pages, and who is signed in at the foot.
+ * A signed-in learner's menu, beside every page on a wide screen and built like the one in Teach
+ * and Support: the branding at the top, the pages, and who is signed in at the foot. A signed-out
+ * visitor gets `VisitorHeader` instead.
  */
 export function SideNav() {
   const theme = useTheme()
   const pathname = usePathname()
-  const { isSignedIn, user, signOut } = useSession()
+  const { user, signOut } = useSession()
   const t = useT()
   const items = useNavItems()
 
@@ -77,31 +78,29 @@ export function SideNav() {
           )
         })}
       </View>
-      {isSignedIn ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: theme.space[3],
-            padding: theme.space[3],
-            borderTopWidth: 1,
-            borderTopColor: theme.colors.border,
-          }}
-        >
-          <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            {user?.name ? (
-              <Text variant="smallStrong" numberOfLines={1}>
-                {user.name}
-              </Text>
-            ) : null}
-            <Text variant="note" tone="secondary" numberOfLines={1}>
-              {user?.email}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: theme.space[3],
+          padding: theme.space[3],
+          borderTopWidth: 1,
+          borderTopColor: theme.colors.border,
+        }}
+      >
+        <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {user?.name ? (
+            <Text variant="smallStrong" numberOfLines={1}>
+              {user.name}
             </Text>
-          </View>
-          <IconButton icon={LogOut} label={t('nav.signOut')} onPress={signOut} />
+          ) : null}
+          <Text variant="note" tone="secondary" numberOfLines={1}>
+            {user?.email}
+          </Text>
         </View>
-      ) : null}
+        <IconButton icon={LogOut} label={t('nav.signOut')} onPress={signOut} />
+      </View>
     </View>
   )
 }

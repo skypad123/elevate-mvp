@@ -4,7 +4,7 @@ import { Link, useRouter } from 'expo-router'
 import { ArrowRight, CalendarDays, GraduationCap } from 'lucide-react-native'
 import { Pressable, View } from 'react-native'
 import { PoweredBy } from '@/components/PoweredBy'
-import { TAB_BAR_HEIGHT } from '@/components/TabBar'
+import { useTabBarInset } from '@/components/TabBar'
 import { useErrorMessage } from '@/lib/api-error'
 import { useEnrollments } from '@/lib/catalog'
 import { formatBlockTime, useMyClasses } from '@/lib/classes'
@@ -18,7 +18,8 @@ import { Badge, Button, Card, EmptyState, Grid, ProgressBar, Screen, Skeleton, T
 export default function Learning() {
   const theme = useTheme()
   const router = useRouter()
-  const { isWideWeb, isMd } = useBreakpoint()
+  const { isMd } = useBreakpoint()
+  const tabBarInset = useTabBarInset()
   const { user, isSignedIn } = useSession()
   const { t, locale } = usePreferences()
   const errorMessage = useErrorMessage()
@@ -32,7 +33,7 @@ export default function Learning() {
     ) ?? items.find((e) => e.status === 'active' && !e.completedAt)
 
   return (
-    <Screen bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
+    <Screen bottomInset={tabBarInset}>
       <View style={{ gap: theme.space[6] }}>
         <View style={{ gap: theme.space[2] }}>
           <Text variant="eyebrow" tone="secondary">

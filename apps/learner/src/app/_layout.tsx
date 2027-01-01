@@ -13,10 +13,15 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { SafeAreaProvider } from 'react-native-safe-area-context'
+import {
+  SafeAreaInsetsContext,
+  SafeAreaProvider,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context'
 import { RootError } from '@/components/RootError'
 import { SIDE_NAV_WIDTH, SideNav } from '@/components/SideNav'
 import { SiteNotFound } from '@/components/SiteNotFound'
+import { VisitorHeader } from '@/components/VisitorHeader'
 import { PreferencesProvider, usePreferences } from '@/lib/preferences'
 import { queryClient } from '@/lib/query-client'
 import { SideNavWidthContext, useIsWideWeb } from '@/lib/responsive'
@@ -61,7 +66,7 @@ export default function RootLayout() {
 }
 
 /** Pages that stand alone: signing in, and the public check of a certificate. */
-const NO_SIDE_NAV = /^\/(?:sign-in|verify|c)(?:\/|$)/
+const STANDS_ALONE = /^\/(?:sign-in|verify|c)(?:\/|$)/
 
 function RootNavigator() {
   const theme = useTheme()
@@ -70,6 +75,7 @@ function RootNavigator() {
   const site = useSiteState()
   const pathname = usePathname()
   const isWideWeb = useIsWideWeb()
+  const insets = useSafeAreaInsets()
   // Keep the splash up until the stored theme is known, so the app never flashes the wrong scheme.
   // The site's teacher is known by then too, so no page ever shows without a name.
   const booting = isLoading || !preferencesReady || site.status === 'loading'
@@ -92,8 +98,10 @@ function RootNavigator() {
       </View>
     )
 
-  // The menu stands beside every page but signing in and the certificate check, as in Teach.
-  const sideNav = isWideWeb && !NO_SIDE_NAV.test(pathname)
+  // The menu is a signed-in learner's, as in Teach. A visitor gets the page with a way to sign in.
+  const standsAlone = STANDS_ALONE.test(pathname)
+  const sideNav = isSignedIn && isWideWeb && !standsAlone
+  const visitorHeader = !isSignedIn && !standsAlone
 
   const base = theme.scheme === 'dark' ? DarkTheme : DefaultTheme
   const navTheme = {
@@ -117,34 +125,38 @@ function RootNavigator() {
         {sideNav ? <SideNav /> : null}
         <SideNavWidthContext.Provider value={sideNav ? SIDE_NAV_WIDTH : 0}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: theme.colors.canvas },
-              }}
-            >
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="course/[slug]" />
-              <Stack.Screen name="c/[token]" />
-              {/* Open signed out too: a browser offers the app or sign-in; the app goes to sign-in. */}
-              <Stack.Screen name="class/check-in/[blockId]" />
-              <Stack.Protected guard={!isSignedIn}>
-                <Stack.Screen name="(auth)" />
-              </Stack.Protected>
-              {/* Keep lib/sign-in-redirect.ts's list of signed-in routes in step with this group. */}
-              <Stack.Protected guard={isSignedIn}>
-                <Stack.Screen name="checkout/[courseId]" />
-                <Stack.Screen name="checkout/class/[classId]" />
-                <Stack.Screen name="checkout/success" />
-                <Stack.Screen name="learn/[enrollmentId]/index" />
-                <Stack.Screen name="learn/[enrollmentId]/lesson/[lessonId]" />
-                <Stack.Screen name="learn/[enrollmentId]/certificate" />
-                <Stack.Screen name="class/[enrollmentId]/index" />
-                <Stack.Screen name="class/[enrollmentId]/lesson/[lessonId]" />
-                <Stack.Screen name="class/[enrollmentId]/certificate" />
-              </Stack.Protected>
-              <Stack.Screen name="+not-found" />
-            </Stack>
+            {visitorHeader ? <VisitorHeader /> : null}
+            {/* The header already clears the top of the screen, so the page under it does not again. */}
+            <SafeAreaInsetsContext.Provider value={visitorHeader ? { ...insets, top: 0 } : insets}>
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: theme.colors.canvas },
+                }}
+              >
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="course/[slug]" />
+                <Stack.Screen name="c/[token]" />
+                {/* Open signed out too: a browser offers the app or sign-in; the app goes to sign-in. */}
+                <Stack.Screen name="class/check-in/[blockId]" />
+                <Stack.Protected guard={!isSignedIn}>
+                  <Stack.Screen name="(auth)" />
+                </Stack.Protected>
+                {/* Keep lib/sign-in-redirect.ts's list of signed-in routes in step with this group. */}
+                <Stack.Protected guard={isSignedIn}>
+                  <Stack.Screen name="checkout/[courseId]" />
+                  <Stack.Screen name="checkout/class/[classId]" />
+                  <Stack.Screen name="checkout/success" />
+                  <Stack.Screen name="learn/[enrollmentId]/index" />
+                  <Stack.Screen name="learn/[enrollmentId]/lesson/[lessonId]" />
+                  <Stack.Screen name="learn/[enrollmentId]/certificate" />
+                  <Stack.Screen name="class/[enrollmentId]/index" />
+                  <Stack.Screen name="class/[enrollmentId]/lesson/[lessonId]" />
+                  <Stack.Screen name="class/[enrollmentId]/certificate" />
+                </Stack.Protected>
+                <Stack.Screen name="+not-found" />
+              </Stack>
+            </SafeAreaInsetsContext.Provider>
           </View>
         </SideNavWidthContext.Provider>
       </View>

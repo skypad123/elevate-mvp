@@ -5,7 +5,7 @@ import { ScrollView, TextInput, View } from 'react-native'
 import { CourseCard } from '@/components/CourseCard'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { PoweredBy } from '@/components/PoweredBy'
-import { TAB_BAR_HEIGHT } from '@/components/TabBar'
+import { useTabBarInset } from '@/components/TabBar'
 import { TeacherIntro } from '@/components/TeacherIntro'
 import { useErrorMessage } from '@/lib/api-error'
 import { useCategories, useCourseList } from '@/lib/catalog'
@@ -20,7 +20,8 @@ export default function Courses() {
   const theme = useTheme()
   const { t } = usePreferences()
   const errorMessage = useErrorMessage()
-  const { isWideWeb, isMd, isLg } = useBreakpoint()
+  const { isMd, isLg } = useBreakpoint()
+  const tabBarInset = useTabBarInset()
   const [query, setQuery] = useState('')
   const [q, setQ] = useState('')
   const [category, setCategory] = useState<string | undefined>(undefined)
@@ -40,7 +41,7 @@ export default function Courses() {
   const none = !searching && courses.isSuccess && items.length === 0
 
   return (
-    <Screen bottomInset={isWideWeb ? 0 : TAB_BAR_HEIGHT}>
+    <Screen bottomInset={tabBarInset}>
       <View style={{ gap: theme.space[6] }}>
         {!searching ? <TeacherIntro /> : null}
 

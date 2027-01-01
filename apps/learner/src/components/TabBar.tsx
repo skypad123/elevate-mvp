@@ -2,10 +2,24 @@ import { Link, usePathname } from 'expo-router'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavItems } from '@/components/nav-items'
+import { useIsWideWeb } from '@/lib/responsive'
+import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Text } from '@/ui/Text'
 
-export const TAB_BAR_HEIGHT = 64
+const TAB_BAR_HEIGHT = 64
+
+/** The tabs are a signed-in learner's menu wherever the side menu has no room. */
+export function useHasTabBar(): boolean {
+  const isWideWeb = useIsWideWeb()
+  const { isSignedIn } = useSession()
+  return isSignedIn && !isWideWeb
+}
+
+/** The space a page leaves at its foot for the tabs; 0 where there are none. */
+export function useTabBarInset(): number {
+  return useHasTabBar() ? TAB_BAR_HEIGHT : 0
+}
 
 export function TabBar() {
   const theme = useTheme()
@@ -16,6 +30,7 @@ export function TabBar() {
   // One line of tabs on the screen's bottom edge. The open one carries the lift line on top.
   return (
     <View
+      testID="tab-bar"
       accessibilityRole="tablist"
       style={{
         position: 'absolute',
