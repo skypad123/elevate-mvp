@@ -20,7 +20,7 @@ export default function Learning() {
   const router = useRouter()
   const { inner } = useBreakpoint()
   const tabBarInset = useTabBarInset()
-  const { user, isSignedIn } = useSession()
+  const { name, isSignedIn } = useSession()
   const { t, locale } = usePreferences()
   const errorMessage = useErrorMessage()
   const enrollments = useEnrollments(isSignedIn)
@@ -40,8 +40,8 @@ export default function Learning() {
             {t('learnerLearn.learning.eyebrow')}
           </Text>
           <Text variant="h1">
-            {user?.name
-              ? t('learnerLearn.learning.welcomeName', { name: user.name.split(' ')[0] ?? '' })
+            {name
+              ? t('learnerLearn.learning.welcomeName', { name: name.split(' ')[0] ?? '' })
               : t('learnerLearn.learning.welcome')}
           </Text>
         </View>

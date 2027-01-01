@@ -1,4 +1,11 @@
-import type { AuthUser, LocalePreference } from '@elevate/core'
+import {
+  type AuthUser,
+  changeInForce,
+  nameIn,
+  type Preferences,
+  preferencesIn,
+  type UpdateMe,
+} from '@elevate/core'
 import {
   createContext,
   type PropsWithChildren,
@@ -25,11 +32,10 @@ export type Session = {
   signIn: (token: string, user: AuthUser) => Promise<void>
   signOut: () => Promise<void>
   refreshUser: () => Promise<void>
-  /**
-   * Stores this device's language and, when signed in, sends it to the account. A failure,
-   * offline included, is ignored and not retried.
-   */
-  chooseLocale: (next: LocalePreference) => Promise<void>
+  /** Changes the person's own settings; rejects when the API refuses or cannot be reached. */
+  updateMe: (change: UpdateMe) => Promise<void>
+  /** The name the person goes by as a student: on this site, and on certificates. */
+  name: string | null
 }
 
 const SessionContext = createContext<Session | null>(null)
@@ -37,19 +43,18 @@ const SessionContext = createContext<Session | null>(null)
 export function SessionProvider({ children }: PropsWithChildren) {
   const [status, setStatus] = useState<SessionStatus>('loading')
   const [user, setUser] = useState<AuthUser | null>(null)
-  const { ready, locale, setPreference, setAccountLocale } = usePreferences()
+  const { ready, locale, preferences, account } = usePreferences()
+  const { unsent, show, sent, saveWith } = account
   // The one fill-in: an account with no language gets this device's guess, once per app run.
   const [needsFill, setNeedsFill] = useState(false)
   const filled = useRef(false)
   const localeRef = useRef(locale)
   localeRef.current = locale
-  // Bumped on sign-in, sign-out and each language write. A PATCH /me response is applied only if
+  const unsentRef = useRef(unsent)
+  unsentRef.current = unsent
+  // Bumped on sign-in, sign-out and each write of a setting. A PATCH /me response is applied only if
   // nothing newer happened, so a late one never puts back a signed-out user or an older write.
   const epoch = useRef(0)
-
-  useEffect(() => {
-    setAccountLocale(user?.localeChosen ? user.locale : null)
-  }, [user, setAccountLocale])
 
   const refreshUser = useCallback(async () => {
     const token = await tokenStorage.get()
@@ -83,6 +88,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (!ready || !needsFill || filled.current) return
     filled.current = true
+    // A language chosen here is on its way, and it is more than a guess.
+    if (unsentRef.current.includes('locale')) return
     const mine = ++epoch.current
     void (async () => {
       try {
@@ -116,25 +123,39 @@ export function SessionProvider({ children }: PropsWithChildren) {
     setStatus('signed_out')
   }, [])
 
-  const chooseLocale = useCallback(
-    async (next: LocalePreference) => {
-      setPreference('locale', next)
-      if (status !== 'signed_in') return
-      const mine = ++epoch.current
-      try {
-        const { user: updated } = await unwrap(
-          await api.me.$patch({
-            json:
-              next === 'system' ? { localeChosen: false } : { locale: next, localeChosen: true },
-          }),
-        )
-        if (epoch.current === mine) setUser(updated)
-      } catch {
-        // ignored: the device still shows its choice, and nothing is retried
-      }
-    },
-    [status, setPreference],
-  )
+  const updateMe = useCallback(async (change: UpdateMe) => {
+    const mine = ++epoch.current
+    const { user: updated } = await unwrap(await api.me.$patch({ json: change }))
+    if (epoch.current === mine) setUser(updated)
+  }, [])
+
+  // The pages show the account's settings as a student, and a choice made on them goes there
+  // (ADR 020).
+  useEffect(() => {
+    if (!user) return saveWith(null)
+    show(preferencesIn(user.settings, 'student'))
+    saveWith((chosen) => {
+      // Ignored, offline included, and not retried: the app shows the choice until it next loads.
+      updateMe(changeInForce(user.settings, 'student', chosen)).catch(() => {})
+    })
+  }, [user, show, saveWith, updateMe])
+
+  // What was chosen here before signing in is handed to the account.
+  const sending = useRef(false)
+  useEffect(() => {
+    if (!ready || !user || unsent.length === 0 || sending.current) return
+    sending.current = true
+    const chosen: Partial<Preferences> = Object.fromEntries(
+      unsent.map((key) => [key, preferences[key]]),
+    )
+    updateMe(changeInForce(user.settings, 'student', chosen))
+      .then(() => sent(unsent))
+      // Still unsent, so the next load tries again.
+      .catch(() => {})
+      .finally(() => {
+        sending.current = false
+      })
+  }, [ready, user, unsent, preferences, sent, updateMe])
 
   const value = useMemo<Session>(
     () => ({
@@ -145,9 +166,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
       signIn,
       signOut,
       refreshUser,
-      chooseLocale,
+      updateMe,
+      name: user ? nameIn(user, 'student') : null,
     }),
-    [status, user, signIn, signOut, refreshUser, chooseLocale],
+    [status, user, signIn, signOut, refreshUser, updateMe],
   )
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>

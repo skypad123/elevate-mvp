@@ -1,6 +1,7 @@
 # ADR 010 — One language rule, an account language, and learner emails in it
 
-**Status:** proposed · 2026-11-17
+**Status:** proposed · 2026-11-17. Amended by [ADR 020](020-global-and-role-settings.md): preferences are
+on the account, for everywhere and for each role, and the account wins over what a device stores.
 
 The design, its alternatives and the step-by-step plan are in
 [`docs/designs/learner-chinese.md`](../designs/learner-chinese.md). This record keeps the

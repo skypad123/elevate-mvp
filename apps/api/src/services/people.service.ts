@@ -69,11 +69,13 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } | null {
 }
 
 export function personSummary(user: UserWithRelations): PersonSummary {
+  // Staff go by what they set in Support, which is apart from the rest of Elevate (ADR 020).
+  const staff = user.roles.length > 0
   return {
     id: user.id,
     email: user.email,
-    name: user.name,
-    avatarUrl: user.avatarUrl,
+    name: staff ? user.supportName : user.name,
+    avatarUrl: staff ? user.supportAvatarUrl : user.avatarUrl,
     roles: user.roles.map((r) => r.role),
     createdAt: user.createdAt.toISOString(),
     // Owned profiles first, then the ones the person is a manager or writer of.
@@ -120,7 +122,15 @@ export class PeopleService {
       if (query.q) {
         const like = `%${query.q.replace(/[%_]/g, '\\$&')}%`
         const nameMatch = exists(ownsProfile(ilike(s.profiles.displayName, like)))
-        const q = or(ilike(sql`${users.email}::text`, like), ilike(users.name, like), nameMatch)
+        // A certificate or a class may show a name that is not the global one.
+        const q = or(
+          ilike(sql`${users.email}::text`, like),
+          ilike(users.name, like),
+          ilike(users.studentName, like),
+          ilike(users.teachingName, like),
+          ilike(users.supportName, like),
+          nameMatch,
+        )
         if (q) conditions.push(q)
       }
       if (cursor)
@@ -177,12 +187,18 @@ export class PeopleService {
       throw errors.badRequest('self_demotion', 'You cannot remove your own super admin role')
     const user = await db.query.users.findFirst({ where: { id: userId } })
     if (!user) throw errors.notFound('Person')
-    if (grant)
+    if (grant) {
       await db
         .insert(s.userRoles)
         .values({ userId, role, grantedBy: actor.id })
         .onConflictDoNothing()
-    else
+      // Someone new starts with the name and picture they have; from then on the two are apart.
+      if (user.supportName === null)
+        await db
+          .update(s.users)
+          .set({ supportName: user.name, supportAvatarUrl: user.avatarUrl })
+          .where(eq(s.users.id, userId))
+    } else
       await db
         .delete(s.userRoles)
         .where(and(eq(s.userRoles.userId, userId), eq(s.userRoles.role, role)))

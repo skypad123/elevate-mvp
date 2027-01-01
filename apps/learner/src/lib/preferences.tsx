@@ -1,8 +1,10 @@
 import {
-  defaultPreferences,
+  type DevicePreferences,
   type Locale,
   type PreferenceKey,
   type Preferences,
+  parseDevicePreferences,
+  preferenceKeys,
   resolveLocale,
 } from '@elevate/core'
 import { createTranslator, type Translator } from '@elevate/i18n'
@@ -13,6 +15,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { Platform } from 'react-native'
@@ -20,15 +23,29 @@ import { useDeviceLanguages } from './device-languages'
 import { preferencesStorage } from './preferences-storage'
 
 export type PreferencesContextValue = {
+  /** What is on screen: the account's as a student when signed in, else this device's. */
   preferences: Preferences
   /** False until the stored values have been read (native only; web reads synchronously). */
   ready: boolean
+  /** A choice made outside the settings page. Signed in, it changes the setting that is in force. */
   setPreference: <K extends PreferenceKey>(key: K, value: Preferences[K]) => void
-  /** The language the UI shows: `resolveLocale` over the stored choice, account, `?lang` and device. */
+  /** The language the UI shows: `resolveLocale` over the choice in force, `?lang` and the device. */
   locale: Locale
-  /** The signed-in account's language when a person chose it, else null. Set by the session. */
-  setAccountLocale: (locale: Locale | null) => void
+  /** For the session: what ties these preferences to an account. */
+  account: AccountLink
   t: Translator
+}
+
+/** The same as in `@elevate/web-ui/preferences`, for the learner app's own provider. */
+export type AccountLink = {
+  /** Chosen on this device and not on the account yet, such as on the sign-in page. */
+  unsent: PreferenceKey[]
+  /** Shows the account's preferences, but for those that are still to be sent. */
+  show: (preferences: Preferences) => void
+  /** The account has these now. */
+  sent: (keys: PreferenceKey[]) => void
+  /** Where a choice goes while someone is signed in; null when nobody is. */
+  saveWith: (save: ((chosen: Partial<Preferences>) => void) | null) => void
 }
 
 const Ctx = createContext<PreferencesContextValue | null>(null)
@@ -47,9 +64,10 @@ function readLangParam(): string | null {
 
 export function PreferencesProvider({ children }: PropsWithChildren) {
   const initial = useMemo(() => preferencesStorage.readSync(), [])
-  const [preferences, setPreferences] = useState<Preferences>(initial ?? defaultPreferences)
+  const [device, setDevice] = useState<DevicePreferences>(initial ?? parseDevicePreferences(null))
+  const { preferences, unsent } = device
   const [ready, setReady] = useState(initial !== null)
-  const [account, setAccountLocale] = useState<Locale | null>(null)
+  const save = useRef<((chosen: Partial<Preferences>) => void) | null>(null)
   // Read once when the app first mounts in this tab, and held in memory until it next loads.
   const [param] = useState(readLangParam)
   const deviceLanguages = useDeviceLanguages()
@@ -59,7 +77,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
     let cancelled = false
     preferencesStorage.read().then((stored) => {
       if (cancelled) return
-      setPreferences(stored)
+      setDevice(stored)
       setReady(true)
     })
     return () => {
@@ -69,10 +87,10 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
 
   // Persist after every change once loaded (also normalises whatever was stored before).
   useEffect(() => {
-    if (ready) void preferencesStorage.write(preferences)
-  }, [preferences, ready])
+    if (ready) void preferencesStorage.write(device)
+  }, [device, ready])
 
-  const locale = resolveLocale({ stored: preferences.locale, account, param, deviceLanguages })
+  const locale = resolveLocale({ chosen: preferences.locale, param, deviceLanguages })
 
   // Web only: keep <html lang> in step with the resolved language (the template ships "en").
   useEffect(() => {
@@ -81,8 +99,37 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
   }, [locale])
 
   const setPreference = useCallback(<K extends PreferenceKey>(key: K, value: Preferences[K]) => {
-    setPreferences((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }))
+    const send = save.current
+    setDevice((prev) => {
+      const others = prev.unsent.filter((k) => k !== key)
+      return {
+        preferences: { ...prev.preferences, [key]: value },
+        unsent: send ? others : [...others, key],
+      }
+    })
+    send?.({ [key]: value })
   }, [])
+
+  const show = useCallback((next: Preferences) => {
+    setDevice((prev) => {
+      const changed = preferenceKeys.filter(
+        (key) => !prev.unsent.includes(key) && prev.preferences[key] !== next[key],
+      )
+      if (changed.length === 0) return prev
+      const shown = Object.fromEntries(changed.map((key) => [key, next[key]]))
+      return { ...prev, preferences: { ...prev.preferences, ...shown } }
+    })
+  }, [])
+  const sent = useCallback((keys: PreferenceKey[]) => {
+    setDevice((prev) => ({ ...prev, unsent: prev.unsent.filter((key) => !keys.includes(key)) }))
+  }, [])
+  const saveWith = useCallback<AccountLink['saveWith']>((next) => {
+    save.current = next
+  }, [])
+  const account = useMemo<AccountLink>(
+    () => ({ unsent, show, sent, saveWith }),
+    [unsent, show, sent, saveWith],
+  )
 
   const value = useMemo<PreferencesContextValue>(
     () => ({
@@ -90,10 +137,10 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
       ready,
       setPreference,
       locale,
-      setAccountLocale,
+      account,
       t: createTranslator(locale),
     }),
-    [preferences, ready, setPreference, locale],
+    [preferences, ready, setPreference, locale, account],
   )
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

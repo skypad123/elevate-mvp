@@ -7,9 +7,11 @@ import { preferencesStorage } from '@/lib/preferences-storage'
 import { setMockDeviceLanguages } from '@/test-utils/device-languages'
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider'
 
+const save = jest.fn()
+
 /** Renders provider state as text so tests can read it, and exposes a setter button. */
 function Probe() {
-  const { preferences, ready, setPreference, locale, setAccountLocale, t } = usePreferences()
+  const { preferences, ready, setPreference, locale, account, t } = usePreferences()
   const theme = useTheme()
   return (
     <>
@@ -24,8 +26,17 @@ function Probe() {
       <Pressable testID="go-zh" onPress={() => setPreference('locale', 'zh')} />
       <Pressable testID="go-light" onPress={() => setPreference('theme', 'light')} />
       <Pressable testID="go-system" onPress={() => setPreference('locale', 'system')} />
-      <Pressable testID="account-zh" onPress={() => setAccountLocale('zh')} />
-      <Pressable testID="account-none" onPress={() => setAccountLocale(null)} />
+      <Text testID="unsent">{account.unsent.join()}</Text>
+      <Pressable
+        testID="account-zh"
+        onPress={() => account.show({ theme: 'light', locale: 'zh' })}
+      />
+      <Pressable
+        testID="account-device"
+        onPress={() => account.show({ theme: 'system', locale: 'system' })}
+      />
+      <Pressable testID="sent" onPress={() => account.sent(['locale'])} />
+      <Pressable testID="signed-in" onPress={() => account.saveWith(save)} />
     </>
   )
 }
@@ -56,6 +67,8 @@ beforeEach(async () => {
   await AsyncStorage.clear()
 })
 
+const nothing = { preferences: defaultPreferences, unsent: [] }
+
 describe('preferencesStorage (native, AsyncStorage)', () => {
   it('has no synchronous source, so the provider must wait for read()', () => {
     expect(preferencesStorage.readSync()).toBeNull()
@@ -63,16 +76,23 @@ describe('preferencesStorage (native, AsyncStorage)', () => {
 
   it('reads what was stored and falls back to defaults for garbage', async () => {
     await seed('{"theme":"dark","locale":"zh"}')
-    expect(await preferencesStorage.read()).toEqual({ theme: 'dark', locale: 'zh' })
+    // Stored before `unsent` existed, so both were chosen here.
+    expect(await preferencesStorage.read()).toEqual({
+      preferences: { theme: 'dark', locale: 'zh' },
+      unsent: ['theme', 'locale'],
+    })
     await seed('{nope')
-    expect(await preferencesStorage.read()).toEqual(defaultPreferences)
+    expect(await preferencesStorage.read()).toEqual(nothing)
   })
 
   it('never throws when AsyncStorage fails', async () => {
     mocked.getItem.mockRejectedValueOnce(new Error('disk'))
-    await expect(preferencesStorage.read()).resolves.toEqual(defaultPreferences)
+    await expect(preferencesStorage.read()).resolves.toEqual(nothing)
     mocked.setItem.mockRejectedValueOnce(new Error('disk'))
-    await expect(preferencesStorage.write({ theme: 'dark', locale: 'en' })).resolves.toBeUndefined()
+    const device = { preferences: { theme: 'dark', locale: 'en' }, unsent: [] } as const
+    await expect(
+      preferencesStorage.write({ ...device, unsent: [...device.unsent] }),
+    ).resolves.toBeUndefined()
   })
 })
 
@@ -124,6 +144,7 @@ describe('PreferencesProvider on native', () => {
       expect(JSON.parse((await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY)) ?? '{}')).toEqual({
         theme: 'dark',
         locale: 'zh',
+        unsent: ['theme', 'locale'],
       }),
     )
     expect(text('label')).toBe('设置')
@@ -179,28 +200,48 @@ describe('the resolved locale', () => {
     expect(text('resolved')).toBe('en')
   })
 
-  it('follows a stored choice over the account', async () => {
-    await seed('{"locale":"en"}')
+  it('keeps a choice made here until the account has it, then follows the account', async () => {
+    await seed('{"theme":"dark","locale":"en","unsent":["locale"]}')
     await renderApp()
     await waitFor(() => expect(text('ready')).toBe('true'))
     await press('account-zh')
     expect(text('resolved')).toBe('en')
-    await press('go-zh')
+    // The theme only repeated an account, so the account's own replaces it.
+    expect(text('theme')).toBe('light')
+    await press('sent')
+    expect(text('unsent')).toBe('')
+    await press('account-zh')
     expect(text('resolved')).toBe('zh')
   })
 
-  it('follows the account under "system" until it is cleared, without storing it', async () => {
+  it('repeats the account on this device, and goes back to the device when it says so', async () => {
     await renderApp()
     await waitFor(() => expect(text('ready')).toBe('true'))
     await press('account-zh')
-    expect(text('locale')).toBe('system')
     expect(text('resolved')).toBe('zh')
     expect(text('label')).toBe('设置')
-    await press('account-none')
-    expect(text('resolved')).toBe('en')
-    expect(JSON.parse((await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY)) ?? '{}').locale).toBe(
-      'system',
+    // Stored, so the next launch starts in it, and not as something to send.
+    await waitFor(async () =>
+      expect(JSON.parse((await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY)) ?? '{}')).toEqual({
+        theme: 'light',
+        locale: 'zh',
+        unsent: [],
+      }),
     )
+    await press('account-device')
+    expect(text('resolved')).toBe('en')
+  })
+
+  it('hands a choice to the account while someone is signed in', async () => {
+    await renderApp()
+    await waitFor(() => expect(text('ready')).toBe('true'))
+    await press('go-dark')
+    expect(text('unsent')).toBe('theme')
+    await press('signed-in')
+    await press('go-light')
+    expect(save).toHaveBeenCalledWith({ theme: 'light' })
+    expect(text('theme')).toBe('light')
+    expect(text('unsent')).toBe('')
   })
 })
 

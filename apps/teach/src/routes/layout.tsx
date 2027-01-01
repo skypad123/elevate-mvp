@@ -7,6 +7,7 @@ import {
   ChevronsUpDown,
   Layers,
   LayoutDashboard,
+  Settings,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -82,7 +83,7 @@ export function ProfileSwitcher({
 }
 
 export function TeachLayout() {
-  const { user, signOut } = usePortalAuth()
+  const { user, name, signOut } = usePortalAuth()
   const { path, profileId, displayName, actingAsStaff, profile, can } = useCurrentProfile()
   const t = useT()
   // Owners and managers learn here, on every page, that a writer's edits wait for them.
@@ -117,6 +118,8 @@ export function TeachLayout() {
           ? [{ to: path('/members'), label: t('nav.members'), icon: Users }]
           : []),
         ...(can('plan.read') ? [{ to: path('/plan'), label: t('nav.plan'), icon: Layers }] : []),
+        // The organisation's. Everyone in it has a part there, if only the way to leave.
+        { to: path('/settings'), label: t('nav.settings'), icon: Settings },
       ]}
       footer={
         <>
@@ -127,8 +130,9 @@ export function TeachLayout() {
           />
           {/* The person, not the organisation: that is the switcher above. */}
           <AccountFooter
-            to={path('/settings')}
-            name={user?.name}
+            to={path('/account')}
+            label={t('userSettings.title')}
+            name={name}
             email={user?.email}
             avatarUrl={user?.avatarUrl}
             onSignOut={() => void signOut()}

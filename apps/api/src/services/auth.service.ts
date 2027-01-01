@@ -2,8 +2,10 @@ import {
   ANALYTICS_EVENTS,
   type Audience,
   type AuthUser,
+  changeInForce,
   type MagicLinkRequest,
   type ProfileSummary,
+  settingScopeOf,
   siteUrl,
   type VerifyRequest,
   type VerifyResponse,
@@ -12,9 +14,11 @@ import { schema as s } from '@elevate/db'
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { magicLinkEmail } from '../emails/templates'
+import { settingsOf } from '../lib/account-settings'
 import { hmacHex, randomCode, randomToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
+import { AccountService } from './account.service'
 import { trackEvent } from './audit.service'
 import type { Site } from './sites.service'
 
@@ -169,13 +173,13 @@ export class AuthService {
       throw errors.badRequest('link_used', 'That sign-in link was already used.')
 
     const user = await this.findOrCreateUser(link.email)
-    // A chosen language overwrites the account's; a guess only fills one that is empty or guessed.
+    // A chosen language replaces the one in force; a guess only fills one that is empty or guessed.
     if (input.locale) {
       if (input.localeChosen) {
-        await db
-          .update(s.users)
-          .set({ locale: input.locale, localeChosen: true })
-          .where(eq(s.users.id, user.id))
+        await new AccountService(this.deps).update(
+          user.id,
+          changeInForce(settingsOf(user), settingScopeOf(link.audience), { locale: input.locale }),
+        )
       } else {
         await db
           .update(s.users)
@@ -304,6 +308,7 @@ export class AuthService {
       ],
       locale: user.locale,
       localeChosen: user.localeChosen,
+      settings: settingsOf(user),
       createdAt: user.createdAt.toISOString(),
     }
   }

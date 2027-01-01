@@ -23,7 +23,7 @@ export const SIDE_NAV_WIDTH = 248
 export function SideNav() {
   const theme = useTheme()
   const pathname = usePathname()
-  const { user, signOut } = useSession()
+  const { user, name, signOut } = useSession()
   const t = useT()
   const items = useNavItems()
   const inSettings = pathname.startsWith('/profile')
@@ -93,7 +93,7 @@ export function SideNav() {
           borderTopColor: theme.colors.border,
         }}
       >
-        {/* No menu item leads to the settings, so this looks like something to press. */}
+        {/* No menu item leads to the settings, so the word Settings with its sign says it. */}
         <Link href="/profile" asChild>
           <Pressable
             testID="nav-profile"
@@ -103,19 +103,13 @@ export function SideNav() {
               minWidth: 0,
               flexDirection: 'row',
               alignItems: 'center',
-              gap: theme.space[2],
-              paddingHorizontal: theme.space[2],
-              paddingVertical: theme.space[2],
-              borderRadius: theme.radii.control,
-              borderWidth: 1,
-              borderColor: inSettings ? theme.colors.brand : theme.colors.borderStrong,
-              backgroundColor: theme.colors.surface,
+              gap: theme.space[3],
             }}
           >
-            <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" />
+            <Avatar name={name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text variant="smallStrong" numberOfLines={1}>
-                {user?.name || user?.email}
+                {name || user?.email}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
                 <Settings size={14} strokeWidth={2} color={theme.colors.brandFg} />

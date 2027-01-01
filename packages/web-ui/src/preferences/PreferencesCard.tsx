@@ -1,15 +1,17 @@
 import {
   type LocalePreference,
+  type PreferenceKey,
+  type Preferences,
+  type RolePreferences,
   supportedLocales,
   type ThemePreference,
   themePreferenceSchema,
 } from '@elevate/core'
-import { localeNames } from '@elevate/i18n'
+import { localeNames, type MessageKey, type Translator } from '@elevate/i18n'
 import type { LucideIcon } from 'lucide-react'
-import { Monitor, Moon, Settings2, Sun } from 'lucide-react'
+import { Globe, Monitor, Moon, Settings2, Sun } from 'lucide-react'
 import { type ReactNode, useId, useState } from 'react'
 import { Button } from '../components/Button'
-import { Card, CardHeader } from '../components/Card'
 import { Dialog } from '../components/Dialog'
 import { NativeSelect } from '../components/Input'
 import { SegmentedControl } from '../components/SegmentedControl'
@@ -49,44 +51,80 @@ export function PreferenceRow({
   )
 }
 
+/** The option that stands for null: a role's setting that is the same as Global. */
+const FOLLOW = 'follow'
 const themeIcons: Record<ThemePreference, LucideIcon> = { system: Monitor, light: Sun, dark: Moon }
+
+/** What a row shows for a value, in words. */
+function preferenceLabel(t: Translator, preferences: Preferences, key: PreferenceKey): string {
+  if (key === 'theme') return t(`prefs.theme.${preferences.theme}`)
+  return preferences.locale === 'system'
+    ? t('prefs.language.system')
+    : localeNames[preferences.locale]
+}
 
 /**
  * The preference rows on their own. Add a `PreferenceRow` here when a new field joins
  * `preferencesSchema`; the options below are derived from the schema so a new enum member only
  * needs an i18n key. The rows lay themselves out by container width, so render them inside an
  * `@container` element.
+ *
+ * With `follows`, the rows are a role's own: null is one more choice in each, "Same as Global", and
+ * the row then says what Global is.
  */
-export function PreferenceRows() {
-  const { preferences, setPreference, t } = usePreferences()
+export function PreferenceRows({
+  values,
+  onChange,
+  follows,
+}: {
+  values: RolePreferences
+  onChange: (chosen: Partial<RolePreferences>) => void
+  follows?: Preferences
+}) {
+  const t = useT()
+  const describe = (key: PreferenceKey, otherwise: MessageKey) =>
+    follows && values[key] === null
+      ? t('userSettings.follow.now', { value: preferenceLabel(t, follows, key) })
+      : t(otherwise)
   return (
     <>
       <PreferenceRow
         label={t('prefs.appearance')}
-        description={t('prefs.appearance.description')}
+        description={describe('theme', 'prefs.appearance.description')}
         control={(labelId) => (
-          <SegmentedControl
+          <SegmentedControl<ThemePreference | typeof FOLLOW>
             aria-labelledby={labelId}
-            value={preferences.theme}
-            onValueChange={(theme) => setPreference('theme', theme)}
-            options={themePreferenceSchema.options.map((value) => ({
-              value,
-              label: t(`prefs.theme.${value}`),
-              icon: themeIcons[value],
-            }))}
+            className="flex-wrap"
+            value={values.theme ?? FOLLOW}
+            onValueChange={(theme) => onChange({ theme: theme === FOLLOW ? null : theme })}
+            options={[
+              ...(follows
+                ? [{ value: FOLLOW, label: t('userSettings.follow.short'), icon: Globe } as const]
+                : []),
+              ...themePreferenceSchema.options.map((value) => ({
+                value,
+                label: t(`prefs.theme.${value}`),
+                icon: themeIcons[value],
+              })),
+            ]}
           />
         )}
       />
       <PreferenceRow
         label={t('prefs.language')}
-        description={t('prefs.language.description')}
+        description={describe('locale', 'prefs.language.description')}
         control={(labelId) => (
           <NativeSelect
             aria-labelledby={labelId}
             wrapperClassName="sm:w-48"
-            value={preferences.locale}
-            onChange={(e) => setPreference('locale', e.target.value as LocalePreference)}
+            value={values.locale ?? FOLLOW}
+            onChange={(e) =>
+              onChange({
+                locale: e.target.value === FOLLOW ? null : (e.target.value as LocalePreference),
+              })
+            }
           >
+            {follows ? <option value={FOLLOW}>{t('userSettings.follow')}</option> : null}
             <option value="system">{t('prefs.language.system')}</option>
             {supportedLocales.map((locale) => (
               <option key={locale} value={locale} lang={locale}>
@@ -100,18 +138,21 @@ export function PreferenceRows() {
   )
 }
 
-/** The Preferences section shown in every portal's Settings. */
-export function PreferencesCard({ className }: { className?: string }) {
-  const t = useT()
+/** The preferences in force on this page, for a page that is not the settings. */
+function PreferencesHere() {
+  const { preferences, setPreference } = usePreferences()
   return (
-    <Card as="section" className={cn('@container', className)}>
-      <CardHeader title={t('prefs.title')} description={t('prefs.description')} />
-      <PreferenceRows />
-    </Card>
+    <PreferenceRows
+      values={preferences}
+      onChange={({ theme, locale }) => {
+        if (theme) setPreference('theme', theme)
+        if (locale) setPreference('locale', locale)
+      }}
+    />
   )
 }
 
-/** The same rows in a dialog, for a page that has no Settings page to hold the card. */
+/** The rows in a dialog, for a page that has no Settings page to hold them. */
 export function PreferencesDialog({
   open,
   onOpenChange,
@@ -128,7 +169,7 @@ export function PreferencesDialog({
       description={t('prefs.description')}
     >
       <div className="@container">
-        <PreferenceRows />
+        <PreferencesHere />
       </div>
     </Dialog>
   )

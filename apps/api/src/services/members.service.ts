@@ -8,11 +8,13 @@ import {
   type Invite,
   type MembershipRole,
   type MembersView,
+  nameIn,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { and, eq, gt, lt, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { type TeachingNamed, teachingName, teachingNameOnly } from '../lib/account-settings'
 import { hmacHex, randomToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
@@ -24,12 +26,13 @@ const INVITATION_WINDOW_MS = 24 * 60 * 60 * 1000
 /** Invitation emails a profile may send in any 24 hours; a resend counts as one. */
 export const INVITATIONS_PER_WINDOW = 20
 
-type UserRow = typeof s.users.$inferSelect
 type InvitationRow = typeof s.profileInvitations.$inferSelect
-type Person = Pick<UserRow, 'name' | 'email'>
 
-const nameOf = (person: Person | null | undefined): string | null =>
-  person ? person.name?.trim() || person.email : null
+/** People of an organisation go by their teaching name to each other. */
+const nameOf = (person: TeachingNamed | null | undefined): string | null =>
+  person ? teachingName(person) : null
+/** The same for whoever is signed in. */
+const signedInName = (user: SessionUser): string => nameIn(user, 'teaching') || user.email
 
 const article = (role: MembershipRole) => (role === 'manager' ? 'a manager' : 'a writer')
 
@@ -45,7 +48,7 @@ const WHAT_A_ROLE_DOES: Record<MembershipRole, string> = {
 }
 
 function invitationView(
-  row: InvitationRow & { inviter: Person | null; accepter: Person | null },
+  row: InvitationRow & { inviter: TeachingNamed | null; accepter: TeachingNamed | null },
 ): InvitationView {
   return {
     id: row.id,
@@ -159,7 +162,7 @@ export class MembersService {
     return {
       members: members.map((m) => ({
         userId: m.userId,
-        name: m.user.name,
+        name: teachingNameOnly(m.user),
         email: m.user.email,
         role: m.role,
         addedAt: m.createdAt.toISOString(),
@@ -274,7 +277,7 @@ export class MembersService {
       throw errors.conflict('invitation_pending', 'An invitation to that address was just sent')
     }
 
-    const inviter = nameOf(user) ?? 'Someone'
+    const inviter = signedInName(user)
     const link = `${env.TEACH_URL}/invitations/${token}`
     await mailer.send(
       simpleEmail({
@@ -296,7 +299,11 @@ export class MembersService {
       profileId: profile.id,
       metadata: { email: input.email, role: input.role },
     })
-    const invitation = invitationView({ ...created, inviter: user, accepter: null })
+    const invitation = invitationView({
+      ...created,
+      inviter: { ...user, teachingName: user.settings.teaching.name },
+      accepter: null,
+    })
     return env.DEV_ENDPOINTS_ENABLED && !env.isProd ? { invitation, dev: { link } } : { invitation }
   }
 
@@ -426,7 +433,7 @@ export class MembersService {
       metadata: { role: invitation.role, status: next, invitedEmail: invitation.email },
     })
 
-    const who = nameOf(user) ?? user.email
+    const who = signedInName(user)
     const members = { href: `${env.TEACH_URL}/p/${profile.id}/members`, label: 'Open members' }
     if (joins) {
       // The inviter hears about it, and so does the owner when someone else sent the invitation.
@@ -531,7 +538,7 @@ export class MembersService {
         to: accepter.email,
         title: `You are now ${article(invitation.role)} of ${profile.displayName}`,
         paragraphs: [
-          `${nameOf(user) ?? 'The owner'} confirmed you as ${article(invitation.role)} of "${profile.displayName}" on Elevate Teach.`,
+          `${signedInName(user)} confirmed you as ${article(invitation.role)} of "${profile.displayName}" on Elevate Teach.`,
           WHAT_A_ROLE_DOES[invitation.role],
         ],
         cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the organisation' },
@@ -622,7 +629,7 @@ export class MembersService {
           to: membership.user.email,
           title: `You are now ${article(role)} of ${profile.displayName}`,
           paragraphs: [
-            `${nameOf(user) ?? 'The owner'} changed your role on "${profile.displayName}" from ${membership.role} to ${role}.`,
+            `${signedInName(user)} changed your role on "${profile.displayName}" from ${membership.role} to ${role}.`,
             WHAT_A_ROLE_DOES[role],
           ],
           cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the organisation' },

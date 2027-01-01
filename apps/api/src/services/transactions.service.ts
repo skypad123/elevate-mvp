@@ -14,6 +14,7 @@ import { translate } from '@elevate/i18n'
 import { and, EmptyFilter, eq, exists, ilike, ne, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { learnerLocale } from '../lib/account-settings'
 import { errors } from '../lib/errors'
 import { elevateShare, paymentShare } from '../lib/share'
 import type { SessionUser } from '../middleware/auth'
@@ -244,7 +245,7 @@ export class TransactionsService {
     if (!p) return
     const amount = `${(amountCents / 100).toFixed(2)} SGD`
     // The learner's copy is in their account's language (ADR 010); the teacher's stays English.
-    const lang = p.user.locale ?? 'en'
+    const lang = learnerLocale(p.user) ?? 'en'
     await mailer.send(
       simpleEmail({
         to: p.user.email,

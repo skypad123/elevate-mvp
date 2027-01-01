@@ -1,5 +1,6 @@
 import type { Deps } from '../deps'
 import { classDetailsChangedEmail } from '../emails/class-notices'
+import { learnerLocale, learnerLocaleColumns } from '../lib/account-settings'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit } from './audit.service'
 import { profileSiteUrl } from './sites.service'
@@ -8,7 +9,7 @@ import { profileSiteUrl } from './sites.service'
 export type ClassDetailsChange = {
   venue?: { before: string; after: string }
   /**
-   * Instructors' names as `users.name` trimmed, or null when that is empty; never `nameOf(...)`,
+   * Instructors' names as `teachingNameOnly` gives them, or null when they have none; never `teachingName(...)`,
    * which falls back to the email address (S35).
    */
   instructor?: { before: string | null; after: string | null }
@@ -48,7 +49,7 @@ export class ClassNoticesService {
     const seats = await db.query.enrollments.findMany({
       where: { classId: row.id, status: 'active' },
       columns: { id: true },
-      with: { user: { columns: { email: true, locale: true } } },
+      with: { user: { columns: { email: true, ...learnerLocaleColumns } } },
     })
     if (seats.length === 0) return 0
     await recordAudit(this.deps, {
@@ -64,7 +65,7 @@ export class ClassNoticesService {
       await this.deps.mailer.send(
         classDetailsChangedEmail({
           to: seat.user.email,
-          locale: seat.user.locale ?? 'en',
+          locale: learnerLocale(seat.user) ?? 'en',
           learnerUrl,
           enrollmentId: seat.id,
           className: row.name,

@@ -18,6 +18,7 @@ import {
 import { schema as s } from '@elevate/db'
 import { and, eq, isNull } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { teachingNameOnly } from '../lib/account-settings'
 import { errors, HttpError } from '../lib/errors'
 import type { SessionUser } from '../middleware/auth'
 import { AttendanceService } from './attendance.service'
@@ -335,9 +336,9 @@ export class ClassLearningService {
     // Never the email address (S35).
     const instructor = await this.deps.db.query.users.findFirst({
       where: { id: facts.classRow.instructorUserId },
-      columns: { name: true },
+      columns: { name: true, teachingName: true },
     })
-    const instructorName = instructor?.name?.trim() || null
+    const instructorName = instructor ? teachingNameOnly(instructor) : null
 
     const joining = await this.joining.forLearner(facts.classRow, facts.access.seatActive)
 

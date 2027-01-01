@@ -24,15 +24,14 @@ export const chromeEn = {
 
   // Preferences (shared by all three portals)
   'prefs.title': 'Preferences',
-  'prefs.description': 'How Elevate looks and which language it uses on this device.',
+  'prefs.description': 'How Elevate looks and which language it uses.',
   'prefs.appearance': 'Appearance',
   'prefs.appearance.description': 'System follows your device setting.',
   'prefs.theme.system': 'System',
   'prefs.theme.light': 'Light',
   'prefs.theme.dark': 'Dark',
   'prefs.language': 'Language',
-  'prefs.language.description':
-    'Applies to every screen of the learner app, and to the translated pages of Teach and Support.',
+  'prefs.language.description': 'Pages that are not translated yet stay in English.',
   'prefs.language.system': 'Follow device',
 
   // Settings pages
@@ -43,9 +42,7 @@ export const chromeEn = {
   'role.superAdmin': 'Super admin',
   'role.supportAgent': 'Support agent',
 
-  // The learner app's settings, on the tab "You"
-  'profile.displayName': 'Display name',
-  'profile.displayName.hint': 'This is the name printed on your certificates.',
+  // The learner app's settings
   'profile.name.placeholder': 'Your name',
   'profile.save': 'Save',
   'profile.saved': 'Saved',

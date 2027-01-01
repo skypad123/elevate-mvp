@@ -96,7 +96,7 @@ function PersonView({ person }: { person: PersonDetail }) {
               <Card as="section">
                 <CardHeader title="Staff access" description="Given and taken away in Settings." />
                 <Button asChild variant="secondary" size="sm">
-                  <Link to="/settings?tab=support">Open Settings</Link>
+                  <Link to="/settings?section=staff">Open Settings</Link>
                 </Button>
               </Card>
             ) : null}

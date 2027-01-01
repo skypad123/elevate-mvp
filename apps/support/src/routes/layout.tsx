@@ -8,6 +8,7 @@ import {
   Layers,
   Receipt,
   ScrollText,
+  Settings,
   ShieldAlert,
   TrendingUp,
   Users,
@@ -16,7 +17,7 @@ import { Outlet } from 'react-router'
 import { useSupportFeatures } from '../lib/queries'
 
 export function SupportLayout() {
-  const { user, signOut, hasRole } = usePortalAuth()
+  const { user, name, avatarUrl, signOut, hasRole } = usePortalAuth()
   const t = useT()
   // Classes is off in production for all of Part 1; its pages answer 404 there, so no item.
   const classesOn = useSupportFeatures(hasRole('support_agent')).data?.classes === true
@@ -58,13 +59,16 @@ export function SupportLayout() {
             : []),
           { to: '/insights', label: t('nav.insights'), icon: TrendingUp },
           { to: '/audit', label: t('nav.auditLog'), icon: ScrollText },
+          // Support's own. A person's are behind their name.
+          { to: '/settings', label: t('nav.settings'), icon: Settings },
         ]}
         footer={
           <AccountFooter
-            to="/settings"
-            name={user?.name}
+            to="/account"
+            label={t('userSettings.title')}
+            name={name}
             email={user?.email}
-            avatarUrl={user?.avatarUrl}
+            avatarUrl={avatarUrl}
             onSignOut={() => void signOut()}
           />
         }

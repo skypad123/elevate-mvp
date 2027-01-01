@@ -21,14 +21,14 @@ export const chromeZh = {
   'staffOnly.body.noEmail': '此账户没有 Support 的访问权限。',
 
   'prefs.title': '偏好设置',
-  'prefs.description': '设置 Elevate 在此设备上的外观和语言。',
+  'prefs.description': '设置 Elevate 的外观和语言。',
   'prefs.appearance': '外观',
   'prefs.appearance.description': '“跟随系统”会使用设备的显示设置。',
   'prefs.theme.system': '跟随系统',
   'prefs.theme.light': '浅色',
   'prefs.theme.dark': '深色',
   'prefs.language': '语言',
-  'prefs.language.description': '适用于学员应用的所有页面，以及 Teach 和 Support 中已翻译的页面。',
+  'prefs.language.description': '尚未翻译的页面仍显示英文。',
   'prefs.language.system': '跟随设备',
 
   'settings.teach.description': '学员在您的课程页面上看到的内容。',
@@ -38,8 +38,6 @@ export const chromeZh = {
   'role.superAdmin': '超级管理员',
   'role.supportAgent': '客服专员',
 
-  'profile.displayName': '显示名称',
-  'profile.displayName.hint': '此名称将印在您的证书上。',
   'profile.name.placeholder': '您的姓名',
   'profile.save': '保存',
   'profile.saved': '已保存',

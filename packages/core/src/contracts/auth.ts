@@ -1,7 +1,13 @@
 import { z } from 'zod'
+import type { AccountSettings } from '../domain/account'
 import type { ProfileRole, ProfileStatus } from '../domain/permissions'
 import { audienceSchema, emailSchema, type roleSchema } from './common'
-import { type Locale, localeSchema } from './preferences'
+import {
+  type Locale,
+  localeSchema,
+  preferencesPatchSchema,
+  rolePreferencesPatchSchema,
+} from './preferences'
 
 export const magicLinkRequestSchema = z.object({
   email: emailSchema,
@@ -33,9 +39,28 @@ export const verifyRequestSchema = z.union([
 ])
 export type VerifyRequest = z.infer<typeof verifyRequestSchema>
 
+const personNameSchema = z.string().trim().min(1).max(120)
+
+/** A change to a role's own settings. Null makes one the same as Global again. */
+const roleSettingsPatchSchema = rolePreferencesPatchSchema.extend({
+  name: personNameSchema.nullable().optional(),
+})
+
 export const updateMeSchema = z.object({
-  name: z.string().trim().min(1).max(120).optional(),
+  /** The name used everywhere a role has none of its own. */
+  name: personNameSchema.optional(),
   avatarMediaId: z.string().uuid().nullable().optional(),
+  global: preferencesPatchSchema.optional(),
+  student: roleSettingsPatchSchema.optional(),
+  teaching: roleSettingsPatchSchema.optional(),
+  /** Support's own settings, which only a session in Support may change. */
+  support: preferencesPatchSchema
+    .extend({
+      name: personNameSchema.optional(),
+      avatarMediaId: z.string().uuid().nullable().optional(),
+    })
+    .optional(),
+  /** A device's guess at the language, for an account that has none (ADR 010). */
   locale: localeSchema.optional(),
   localeChosen: z.boolean().optional(),
 })
@@ -52,6 +77,7 @@ export type ProfileSummary = {
 export type AuthUser = {
   id: string
   email: string
+  /** The global name. `nameIn` gives the one a role goes by. */
   name: string | null
   avatarUrl: string | null
   roles: z.infer<typeof roleSchema>[]
@@ -61,18 +87,9 @@ export type AuthUser = {
   locale: Locale | null
   /** Whether a person picked `locale` (true) or a device guessed it (false). */
   localeChosen: boolean
+  /** The person's preferences, each role's own settings, and Support's (ADR 020). */
+  settings: AccountSettings
   createdAt: string
-}
-
-/**
- * The roles a person has besides being themselves, each with the page that holds its settings.
- * Each of those pages is behind that portal's own sign-in and checks.
- */
-export type AccountRolesView = {
-  /** The course sites they learn on. From a learner session, only the site it is for (ADR 016). */
-  student: { profileId: string; displayName: string; settingsUrl: string }[]
-  teaching: (ProfileSummary & { settingsUrl: string })[]
-  support: { role: 'support_agent' | 'super_admin'; settingsUrl: string } | null
 }
 
 export type VerifyResponse = { token: string; expiresAt: string; user: AuthUser }

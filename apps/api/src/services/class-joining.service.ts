@@ -2,10 +2,11 @@ import { can, type JoiningDetailsView, type SetJoiningDetails } from '@elevate/c
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { teachingName, teachingNameColumns } from '../lib/account-settings'
 import { errors } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
 import { ClassNoticesService } from './class-notices.service'
-import { ClassesService, type ClassRow, isAssignedInstructor, nameOf } from './classes.service'
+import { ClassesService, type ClassRow, isAssignedInstructor } from './classes.service'
 import type { Tx } from './seat-refunds.service'
 
 /**
@@ -135,14 +136,14 @@ export class ClassJoiningService {
     const by = row.updatedBy
       ? await this.deps.db.query.users.findFirst({
           where: { id: row.updatedBy },
-          columns: { name: true, email: true },
+          columns: teachingNameColumns,
         })
       : null
     return {
       url: row.url,
       note: row.note,
       updatedAt: row.updatedAt.toISOString(),
-      updatedByName: by ? nameOf(by) : null,
+      updatedByName: by ? teachingName(by) : null,
     }
   }
 }

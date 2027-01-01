@@ -16,7 +16,7 @@ export function SiteHeader() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const pathname = usePathname()
-  const { user } = useSession()
+  const { user, name } = useSession()
   const t = useT()
   const inSettings = pathname.startsWith('/profile')
   return (
@@ -52,14 +52,9 @@ export function SiteHeader() {
             alignItems: 'center',
             gap: theme.space[2],
             height: theme.sizes.controlMd,
-            paddingHorizontal: theme.space[2],
-            borderRadius: theme.radii.control,
-            borderWidth: 1,
-            borderColor: inSettings ? theme.colors.brand : theme.colors.borderStrong,
-            backgroundColor: theme.colors.surface,
           }}
         >
-          <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" />
+          <Avatar name={name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
           <Settings size={18} strokeWidth={2} color={theme.colors.brandFg} />
         </Pressable>
       </Link>

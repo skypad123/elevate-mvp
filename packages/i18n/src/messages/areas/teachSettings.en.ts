@@ -1,5 +1,16 @@
 /** Teach's Settings page: the organisation form, the picture, the member's own role, the account card. */
 export const teachSettingsEn = {
+  // The page's own title and the line under it. {name} is the organisation
+  'organisationSettings.title': 'Organisation settings',
+  'organisationSettings.description':
+    'These belong to the organisation {name}. Your own settings open from your name.',
+  // The entries of the page's menu, each one kind of setting
+  'organisationSettings.section.details': 'Details',
+  'organisationSettings.section.branding': 'Picture and logo',
+  'organisationSettings.section.site': 'Course site',
+  'organisationSettings.section.payments': 'Payments',
+  'organisationSettings.section.membership': 'Account',
+
   // The profile form. Its field labels are `profileField.*`.
   // Button
   'settings.teach.save': 'Save changes',
@@ -9,6 +20,7 @@ export const teachSettingsEn = {
   'settings.teach.saveFailed': 'Could not save',
 
   // The organisation picture card
+  'settings.teach.details': 'Organisation details',
   'settings.teach.picture': 'Organisation picture',
   'settings.teach.picture.description':
     'Shown beside your name on course pages. A square JPG, PNG or WebP works best.',

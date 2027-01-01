@@ -15,7 +15,7 @@ import { EditPlan, NewPlan } from './routes/plan-form'
 import { Plans } from './routes/plans'
 import { Organisation } from './routes/profile'
 import { Organisations } from './routes/profiles'
-import { SettingsPage } from './routes/settings'
+import { AccountPage, SettingsPage } from './routes/settings'
 import { TransactionDetailPage, TransactionsPage } from './routes/transactions'
 
 export const router = createBrowserRouter([
@@ -59,6 +59,7 @@ export const router = createBrowserRouter([
           { path: 'audit', element: <AuditLogPage /> },
           { path: 'insights', element: <InsightsPage /> },
           { path: 'settings', element: <SettingsPage /> },
+          { path: 'account', element: <AccountPage /> },
         ],
       },
     ],

@@ -9,11 +9,12 @@
 // import. apps/teach/public/preferences-init.js and apps/support/public/preferences-init.js are the
 // same file; change both together.
 //
-// A `?lang=en|zh` link (the learner app's Teach banner) is kept as this site's language when no
-// language is stored here yet, so it outlasts redirects and sign-in. A language already chosen here
-// is never overwritten. The parameter is then removed from the address bar either way.
+// A `?lang=en|zh` link (the learner app's Teach banner, an emailed sign-in link) is kept under a key
+// of its own, so that it outlasts redirects and sign-in without counting as a choice: one made here
+// or on the account still wins. The parameter is then removed from the address bar.
 ;(() => {
   const KEY = 'elevate.preferences'
+  const LINK_KEY = 'elevate.preferences.lang'
   const root = document.documentElement
   const isLocale = (value) => value === 'en' || value === 'zh'
   // The browser's first language: primary subtag `zh` (zh-CN, zh-TW, ...) gives `zh`, else `en`.
@@ -29,13 +30,19 @@
     // No stored preferences, or storage is blocked: the theme default in index.html stands.
   }
 
+  let link = null
+  try {
+    link = localStorage.getItem(LINK_KEY)
+  } catch {
+    // Storage is blocked.
+  }
   const params = new URLSearchParams(location.search)
   if (params.has('lang')) {
     const lang = params.get('lang')
-    if (isLocale(lang) && !isLocale(stored.locale)) {
+    if (isLocale(lang)) {
+      link = lang
       try {
-        localStorage.setItem(KEY, JSON.stringify({ ...stored, locale: lang }))
-        stored = { ...stored, locale: lang }
+        localStorage.setItem(LINK_KEY, lang)
       } catch {
         // Storage is blocked: the app can't keep the language, so the page follows the browser.
       }
@@ -55,6 +62,6 @@
 
   if (stored.theme === 'light' || stored.theme === 'dark')
     root.setAttribute('data-theme', stored.theme)
-  // `en` or `zh` is a choice; `system`, nothing, or anything else follows the browser.
-  root.lang = isLocale(stored.locale) ? stored.locale : deviceLocale()
+  // `en` or `zh` is a choice; `system`, nothing, or anything else follows the link, then the browser.
+  root.lang = [stored.locale, link].find(isLocale) || deviceLocale()
 })()

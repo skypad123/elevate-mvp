@@ -1,4 +1,15 @@
-import type { Audience, AuthUser, Role } from '@elevate/core'
+import {
+  type Audience,
+  type AuthUser,
+  avatarIn,
+  changeInForce,
+  nameIn,
+  preferencesIn,
+  type Role,
+  type SettingScope,
+  settingScopeOf,
+  type UpdateMe,
+} from '@elevate/core'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   createContext,
@@ -7,11 +18,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 import { Navigate, useLocation } from 'react-router'
 import { Spinner } from '../components/Spinner'
-import { useT } from '../preferences/PreferencesProvider'
+import { usePreferences, useT } from '../preferences/PreferencesProvider'
 import { ApiError, type PortalApi, type TokenStore, unwrap } from './api'
 
 export type PortalSession = {
@@ -20,11 +32,53 @@ export type PortalSession = {
   signIn: (token: string, user: AuthUser) => void
   signOut: () => Promise<void>
   refreshUser: () => Promise<void>
+  /** Changes the person's own settings; rejects when the API refuses or cannot be reached. */
+  updateMe: (change: UpdateMe) => Promise<void>
+  /** Whose settings hold in this portal. */
+  settingScope: SettingScope
+  /** The name the person goes by in this portal, and the picture beside it. */
+  name: string | null
+  avatarUrl: string | null
   hasRole: (...roles: Role[]) => boolean
   audience: Audience
 }
 
 const Ctx = createContext<PortalSession | null>(null)
+
+/**
+ * Keeps the pages in step with the account (ADR 020): they show its preferences for this portal, and
+ * what was chosen here before signing in is handed to it.
+ */
+function useAccountPreferences(
+  user: AuthUser | null,
+  scope: SettingScope,
+  updateMe: (change: UpdateMe) => Promise<void>,
+) {
+  const { preferences, account } = usePreferences()
+  const { unsent, show, sent, saveWith } = account
+  useEffect(() => {
+    if (!user) return saveWith(null)
+    show(preferencesIn(user.settings, scope))
+    saveWith((chosen) => {
+      // A choice that could not be saved still holds on this page until it is next loaded.
+      updateMe(changeInForce(user.settings, scope, chosen)).catch(() => {})
+    })
+  }, [user, scope, show, saveWith, updateMe])
+
+  const sending = useRef(false)
+  useEffect(() => {
+    if (!user || unsent.length === 0 || sending.current) return
+    sending.current = true
+    const chosen = Object.fromEntries(unsent.map((key) => [key, preferences[key]]))
+    updateMe(changeInForce(user.settings, scope, chosen))
+      .then(() => sent(unsent))
+      // Still unsent, so the next load tries again.
+      .catch(() => {})
+      .finally(() => {
+        sending.current = false
+      })
+  }, [user, scope, unsent, preferences, sent, updateMe])
+}
 
 export function PortalAuthProvider({
   api,
@@ -94,6 +148,18 @@ export function PortalAuthProvider({
     setStatus('signed_out')
   }, [api, tokenStore, queryClient])
 
+  const settingScope = settingScopeOf(audience)
+  const updateMe = useCallback(
+    async (change: UpdateMe) => {
+      const token = tokenStore.get()
+      const { user: me } = await unwrap(await api.me.$patch({ json: change }))
+      // Signed out, or in as someone else, while the request was in flight.
+      if (tokenStore.get() === token) setUser(me)
+    },
+    [api, tokenStore],
+  )
+  useAccountPreferences(user, settingScope, updateMe)
+
   const value = useMemo<PortalSession>(
     () => ({
       status,
@@ -101,11 +167,15 @@ export function PortalAuthProvider({
       signIn,
       signOut,
       refreshUser,
+      updateMe,
+      settingScope,
+      name: user ? nameIn(user, settingScope) : null,
+      avatarUrl: user ? avatarIn(user, settingScope) : null,
       audience,
       hasRole: (...roles) =>
         !!user && (user.roles.includes('super_admin') || roles.some((r) => user.roles.includes(r))),
     }),
-    [status, user, signIn, signOut, refreshUser, audience],
+    [status, user, signIn, signOut, refreshUser, updateMe, settingScope, audience],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

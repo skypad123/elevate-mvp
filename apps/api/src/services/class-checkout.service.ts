@@ -17,13 +17,13 @@ import {
 import { schema as s } from '@elevate/db'
 import { and, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { type TeachingNamed, teachingName, teachingNameColumns } from '../lib/account-settings'
 import { errors, HttpError } from '../lib/errors'
 import { isPayable, skipsPayment } from '../lib/payout'
 import type { SessionUser } from '../middleware/auth'
 import type { CheckoutSessionResult } from '../providers/payments/types'
 import { trackEvent } from './audit.service'
 import { loadActor } from './auth.service'
-import { nameOf } from './classes.service'
 import { MediaService } from './media.service'
 import {
   assertChargeable,
@@ -121,7 +121,7 @@ export const FOR_SALE_RELATIONS = {
   blocks: { orderBy: { position: 'asc' } },
   course: { with: { thumbnail: true } },
   profile: { with: { payoutAccount: true } },
-  instructor: { columns: { name: true, email: true } },
+  instructor: { columns: teachingNameColumns },
 } as const
 
 type ClassRow = typeof s.classes.$inferSelect
@@ -131,7 +131,7 @@ export type ClassForSaleRow = ClassRow & {
   profile: typeof s.profiles.$inferSelect & {
     payoutAccount: typeof s.payoutAccounts.$inferSelect | null
   }
-  instructor: { name: string | null; email: string }
+  instructor: TeachingNamed
 }
 
 /**
@@ -190,7 +190,7 @@ export function toClassForSale(
     seatsLeft: left,
     plannedLessons: coverage.planned,
     courseLessons: coverage.course,
-    instructorName: nameOf(row.instructor),
+    instructorName: teachingName(row.instructor),
   }
 }
 

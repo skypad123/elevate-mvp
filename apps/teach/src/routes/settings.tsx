@@ -14,19 +14,27 @@ import {
   Skeleton,
   Textarea,
   useToast,
-  WithAside,
 } from '@elevate/web-ui'
 import {
   AccountSettings,
   ApiError,
   fieldErrors,
-  OrganisationLinks,
+  type SettingsSection,
+  SettingsSections,
   unwrap,
   usePortalAuth,
 } from '@elevate/web-ui/portal'
 import { type MessageKey, useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
-import { Copy, ExternalLink } from 'lucide-react'
+import {
+  BadgeCheck,
+  Building2,
+  Copy,
+  CreditCard,
+  ExternalLink,
+  Globe,
+  ImageIcon,
+} from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
@@ -35,7 +43,6 @@ import { teachKeys } from '../lib/keys'
 import { useMemberActions } from '../lib/members'
 import { useCurrentProfile } from '../lib/profile'
 import { useSignInAgain } from '../lib/queries'
-import { profilePath } from '../lib/urls'
 import { StripeCard } from './dashboard'
 
 /** For a manager or writer: what their role is, and the way out. The owner cannot leave. */
@@ -527,34 +534,104 @@ function CourseSiteCard() {
   )
 }
 
-/** The settings of whoever is signed in, with those of the open organisation on the Teaching tab. */
+/** The open organisation's settings. A person's own are behind their name (`AccountPage`). */
 export function SettingsPage() {
-  return <AccountSettings api={api} panels={{ teaching: <OrganisationSettings /> }} />
+  const { profile, profileId, displayName } = useCurrentProfile()
+  const t = useT()
+  const sections: SettingsSection[] = [
+    {
+      id: 'details',
+      label: t('organisationSettings.section.details'),
+      icon: Building2,
+      content: <OrganisationDetails key={profileId} />,
+    },
+    {
+      id: 'branding',
+      label: t('organisationSettings.section.branding'),
+      icon: ImageIcon,
+      content: <OrganisationBranding key={profileId} />,
+    },
+    ...(profile?.siteUrl
+      ? [
+          {
+            id: 'site',
+            label: t('organisationSettings.section.site'),
+            icon: Globe,
+            content: <CourseSiteCard />,
+          },
+        ]
+      : []),
+    {
+      id: 'payments',
+      label: t('organisationSettings.section.payments'),
+      icon: CreditCard,
+      content: (
+        <>
+          <StripeCard />
+          <ClassSalesCard />
+        </>
+      ),
+    },
+    {
+      id: 'account',
+      label: t('organisationSettings.section.membership'),
+      icon: BadgeCheck,
+      content: (
+        <>
+          <MembershipCard />
+          <OrganisationAccountCard />
+        </>
+      ),
+    },
+  ]
+  return (
+    <SettingsSections
+      title={t('organisationSettings.title')}
+      description={t('organisationSettings.description', { name: displayName })}
+      sections={sections}
+    />
+  )
 }
 
-/** The same page outside an organisation, for someone who has no open one. */
-export function OwnSettingsPage() {
+/** The settings of whoever is signed in, in an organisation or outside one. */
+export function AccountPage() {
   return <AccountSettings api={api} />
 }
 
-/** What the open organisation shows learners, its course site, its payments, and the user's part in it. */
-function OrganisationSettings() {
-  const { user, refreshUser } = usePortalAuth()
-  const { profile, profileId, displayName, can } = useCurrentProfile()
-  const others = (user?.profiles ?? []).filter((p) => p.id !== profileId)
+/** Sends a change to the open organisation and puts the answer in the cache every screen reads. */
+function usePatchOrganisation() {
+  const { profileId } = useCurrentProfile()
+  const { refreshUser } = usePortalAuth()
   const queryClient = useQueryClient()
+  return async (json: {
+    displayName?: string
+    headline?: string
+    bio?: string
+    avatarMediaId?: string | null
+    logoMediaId?: string | null
+  }) => {
+    const { profile: saved } = await unwrap(
+      await api.teach.profiles[':profileId'].profile.$patch({ param: { profileId }, json }),
+    )
+    queryClient.setQueryData(teachKeys.profile(profileId), saved)
+    // The name in the user's own profile list comes from the session.
+    await refreshUser()
+  }
+}
+
+/** What the open organisation shows learners in words. */
+function OrganisationDetails() {
+  const { profile, can } = useCurrentProfile()
+  const patch = usePatchOrganisation()
   const { toast } = useToast()
   const t = useT()
   const errorMessage = useErrorMessage()
-  const formatDate = useFormatDate()
   const [form, setForm] = useState({ displayName: '', headline: '', bio: '' })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [upload, setUpload] = useState<MediaAssetView | null>(null)
   const canEdit = can('profile.edit')
 
-  // Fill the form once per profile. Saving the picture puts a new profile in the cache, and
-  // refilling then would throw away whatever is being typed in the text fields.
+  // Fill the form once per profile: a later answer would throw away whatever is being typed.
   const filledFor = useRef<string | null>(null)
   useEffect(() => {
     if (profile && filledFor.current !== profile.id) {
@@ -566,22 +643,6 @@ function OrganisationSettings() {
       })
     }
   }, [profile])
-
-  /** Sends a change to the profile and puts the answer in the cache every screen reads from. */
-  async function patch(json: {
-    displayName?: string
-    headline?: string
-    bio?: string
-    avatarMediaId?: string | null
-    logoMediaId?: string | null
-  }) {
-    const { profile: saved } = await unwrap(
-      await api.teach.profiles[':profileId'].profile.$patch({ param: { profileId }, json }),
-    )
-    queryClient.setQueryData(teachKeys.profile(profileId), saved)
-    // The name in the user's own profile list comes from the session.
-    await refreshUser()
-  }
 
   async function save(e: FormEvent) {
     e.preventDefault()
@@ -601,6 +662,67 @@ function OrganisationSettings() {
       setBusy(false)
     }
   }
+
+  return (
+    <form onSubmit={save}>
+      <Card as="section" className="space-y-5">
+        <CardHeader
+          title={t('settings.teach.details')}
+          description={t('settings.teach.description')}
+        />
+        {canEdit ? null : (
+          <p className="rounded-control bg-surface-muted px-3 py-2 text-small text-ink-secondary">
+            {t('settings.teach.readOnly')}
+          </p>
+        )}
+        <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
+          <Input
+            label={t('profileField.displayName')}
+            value={form.displayName}
+            onChange={(e) => setForm({ ...form, displayName: e.target.value })}
+            error={errors.displayName}
+            disabled={!canEdit}
+            required
+          />
+          <Input
+            label={t('profileField.headline')}
+            value={form.headline}
+            onChange={(e) => setForm({ ...form, headline: e.target.value })}
+            error={errors.headline}
+            disabled={!canEdit}
+            required
+          />
+        </div>
+        <Textarea
+          label={t('profileField.bio')}
+          rows={7}
+          value={form.bio}
+          onChange={(e) => setForm({ ...form, bio: e.target.value })}
+          error={errors.bio}
+          disabled={!canEdit}
+          required
+        />
+        {canEdit ? (
+          <div className="flex justify-end">
+            <Button type="submit" loading={busy}>
+              {t('settings.teach.save')}
+            </Button>
+          </div>
+        ) : null}
+      </Card>
+    </form>
+  )
+}
+
+/** The open organisation's picture, and the logo on its course site. */
+function OrganisationBranding() {
+  const { profile, profileId, can } = useCurrentProfile()
+  const patch = usePatchOrganisation()
+  const { toast } = useToast()
+  const t = useT()
+  const errorMessage = useErrorMessage()
+  const [upload, setUpload] = useState<MediaAssetView | null>(null)
+  const canEdit = can('profile.edit')
 
   async function setAvatar(asset: MediaAssetView | null) {
     setUpload(asset)
@@ -623,117 +745,57 @@ function OrganisationSettings() {
   }
 
   return (
-    <>
-      <div className="mb-6">
-        <h2 className="text-h2 text-ink">{displayName}</h2>
-        <p className="mt-1 text-small text-ink-secondary">{t('settings.teach.description')}</p>
-      </div>
-      <WithAside
-        aside={
-          <>
-            <CourseSiteCard />
-            <StripeCard />
-            <MembershipCard />
-            <Card as="section">
-              <CardHeader title={t('account.title')} />
-              <DescriptionList
-                items={[
-                  { label: t('account.owner'), value: profile?.owner.email },
-                  {
-                    label: t('account.commission'),
-                    value: profile ? formatBps(profile.commissionBps) : '—',
-                  },
-                  { label: t('account.approved'), value: formatDate(profile?.openedAt) },
-                ]}
-              />
-            </Card>
-            {others.length ? (
-              <OrganisationLinks
-                others
-                organisations={others.map((p) => ({
-                  ...p,
-                  settingsUrl: profilePath(p.id, '/settings?tab=teaching'),
-                }))}
-              />
-            ) : null}
-          </>
-        }
-      >
-        <form onSubmit={save}>
-          <Card as="section" className="space-y-5">
-            {canEdit ? null : (
-              <p className="rounded-control bg-surface-muted px-3 py-2 text-small text-ink-secondary">
-                {t('settings.teach.readOnly')}
-              </p>
-            )}
-            <div className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
-              <Input
-                label={t('profileField.displayName')}
-                value={form.displayName}
-                onChange={(e) => setForm({ ...form, displayName: e.target.value })}
-                error={errors.displayName}
-                disabled={!canEdit}
-                required
-              />
-              <Input
-                label={t('profileField.headline')}
-                value={form.headline}
-                onChange={(e) => setForm({ ...form, headline: e.target.value })}
-                error={errors.headline}
-                disabled={!canEdit}
-                required
-              />
-            </div>
-            <Textarea
-              label={t('profileField.bio')}
-              rows={7}
-              value={form.bio}
-              onChange={(e) => setForm({ ...form, bio: e.target.value })}
-              error={errors.bio}
-              disabled={!canEdit}
-              required
-            />
-            {canEdit ? (
-              <div className="flex justify-end">
-                <Button type="submit" loading={busy}>
-                  {t('settings.teach.save')}
-                </Button>
-              </div>
-            ) : null}
-          </Card>
-        </form>
-        <div className="grid grid-cols-1 items-start gap-6 2xl:grid-cols-2 [&>*]:min-w-0">
-          <Card as="section" className="space-y-4">
-            <CardHeader
-              title={t('settings.teach.picture')}
-              description={t('settings.teach.picture.description')}
-            />
-            <div className="flex items-center gap-4">
-              <Avatar name={profile?.displayName} url={profile?.avatarUrl} size="lg" />
-              {profile?.avatarMediaId && canEdit ? (
-                <Button variant="ghost" size="sm" onClick={() => setAvatar(null)}>
-                  {t('settings.teach.picture.remove')}
-                </Button>
-              ) : null}
-            </div>
-            <MediaUploader
-              api={api}
-              profileId={profileId}
-              kind="image"
-              value={upload}
-              disabled={!canEdit}
-              onChange={setAvatar}
-              label={
-                profile?.avatarMediaId
-                  ? t('settings.teach.picture.replace')
-                  : t('settings.teach.picture.upload')
-              }
-            />
-          </Card>
-          <CourseSiteBrandingCard onSave={(logoMediaId) => patch({ logoMediaId })} />
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2 [&>*]:min-w-0">
+      <Card as="section" className="space-y-4">
+        <CardHeader
+          title={t('settings.teach.picture')}
+          description={t('settings.teach.picture.description')}
+        />
+        <div className="flex items-center gap-4">
+          <Avatar name={profile?.displayName} url={profile?.avatarUrl} size="lg" />
+          {profile?.avatarMediaId && canEdit ? (
+            <Button variant="ghost" size="sm" onClick={() => setAvatar(null)}>
+              {t('settings.teach.picture.remove')}
+            </Button>
+          ) : null}
         </div>
-        <ClassSalesCard />
-      </WithAside>
-    </>
+        <MediaUploader
+          api={api}
+          profileId={profileId}
+          kind="image"
+          value={upload}
+          disabled={!canEdit}
+          onChange={setAvatar}
+          label={
+            profile?.avatarMediaId
+              ? t('settings.teach.picture.replace')
+              : t('settings.teach.picture.upload')
+          }
+        />
+      </Card>
+      <CourseSiteBrandingCard onSave={(logoMediaId) => patch({ logoMediaId })} />
+    </div>
+  )
+}
+
+/** Who owns the open organisation, since when, and what Elevate takes of a sale. */
+function OrganisationAccountCard() {
+  const { profile } = useCurrentProfile()
+  const t = useT()
+  const formatDate = useFormatDate()
+  return (
+    <Card as="section">
+      <CardHeader title={t('account.title')} />
+      <DescriptionList
+        items={[
+          { label: t('account.owner'), value: profile?.owner.email },
+          {
+            label: t('account.commission'),
+            value: profile ? formatBps(profile.commissionBps) : '—',
+          },
+          { label: t('account.approved'), value: formatDate(profile?.openedAt) },
+        ]}
+      />
+    </Card>
   )
 }

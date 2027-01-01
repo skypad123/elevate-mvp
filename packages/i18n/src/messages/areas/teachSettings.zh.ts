@@ -1,10 +1,19 @@
 import type { teachSettingsEn } from './teachSettings.en'
 
 export const teachSettingsZh = {
+  'organisationSettings.title': '机构设置',
+  'organisationSettings.description': '这些设置属于机构 {name}。点击您的姓名可打开个人设置。',
+  'organisationSettings.section.details': '详细信息',
+  'organisationSettings.section.branding': '图片和标志',
+  'organisationSettings.section.site': '课程网站',
+  'organisationSettings.section.payments': '收款',
+  'organisationSettings.section.membership': '账户',
+
   'settings.teach.save': '保存更改',
   'settings.teach.saved': '机构已保存',
   'settings.teach.saveFailed': '保存失败',
 
+  'settings.teach.details': '机构详细信息',
   'settings.teach.picture': '头像',
   'settings.teach.picture.description':
     '显示在课程页面上您的名称旁边。建议使用正方形的 JPG、PNG 或 WebP 图片。',

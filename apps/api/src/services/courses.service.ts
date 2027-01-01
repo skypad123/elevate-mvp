@@ -26,6 +26,7 @@ import { schema as s } from '@elevate/db'
 import { and, eq, exists, isNull, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { teachingName } from '../lib/account-settings'
 import { errors } from '../lib/errors'
 import { isPayable } from '../lib/payout'
 import type { ProfileActor } from '../middleware/auth'
@@ -227,7 +228,7 @@ export class CoursesService {
       changeSet: open
         ? {
             id: open.id,
-            openedBy: open.opener ? open.opener.name?.trim() || open.opener.email : null,
+            openedBy: open.opener ? teachingName(open.opener) : null,
             openedAt: open.openedAt.toISOString(),
           }
         : null,

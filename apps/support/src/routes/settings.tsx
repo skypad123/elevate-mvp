@@ -1,29 +1,52 @@
-import { AccountSettings, usePortalAuth } from '@elevate/web-ui/portal'
+import { Card, CardHeader } from '@elevate/web-ui'
+import { SettingsSections, SupportAccountSettings, usePortalAuth } from '@elevate/web-ui/portal'
 import { useT } from '@elevate/web-ui/preferences'
+import { ShieldCheck, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { StaffCard } from './settings-staff'
 
-/**
- * The settings of whoever is signed in. Support's own part is the tab for its staff: the role the
- * person has there, and who else works in Support.
- */
+/** The settings of Support itself. A person's own are behind their name (`AccountPage`). */
 export function SettingsPage() {
+  const t = useT()
+  return (
+    <SettingsSections
+      title={t('supportSettings.title')}
+      description={t('supportSettings.description')}
+      sections={[
+        {
+          id: 'staff',
+          label: t('supportSettings.section.staff'),
+          icon: Users,
+          content: <StaffCard />,
+        },
+      ]}
+    />
+  )
+}
+
+/** The settings of whoever is signed in to Support, with their own access. */
+export function AccountPage() {
   const { user } = usePortalAuth()
   const t = useT()
   const role = t(user?.roles.includes('super_admin') ? 'role.superAdmin' : 'role.supportAgent')
   return (
-    <AccountSettings
+    <SupportAccountSettings
       api={api}
-      panels={{
-        support: (
-          <div className="space-y-6">
-            <p className="text-body text-ink-secondary">
-              {t('userSettings.support.body', { role })}
-            </p>
-            <StaffCard />
-          </div>
-        ),
-      }}
+      sections={[
+        {
+          id: 'access',
+          label: t('userSettings.section.access'),
+          icon: ShieldCheck,
+          content: (
+            <Card as="section">
+              <CardHeader
+                title={t('userSettings.support.title')}
+                description={t('userSettings.support.body', { role })}
+              />
+            </Card>
+          ),
+        },
+      ]}
     />
   )
 }
