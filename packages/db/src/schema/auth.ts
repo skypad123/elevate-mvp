@@ -1,8 +1,10 @@
+import type { Preferences, SettingRole } from '@elevate/core'
 import {
   type AnyPgColumn,
   boolean,
   index,
   integer,
+  jsonb,
   primaryKey,
   snakeCase,
   text,
@@ -13,15 +15,29 @@ import { citext, createdAt, id, ts, updatedAt } from './columns'
 import { audienceEnum, identityProviderEnum, localeEnum, userRoleEnum } from './enums'
 import { profiles } from './profiles'
 
+/** What `users.preferences` holds. An absent key is the default, or for a role the same as Global. */
+export type StoredPreferences = Partial<Omit<Preferences, 'locale'>> &
+  Partial<Record<SettingRole, Partial<Preferences>>>
+
 export const users = snakeCase.table('users', {
   id: id(),
   email: citext().notNull().unique(),
+  /** The global name: what a role goes by when it has no name of its own (`nameIn`, ADR 020). */
   name: text(),
+  /** The name as a learner, on certificates and class lists. Null is the same as `name`. */
+  studentName: text(),
+  /** The name in an organisation, to learners and to its team. Null is the same as `name`. */
+  teachingName: text(),
   avatarUrl: text(),
   /** The account's language, for emails and Stripe. Null until a device sends one (ADR 010). */
   locale: localeEnum(),
   /** True when a person picked `locale`; false when a device guessed it. */
   localeChosen: boolean().notNull().default(false),
+  /**
+   * The person's preferences besides `locale`, and each role's own ones. Only what was set is in it;
+   * `settingsOf` in the API reads it through the schemas in `@elevate/core`.
+   */
+  preferences: jsonb().$type<StoredPreferences>().notNull().default({}),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

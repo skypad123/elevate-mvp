@@ -4,6 +4,12 @@ import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import {
+  learnerLocale,
+  type StudentNamed,
+  studentName,
+  studentNameColumns,
+} from '../lib/account-settings'
 import { listFallbackFonts, renderCertificatePdf } from '../lib/certificate-pdf'
 import { certificateToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
@@ -12,10 +18,6 @@ import { recordAudit, trackEvent } from './audit.service'
 import { profileSiteUrl } from './sites.service'
 
 export type CertificateRow = typeof s.certificates.$inferSelect
-
-/** The name printed on the certificate: the profile name, or the email until one is set. */
-export const displayName = (user: { name: string | null; email: string }) =>
-  user.name?.trim() || user.email
 
 /**
  * A class certificate's class, from its snapshot columns: answered only when all four are set,
@@ -79,7 +81,7 @@ export class CertificatesService {
 
     const token = certificateToken()
     const issuedAt = this.deps.now()
-    const learnerName = displayName(enrollment.user)
+    const learnerName = studentName(enrollment.user)
     const teacherName = enrollment.course.profile.displayName
     const pdf = await renderCertificatePdf(
       {
@@ -122,7 +124,7 @@ export class CertificatesService {
       metadata: { enrollmentId },
     })
     // In the account's language, like every learner email (ADR 010).
-    const lang = enrollment.user.locale ?? 'en'
+    const lang = learnerLocale(enrollment.user) ?? 'en'
     const course = enrollment.course.title
     await mailer.send(
       simpleEmail({
@@ -149,7 +151,7 @@ export class CertificatesService {
   async forEnrollment(user: SessionUser, enrollmentId: string): Promise<CertificateView> {
     const enrollment = await this.deps.learnerDb.query.enrollments.findFirst({
       where: { id: enrollmentId },
-      with: { certificate: true, user: { columns: { name: true, email: true } } },
+      with: { certificate: true, user: { columns: studentNameColumns } },
     })
     if (!enrollment || enrollment.userId !== user.id) throw errors.notFound('Enrollment')
     if (enrollment.certificate)
@@ -159,15 +161,15 @@ export class CertificatesService {
   }
 
   /**
-   * The PDF snapshots the learner's name at issue time. If they add or correct their profile name
+   * The PDF snapshots the learner's name at issue time. If they add or correct their name
    * later, reprint under the same token so every verify link and QR code stays valid.
    */
   async refreshName(
     actor: SessionUser,
     certificate: CertificateRow,
-    learner: { name: string | null; email: string },
+    learner: StudentNamed,
   ): Promise<CertificateView> {
-    const learnerName = displayName(learner)
+    const learnerName = studentName(learner)
     if (certificate.revokedAt || learnerName === certificate.learnerName)
       return this.view(certificate)
     const pdf = await renderCertificatePdf(

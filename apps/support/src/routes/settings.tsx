@@ -1,5 +1,7 @@
+import { Card, CardHeader } from '@elevate/web-ui'
 import { AccountSettings, usePortalAuth } from '@elevate/web-ui/portal'
 import { useT } from '@elevate/web-ui/preferences'
+import { ShieldCheck, Users } from 'lucide-react'
 import { api } from '../lib/api'
 import { StaffCard } from './settings-staff'
 
@@ -14,15 +16,28 @@ export function SettingsPage() {
   return (
     <AccountSettings
       api={api}
-      panels={{
-        support: (
-          <div className="space-y-6">
-            <p className="text-body text-ink-secondary">
-              {t('userSettings.support.body', { role })}
-            </p>
-            <StaffCard />
-          </div>
-        ),
+      sections={{
+        support: [
+          {
+            id: 'staff',
+            label: t('userSettings.section.staff'),
+            icon: Users,
+            content: <StaffCard />,
+          },
+          {
+            id: 'access',
+            label: t('userSettings.section.access'),
+            icon: ShieldCheck,
+            content: (
+              <Card as="section">
+                <CardHeader
+                  title={t('userSettings.support.title')}
+                  description={t('userSettings.support.body', { role })}
+                />
+              </Card>
+            ),
+          },
+        ],
       }}
     />
   )

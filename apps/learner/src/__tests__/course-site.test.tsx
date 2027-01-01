@@ -9,6 +9,7 @@ import { api } from '@/lib/api'
 import { queryClient } from '@/lib/query-client'
 import { tokenStorage } from '@/lib/token-storage'
 import { jsonResponse, offline } from '@/test-utils/api'
+import { user as signedInUser } from '@/test-utils/class-fixtures'
 
 jest.mock('expo-font', () => ({
   ...jest.requireActual('expo-font'),
@@ -180,6 +181,7 @@ describe('the menu and its branding', () => {
           id: 'u1',
           email: 'ada@example.com',
           name: 'Ada Lim',
+          settings: signedInUser.settings,
           avatarUrl: null,
           roles: [],
           locale: 'en',

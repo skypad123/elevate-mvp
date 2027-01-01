@@ -25,6 +25,7 @@ import { schema as s } from '@elevate/db'
 import { and, desc, eq, gt, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { teachingName } from '../lib/account-settings'
 import { errors } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
 import { recordAudit } from './audit.service'
@@ -257,7 +258,7 @@ export class PlansService {
         // Someone at Elevate is "Elevate": the organisation is not told which member of staff.
         startedBy:
           period.starter && (people.has(period.starter.id) || period.starter.roles.length === 0)
-            ? (period.starter.name ?? period.starter.email)
+            ? teachingName(period.starter)
             : null,
       })),
     }

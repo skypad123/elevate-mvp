@@ -29,6 +29,12 @@ import {
   seatMovedEmail,
 } from '../emails/class-sales'
 import { simpleEmail } from '../emails/templates'
+import {
+  learnerLocale,
+  learnerLocaleColumns,
+  studentName,
+  studentNameColumns,
+} from '../lib/account-settings'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
 import { AttendanceService, NO_ATTENDANCE } from './attendance.service'
@@ -39,7 +45,6 @@ import {
   ClassesService,
   type ClassRow,
   isAssignedInstructor,
-  nameOf,
   toFacts,
 } from './classes.service'
 import { SeatRefundsService, seatRefundView, type Tx } from './seat-refunds.service'
@@ -148,7 +153,7 @@ export class SeatsService {
     const row = await this.classes.load(actor, classId)
     const enrollments = await db.query.enrollments.findMany({
       where: { classId: row.id, status: { in: ['active', 'refunded', 'cancelled'] } },
-      with: { user: { columns: { name: true, email: true } } },
+      with: { user: { columns: studentNameColumns } },
     })
     if (enrollments.length === 0) return []
     const attendance = await this.attendanceOf(db, row.id)
@@ -171,7 +176,7 @@ export class SeatsService {
         open && !disputeOpen && payment?.releasedAt === null && row.releasedAt === null
       out.push({
         enrollmentId: enrollment.id,
-        learner: { displayName: nameOf(enrollment.user), email: enrollment.user.email },
+        learner: { displayName: studentName(enrollment.user), email: enrollment.user.email },
         status: enrollment.status,
         paidAt: payment?.paidAt.toISOString() ?? null,
         paidCents: payment?.amountCents ?? 0,
@@ -344,7 +349,7 @@ export class SeatsService {
     const [learner, course] = await Promise.all([
       db.query.users.findFirst({
         where: { id: moved.enrollment.userId },
-        columns: { email: true, locale: true },
+        columns: { email: true, ...learnerLocaleColumns },
       }),
       db.query.courses.findFirst({ where: { id: moved.to.courseId }, columns: { title: true } }),
     ])
@@ -352,7 +357,7 @@ export class SeatsService {
       await this.deps.mailer.send(
         seatMovedEmail({
           to: learner.email,
-          locale: learner.locale ?? 'en',
+          locale: learnerLocale(learner) ?? 'en',
           learnerUrl: await profileSiteUrl(this.deps, actor.profileId),
           enrollmentId,
           fromClass: moved.from.name,
@@ -656,12 +661,12 @@ export class SeatsService {
     for (const notice of done.notices) {
       const learner = await db.query.users.findFirst({
         where: { id: notice.userId },
-        columns: { email: true, locale: true },
+        columns: { email: true, ...learnerLocaleColumns },
       })
       if (!learner) continue
       const base = {
         to: learner.email,
-        locale: learner.locale ?? 'en',
+        locale: learnerLocale(learner) ?? 'en',
         learnerUrl,
         enrollmentId: notice.enrollmentId,
         className: row.name,

@@ -1,6 +1,7 @@
 # ADR 019 — One settings page per person, with a tab for each role
 
-**Status:** proposed · 2027-01-01
+**Status:** proposed · 2027-01-01. [ADR 020](020-global-and-role-settings.md) renames the tab You to
+Global, gives each tab a menu of its own, and gives Student and Teaching a name and preferences.
 
 ## Context
 
@@ -18,9 +19,9 @@ and be Support staff, and saw no one place for it.
   the portals' menu is a drawer with the same foot; in the learner app the menu is the tabs, so the learner's picture
   at the top right (`SiteHeader`) is the link. In Teach the block is the person, not the
   organisation: the switcher above it is that.
-- **The page is the same everywhere, and its tabs are the person's roles:** You, Student, Teaching,
+- **The page is the same everywhere, and its tabs are the person's roles:** Global, Student, Teaching,
   Support staff (`ACCOUNT_TABS`, `accountTabs` in `packages/core`). A role that the person does not
-  have has no tab. `?tab=` names the tab, and one that the person does not have opens You.
+  have has no tab. `?tab=` names the tab, and one that the person does not have opens Global.
 - **Each portal shows it, because each has its own sign-in.** A session is for one audience, and a
   learner's is for one course site (ADR 016), so there is no address that serves all. What a portal
   holds itself is on the tab: the open organisation's settings in Teach, the staff list in Support.
@@ -35,8 +36,7 @@ and be Support staff, and saw no one place for it.
 ## Consequences
 
 - The organisation's settings are at `/p/:profileId/settings?tab=teaching`, where emails now link.
-  The older address opens the same page on You.
+  The older address opens the same page on Global.
 - Someone in Teach with no open organisation reaches the same page at `/settings`.
-- A student has nothing of their own to set yet besides their name, which certificates print: the tab
-  says so and leads to it. A new setting of a role goes on that role's tab.
+- A new setting of a role goes on that role's tab.
 - The learner app shows the person's picture but has no way to upload one; Teach and Support do.

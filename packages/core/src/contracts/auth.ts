@@ -1,7 +1,13 @@
 import { z } from 'zod'
+import type { AccountSettings } from '../domain/account'
 import type { ProfileRole, ProfileStatus } from '../domain/permissions'
 import { audienceSchema, emailSchema, type roleSchema } from './common'
-import { type Locale, localeSchema } from './preferences'
+import {
+  type Locale,
+  localeSchema,
+  preferencesPatchSchema,
+  rolePreferencesPatchSchema,
+} from './preferences'
 
 export const magicLinkRequestSchema = z.object({
   email: emailSchema,
@@ -33,9 +39,21 @@ export const verifyRequestSchema = z.union([
 ])
 export type VerifyRequest = z.infer<typeof verifyRequestSchema>
 
+const personNameSchema = z.string().trim().min(1).max(120)
+
+/** A change to a role's own settings. Null makes one the same as Global again. */
+const roleSettingsPatchSchema = rolePreferencesPatchSchema.extend({
+  name: personNameSchema.nullable().optional(),
+})
+
 export const updateMeSchema = z.object({
-  name: z.string().trim().min(1).max(120).optional(),
+  /** The name used everywhere a role has none of its own. */
+  name: personNameSchema.optional(),
   avatarMediaId: z.string().uuid().nullable().optional(),
+  global: preferencesPatchSchema.optional(),
+  student: roleSettingsPatchSchema.optional(),
+  teaching: roleSettingsPatchSchema.optional(),
+  /** A device's guess at the language, for an account that has none (ADR 010). */
   locale: localeSchema.optional(),
   localeChosen: z.boolean().optional(),
 })
@@ -52,6 +70,7 @@ export type ProfileSummary = {
 export type AuthUser = {
   id: string
   email: string
+  /** The global name. `nameIn` gives the one a role goes by. */
   name: string | null
   avatarUrl: string | null
   roles: z.infer<typeof roleSchema>[]
@@ -61,6 +80,8 @@ export type AuthUser = {
   locale: Locale | null
   /** Whether a person picked `locale` (true) or a device guessed it (false). */
   localeChosen: boolean
+  /** The person's preferences, and each role's own name and preferences (ADR 020). */
+  settings: AccountSettings
   createdAt: string
 }
 

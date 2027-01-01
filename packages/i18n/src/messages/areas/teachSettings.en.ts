@@ -9,6 +9,7 @@ export const teachSettingsEn = {
   'settings.teach.saveFailed': 'Could not save',
 
   // The organisation picture card
+  'settings.teach.details': 'Organisation details',
   'settings.teach.picture': 'Organisation picture',
   'settings.teach.picture.description':
     'Shown beside your name on course pages. A square JPG, PNG or WebP works best.',

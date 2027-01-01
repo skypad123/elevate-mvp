@@ -10,6 +10,12 @@ import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzl
 import pg from 'pg'
 import type { Deps } from '../deps'
 import { classCertificateEmail } from '../emails/class-certificate'
+import {
+  learnerLocale,
+  learnerLocaleColumns,
+  studentName,
+  studentNameColumns,
+} from '../lib/account-settings'
 import { listFallbackFonts, renderCertificatePdf } from '../lib/certificate-pdf'
 import { certificateToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
@@ -19,7 +25,6 @@ import {
   type CertificateRow,
   CertificatesService,
   classOfCertificate,
-  displayName,
 } from './certificates.service'
 import { ClassAccessService } from './class-access.service'
 import { ClassLearningService } from './class-learning.service'
@@ -193,7 +198,7 @@ export class ClassCertificatesService {
     // The snapshot: the name printed, the course's title and the teacher, the profile (S15).
     const user = await db.query.users.findFirst({
       where: { id: facts.seat.userId },
-      columns: { name: true, email: true },
+      columns: studentNameColumns,
     })
     const course = await db.query.courses.findFirst({
       where: { id: facts.seat.courseId },
@@ -224,7 +229,7 @@ export class ClassCertificatesService {
           enrollmentId,
           token: certificateToken(),
           pdfStorageKey: null,
-          learnerName: displayName(user),
+          learnerName: studentName(user),
           courseTitle: course.title,
           teacherName: course.profile.displayName,
           issuedAt: now,
@@ -360,7 +365,7 @@ export class ClassCertificatesService {
           where: { id: row.enrollmentId },
           columns: { id: true },
           with: {
-            user: { columns: { email: true, locale: true } },
+            user: { columns: { email: true, ...learnerLocaleColumns } },
             course: { columns: { profileId: true } },
           },
         })
@@ -368,7 +373,7 @@ export class ClassCertificatesService {
         await mailer.send(
           classCertificateEmail({
             to: enrollment.user.email,
-            locale: enrollment.user.locale ?? 'en',
+            locale: learnerLocale(enrollment.user) ?? 'en',
             learnerUrl: await profileSiteUrl(this.deps, enrollment.course.profileId),
             enrollmentId: row.enrollmentId,
             learnerName: row.learnerName,
@@ -411,7 +416,7 @@ export class ClassCertificatesService {
   async forSeat(user: SessionUser, enrollmentId: string): Promise<CertificateView> {
     const enrollment = await this.deps.db.query.enrollments.findFirst({
       where: { id: enrollmentId, userId: user.id, classId: { isNotNull: true } },
-      with: { certificate: true, user: { columns: { name: true, email: true } } },
+      with: { certificate: true, user: { columns: studentNameColumns } },
     })
     if (!enrollment) throw errors.notFound('Class')
     if (enrollment.certificate) {

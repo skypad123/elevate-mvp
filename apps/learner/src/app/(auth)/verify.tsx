@@ -1,4 +1,3 @@
-import { isChosen } from '@elevate/core'
 import { Link, useLocalSearchParams, useRouter } from 'expo-router'
 import { ShieldAlert } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
@@ -18,9 +17,10 @@ export default function Verify() {
   const theme = useTheme()
   const router = useRouter()
   const { signIn } = useSession()
-  const { locale, preferences, t } = usePreferences()
+  const { locale, account, t } = usePreferences()
   const errorMessage = useErrorMessage()
-  const localeChosen = isChosen(preferences.locale)
+  const { unsent, sent } = account
+  const localeChosen = unsent.includes('locale')
   const { token, redirect } = useLocalSearchParams<{ token?: string; redirect?: string }>()
   const [error, setError] = useState<VerifyError>(null)
   const started = useRef(false)
@@ -37,6 +37,8 @@ export default function Verify() {
         const result = await unwrap(
           await api.auth.verify.$post({ json: { token, locale, localeChosen } }),
         )
+        // The account has the language chosen here now.
+        sent(['locale'])
         await signIn(result.token, result.user)
         const target =
           result.redirectPath ??
@@ -46,7 +48,7 @@ export default function Verify() {
         setError({ kind: 'api', error: e })
       }
     })()
-  }, [token, redirect, router, signIn, locale, localeChosen])
+  }, [token, redirect, router, signIn, sent, locale, localeChosen])
 
   return (
     <Screen maxWidth={520} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>

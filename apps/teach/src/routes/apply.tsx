@@ -82,14 +82,14 @@ function OrganisationForm({
   /** The first one starts with the person's own name, which is often what they teach under. */
   firstOne: boolean
 }) {
-  const { user, refreshUser } = usePortalAuth()
+  const { name, refreshUser } = usePortalAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const t = useT()
   const errorMessage = useErrorMessage()
   const [form, setForm] = useState<OpenOrganisation>({
-    displayName: existing?.displayName ?? (firstOne ? (user?.name ?? '') : ''),
+    displayName: existing?.displayName ?? (firstOne ? (name ?? '') : ''),
     headline: existing?.headline ?? '',
     bio: existing?.bio ?? '',
   })

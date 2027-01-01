@@ -27,6 +27,14 @@ import { schema as s } from '@elevate/db'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { classTimesChangedEmail } from '../emails/class-sales'
+import {
+  learnerLocale,
+  learnerLocaleColumns,
+  type TeachingNamed,
+  teachingName,
+  teachingNameColumns,
+  teachingNameOnly,
+} from '../lib/account-settings'
 import { newBlockSecret } from '../lib/class-code'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
@@ -42,11 +50,6 @@ import { profileSiteUrl } from './sites.service'
 export type ClassRow = typeof s.classes.$inferSelect
 export type ClassBlockRow = typeof s.classBlocks.$inferSelect
 export type AttendanceEventRow = typeof s.attendanceEvents.$inferSelect
-
-type Person = { name: string | null; email: string }
-
-/** A person as the Teach and Support pages show them: their name, else their address. */
-export const nameOf = (person: Person): string => person.name?.trim() || person.email
 
 /** The fields of an event row the state rules in `@elevate/core` read. */
 export function toFacts(event: AttendanceEventRow): AttendanceEventFacts {
@@ -117,14 +120,14 @@ function addMixes(a: CheckInMix, b: CheckInMix): CheckInMix {
 
 const SUMMARY_RELATIONS = {
   course: { columns: { title: true } },
-  instructor: { columns: { id: true, name: true, email: true } },
+  instructor: { columns: { id: true, ...teachingNameColumns } },
   blocks: { columns: { startsAt: true, endsAt: true } },
   enrollments: { columns: { id: true }, where: { status: 'active' } },
 } as const
 
 type SummaryRow = ClassRow & {
   course: { title: string }
-  instructor: { id: string; name: string | null; email: string }
+  instructor: TeachingNamed & { id: string }
   blocks: { startsAt: Date; endsAt: Date }[]
   enrollments: { id: string }[]
 }
@@ -141,7 +144,7 @@ function summaryOf(row: SummaryRow): ClassSummary {
     status: row.status,
     seats: row.seats,
     timeZone: row.timeZone,
-    instructor: { userId: row.instructor.id, displayName: nameOf(row.instructor) },
+    instructor: { userId: row.instructor.id, displayName: teachingName(row.instructor) },
     firstBlockStartsAt: starts.length ? new Date(Math.min(...starts)).toISOString() : null,
     lastBlockEndsAt: ends.length ? new Date(Math.max(...ends)).toISOString() : null,
     enrolledCount: row.enrollments.length,
@@ -790,8 +793,7 @@ export class ClassesService {
   }
 
   /**
-   * The two instructors' names for the change email: `users.name` trimmed, or null when it is
-   * empty or the user is missing. Never the email address (S35).
+   * The two instructors' names for the change email, or null for one who has none or is missing. Never the email address (S35).
    */
   private async instructorNames(
     beforeId: string,
@@ -799,9 +801,12 @@ export class ClassesService {
   ): Promise<{ before: string | null; after: string | null }> {
     const users = await this.deps.db.query.users.findMany({
       where: { id: { in: [beforeId, afterId] } },
-      columns: { id: true, name: true },
+      columns: { id: true, name: true, teachingName: true },
     })
-    const nameOfId = (id: string) => users.find((u) => u.id === id)?.name?.trim() || null
+    const nameOfId = (id: string) => {
+      const user = users.find((u) => u.id === id)
+      return user ? teachingNameOnly(user) : null
+    }
     return { before: nameOfId(beforeId), after: nameOfId(afterId) }
   }
 
@@ -821,7 +826,7 @@ export class ClassesService {
       where: { classId: row.id, status: 'active' },
       columns: { id: true, stripeCheckoutSessionId: true },
       with: {
-        user: { columns: { email: true, locale: true } },
+        user: { columns: { email: true, ...learnerLocaleColumns } },
         payments: { columns: { stripeCheckoutSessionId: true, paidAt: true } },
       },
     })
@@ -859,7 +864,7 @@ export class ClassesService {
     return seats.map((seat) => ({
       enrollmentId: seat.id,
       email: seat.user.email,
-      locale: seat.user.locale,
+      locale: learnerLocale(seat.user),
       canWithdraw: withRight.includes(seat.id),
     }))
   }

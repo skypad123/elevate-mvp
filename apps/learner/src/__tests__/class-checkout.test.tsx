@@ -10,6 +10,7 @@ import { api } from '@/lib/api'
 import { queryClient } from '@/lib/query-client'
 import { tokenStorage } from '@/lib/token-storage'
 import { jsonResponse } from '@/test-utils/api'
+import { user as signedInUser } from '@/test-utils/class-fixtures'
 import { TestProviders } from '@/test-utils/providers'
 
 const getMe = api.auth.me.$get as unknown as jest.Mock
@@ -81,6 +82,7 @@ const user = {
   profiles: [],
   locale: 'en',
   localeChosen: true,
+  settings: signedInUser.settings,
   createdAt: '2026-01-01T00:00:00.000Z',
 }
 

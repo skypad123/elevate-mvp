@@ -61,12 +61,19 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   `packages/web-ui`; a learner page from `Split` and `Grid` with `columnsFor`. Running text takes
   `max-w-reading` (`readingMaxWidth`). A grid starts with `grid-cols-1`, so that a long word or a
   wide field cannot push it past a phone's edge. `maxWidth` on `Screen` is for one short form or message.
-- New user preference = a field with a `.default()` in `packages/core/src/contracts/preferences.ts`
-  plus a row in `PreferenceRows` (web) and the learner app's settings (`(tabs)/profile.tsx`).
+- New user preference = a field in `packages/core/src/contracts/preferences.ts` (with a `.default()`, and
+  nullable for a role) plus a row in `PreferenceRows` (web) and the learner app's settings
+  (`(tabs)/profile.tsx`). No migration.
 - A person's own settings are one page in every portal, reached only through their name (or, in the
-  learner app on a phone, their picture), never through a menu item (ADR 019). Its tabs are the
-  person's roles (`accountTabs` in `packages/core`): a setting goes on the tab of its role, in the
-  portal that holds it, and a tab never stands in for a check in the API.
+  learner app on a phone, their picture), never through a menu item (ADR 019). Its tabs are Global and
+  the person's roles (`accountTabs` in `packages/core`), and each tab has a menu of sections
+  (`SectionNav`, `?tab=&section=`): a setting goes on the tab of its role, in the portal that holds
+  it, and a tab never stands in for a check in the API.
+- A name and preferences are Global's unless the role has its own; null is "same as Global" (ADR 020).
+  Never show `users.name` for a role: in the API a learner is `studentName()` and someone in an
+  organisation `teachingName()`, and a learner email's language is `learnerLocale()`
+  (`apps/api/src/lib/account-settings.ts`); in a client it is `name` of the session. Only
+  `AccountService.update` writes them.
 - Translated pages (the whole learner app, navigation, a person's settings, the Teach
   dashboard and start page, the organisation and plan screens of Teach and Support, and their sign-in and
   verify pages) have no English literals: a new string there is a key in that page's area (a learner screen's in a `learner*` area),
@@ -117,7 +124,7 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   `packages/core/src/domain/site.ts`; a new hostname under the learner domain also goes in
   `RESERVED_SITE_SLUGS` there.
 - Learner emails: the receipt, certificate, refund and second-payment refund emails, the class
-  details-changed email and the class certificate email use `users.locale ?? 'en'`; the sign-in
+  details-changed email and the class certificate email use `learnerLocale(user) ?? 'en'`; the sign-in
   code email uses the request's `locale`. See ADR 010. A new string in a learner email is a key in
   the `email` area. Teacher and Support emails stay English.
 - A course's hover-preview clip is made, replaced or cleared only by `CoursePreviewService`. A clip

@@ -17,6 +17,7 @@ import { schema as s } from '@elevate/db'
 import { and, EmptyFilter, eq, exists, ilike, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { teachingNameOnly } from '../lib/account-settings'
 import { errors } from '../lib/errors'
 import { isPayable } from '../lib/payout'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
@@ -189,7 +190,11 @@ export class ProfilesService {
           }
         : null,
       legalEntity: company ? legalEntityView(company) : null,
-      owner: { id: profile.owner.id, email: profile.owner.email, name: profile.owner.name },
+      owner: {
+        id: profile.owner.id,
+        email: profile.owner.email,
+        name: teachingNameOnly(profile.owner),
+      },
       actingAsStaff,
       classesEnabled: this.deps.env.CLASSES,
       openedAt: openedAt(profile)?.toISOString() ?? null,
@@ -396,7 +401,11 @@ export class ProfilesService {
               .where(
                 and(
                   eq(s.users.id, profile.ownerUserId),
-                  or(ilike(sql`${s.users.email}::text`, like), ilike(s.users.name, like)),
+                  or(
+                    ilike(sql`${s.users.email}::text`, like),
+                    ilike(s.users.name, like),
+                    ilike(s.users.teachingName, like),
+                  ),
                 ),
               ),
           ),
@@ -455,7 +464,7 @@ export class ProfilesService {
           siteSlug: p.siteSlug,
           ownerId: p.owner.id,
           ownerEmail: p.owner.email,
-          ownerName: p.owner.name,
+          ownerName: teachingNameOnly(p.owner),
           commissionBps: p.commissionBps,
           payable: isPayable(p.payoutAccount),
           uen: paidCompany(p)?.uen ?? null,

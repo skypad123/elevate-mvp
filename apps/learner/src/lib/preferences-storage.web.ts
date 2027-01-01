@@ -1,27 +1,27 @@
 import {
+  type DevicePreferences,
   PREFERENCES_STORAGE_KEY,
-  type Preferences,
-  parseStoredPreferences,
-  serializePreferences,
+  parseDevicePreferences,
+  serializeDevicePreferences,
 } from '@elevate/core'
 
 /** Web: localStorage is synchronous, so the very first render already has the stored theme. */
-function readSync(): Preferences {
+function readSync(): DevicePreferences {
   try {
-    return parseStoredPreferences(window.localStorage.getItem(PREFERENCES_STORAGE_KEY))
+    return parseDevicePreferences(window.localStorage.getItem(PREFERENCES_STORAGE_KEY))
   } catch {
-    return parseStoredPreferences(null)
+    return parseDevicePreferences(null)
   }
 }
 
 export const preferencesStorage = {
   readSync,
-  async read(): Promise<Preferences> {
+  async read(): Promise<DevicePreferences> {
     return readSync()
   },
-  async write(preferences: Preferences): Promise<void> {
+  async write(device: DevicePreferences): Promise<void> {
     try {
-      window.localStorage.setItem(PREFERENCES_STORAGE_KEY, serializePreferences(preferences))
+      window.localStorage.setItem(PREFERENCES_STORAGE_KEY, serializeDevicePreferences(device))
     } catch {
       // private mode
     }

@@ -11,6 +11,7 @@ import { type AnyDb, schema as s } from '@elevate/db'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { teachingName, teachingNameOnly } from '../lib/account-settings'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit } from './audit.service'
@@ -584,7 +585,7 @@ export class ChangeSetsService {
         metadata: { changeSetId: opened.changeSet.id },
       })
       const writer = await db.query.users.findFirst({ where: { id: userId } })
-      const who = writer?.name?.trim() || writer?.email || 'A writer'
+      const who = writer ? teachingName(writer) : 'A writer'
       for (const to of await ownerAndManagerEmails(this.deps, course.profileId)) {
         await mailer.send(
           simpleEmail({
@@ -621,7 +622,9 @@ export class ChangeSetsService {
     return {
       id: changeSet.id,
       status: changeSet.status,
-      openedBy: opener ? { id: opener.id, name: opener.name, email: opener.email } : null,
+      openedBy: opener
+        ? { id: opener.id, name: teachingNameOnly(opener), email: opener.email }
+        : null,
       openedAt: changeSet.openedAt.toISOString(),
       items,
       conflicts,

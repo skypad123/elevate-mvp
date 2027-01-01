@@ -120,7 +120,14 @@ export class PeopleService {
       if (query.q) {
         const like = `%${query.q.replace(/[%_]/g, '\\$&')}%`
         const nameMatch = exists(ownsProfile(ilike(s.profiles.displayName, like)))
-        const q = or(ilike(sql`${users.email}::text`, like), ilike(users.name, like), nameMatch)
+        // A certificate or a class may show a name that is not the global one.
+        const q = or(
+          ilike(sql`${users.email}::text`, like),
+          ilike(users.name, like),
+          ilike(users.studentName, like),
+          ilike(users.teachingName, like),
+          nameMatch,
+        )
         if (q) conditions.push(q)
       }
       if (cursor)

@@ -18,6 +18,7 @@ import { and, eq, min, ne, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { classReceiptEmail } from '../emails/class-sales'
 import { simpleEmail } from '../emails/templates'
+import { type LearnerLocale, learnerLocale } from '../lib/account-settings'
 import { errors, HttpError } from '../lib/errors'
 import { isPayable, skipsPayment } from '../lib/payout'
 import type { SessionUser } from '../middleware/auth'
@@ -717,7 +718,7 @@ export class PaymentsService {
         courseTitle: enrollment.course.title,
         enrollmentId: enrollment.id,
         userId: enrollment.userId,
-        locale: enrollment.user.locale,
+        locale: learnerLocale(enrollment.user),
         classId: null,
       })
 
@@ -756,7 +757,7 @@ export class PaymentsService {
       })
     }
     // In the account's language, like every learner email (ADR 010).
-    const lang = enrollment.user.locale ?? 'en'
+    const lang = learnerLocale(enrollment.user) ?? 'en'
     const course = enrollment.course.title
     await mailer.send(
       simpleEmail({
@@ -798,7 +799,7 @@ export class PaymentsService {
       id: string
       userId: string
       courseId: string
-      user: { locale: Locale | null }
+      user: LearnerLocale
       course: { title: string }
     }
     paymentValues: typeof s.payments.$inferInsert & { amountCents: number }
@@ -944,7 +945,7 @@ export class PaymentsService {
       await mailer.send(
         classReceiptEmail({
           to: input.to,
-          locale: enrollment.user.locale ?? 'en',
+          locale: learnerLocale(enrollment.user) ?? 'en',
           learnerUrl: await profileSiteUrl(this.deps, cls.profileId),
           enrollmentId: enrollment.id,
           class: cls,
@@ -988,7 +989,7 @@ export class PaymentsService {
       courseTitle: enrollment.course.title,
       enrollmentId: enrollment.id,
       userId: enrollment.userId,
-      locale: enrollment.user.locale,
+      locale: learnerLocale(enrollment.user),
       classId: payment.classId,
     })
   }

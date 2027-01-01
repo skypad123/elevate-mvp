@@ -1,4 +1,4 @@
-# Learner app: Preferences persist across a cold relaunch and the resolved theme is applied
+# Learner app: Preferences (Settings, Global) persist across a cold relaunch and the resolved theme is applied
 # from the first frame after the splash (the root view carries testID app-root-<scheme>).
 #
 # Run against an iOS simulator or Android emulator with a dev build installed
@@ -22,6 +22,8 @@ env:
 # --- Appearance -------------------------------------------------------------------------
 - tapOn:
     id: "nav-profile"
+- tapOn:
+    id: "settings-section-preferences"
 - scrollUntilVisible:
     element: "Appearance"
 - tapOn:
@@ -42,6 +44,8 @@ env:
 # Forced light under the same OS setting.
 - tapOn:
     id: "nav-profile"
+- tapOn:
+    id: "settings-section-preferences"
 - scrollUntilVisible:
     element: "Appearance"
 - tapOn:
@@ -56,6 +60,8 @@ env:
 # --- Language ---------------------------------------------------------------------------
 - tapOn:
     id: "nav-profile"
+- tapOn:
+    id: "settings-section-preferences"
 - scrollUntilVisible:
     element: "Language"
 - tapOn:
@@ -70,6 +76,8 @@ env:
 # Restore defaults so the next run starts clean even without clearState.
 - tapOn:
     id: "nav-profile"
+- tapOn:
+    id: "settings-section-preferences"
 - scrollUntilVisible:
     element: "语言"
 - tapOn:

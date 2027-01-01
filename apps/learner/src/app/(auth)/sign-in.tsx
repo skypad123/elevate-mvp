@@ -1,4 +1,4 @@
-import { emailSchema, isChosen } from '@elevate/core'
+import { emailSchema } from '@elevate/core'
 import { fillSlots } from '@elevate/i18n/react'
 import { Link, useLocalSearchParams, useRouter } from 'expo-router'
 import { ArrowRight, MailCheck } from 'lucide-react-native'
@@ -25,7 +25,7 @@ export default function SignIn() {
   const { isLg } = useBreakpoint()
   const router = useRouter()
   const { signIn } = useSession()
-  const { locale, preferences, t } = usePreferences()
+  const { locale, account, t } = usePreferences()
   const errorMessage = useErrorMessage()
   const { redirect } = useLocalSearchParams<{ redirect?: string }>()
   const [step, setStep] = useState<Step>({ kind: 'email' })
@@ -71,10 +71,12 @@ export default function SignIn() {
             email: step.email,
             code: value,
             locale,
-            localeChosen: isChosen(preferences.locale),
+            localeChosen: account.unsent.includes('locale'),
           },
         }),
       )
+      // The account has the language chosen here now.
+      account.sent(['locale'])
       await signIn(result.token, result.user)
       router.replace((result.redirectPath ?? redirectPath ?? '/') as never)
     } catch (e) {

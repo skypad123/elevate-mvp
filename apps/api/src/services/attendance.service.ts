@@ -51,6 +51,15 @@ import { schema as s } from '@elevate/db'
 import { and, desc, eq, exists, ilike, inArray, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { manualMarkEmail } from '../emails/class-sales'
+import {
+  learnerLocale,
+  learnerLocaleColumns,
+  type StudentNamed,
+  studentName,
+  studentNameColumns,
+  teachingName,
+  teachingNameColumns,
+} from '../lib/account-settings'
 import { codesFor, matchCode, periodStartMs, qrSvg } from '../lib/class-code'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
@@ -62,7 +71,6 @@ import {
   ClassesService,
   type ClassRow,
   isAssignedInstructor,
-  nameOf,
   toFacts,
 } from './classes.service'
 import { SeatsService } from './seats.service'
@@ -71,7 +79,7 @@ import { profileSiteUrl, type Site } from './sites.service'
 type EventInsert = typeof s.attendanceEvents.$inferInsert
 type Reading = { lat: number; lng: number; accuracyM: number }
 type EnrollmentRow = typeof s.enrollments.$inferSelect
-type UserRef = { id: string; name: string | null; email: string }
+type UserRef = StudentNamed & { id: string }
 
 const FROZEN_BY: readonly string[] = ['check_in', 'manual_mark']
 
@@ -654,7 +662,7 @@ export class AttendanceService {
     const [enrollments, events] = await Promise.all([
       db.query.enrollments.findMany({
         where: { classId: classRow.id, status: 'active' },
-        with: { user: { columns: { id: true, name: true, email: true } } },
+        with: { user: { columns: { id: true, ...studentNameColumns } } },
       }),
       db.query.attendanceEvents.findMany({
         where: { blockId: block.id },
@@ -685,7 +693,7 @@ export class AttendanceService {
       enrollmentId: enrollment.id,
       learner: {
         userId: enrollment.user.id,
-        displayName: nameOf(enrollment.user),
+        displayName: studentName(enrollment.user),
         email: enrollment.user.email,
       },
       state: state.state,
@@ -864,13 +872,13 @@ export class AttendanceService {
     // dispute it, in their account's language.
     const learner = await this.deps.db.query.users.findFirst({
       where: { id: enrollment.userId },
-      columns: { email: true, locale: true },
+      columns: { email: true, ...learnerLocaleColumns },
     })
     if (learner && event) {
       await this.deps.mailer.send(
         manualMarkEmail({
           to: learner.email,
-          locale: learner.locale ?? 'en',
+          locale: learnerLocale(learner) ?? 'en',
           learnerUrl: await profileSiteUrl(this.deps, classRow.profileId),
           enrollmentId: enrollment.id,
           className: classRow.name,
@@ -910,12 +918,12 @@ export class AttendanceService {
     const disputes = await db.query.attendanceEvents.findMany({
       where: { classId, type: 'dispute', ...(disputeId ? { id: disputeId } : {}) },
       orderBy: { createdAt: 'desc' },
-      with: { learner: { columns: { name: true, email: true } } },
+      with: { learner: { columns: studentNameColumns } },
     })
     if (disputes.length === 0) return []
     const related = await db.query.attendanceEvents.findMany({
       where: { classId, type: { in: ['manual_mark', 'dispute_decision'] } },
-      with: { actor: { columns: { name: true, email: true } } },
+      with: { actor: { columns: teachingNameColumns } },
     })
     const views = disputes.flatMap((dispute): DisputeView[] => {
       const mark = related.find((e) => e.id === dispute.refersToEventId)
@@ -928,10 +936,10 @@ export class AttendanceService {
           disputeEventId: dispute.id,
           markEventId: mark.id,
           blockId: dispute.blockId,
-          learnerName: nameOf(dispute.learner),
+          learnerName: studentName(dispute.learner),
           markReasonCode: mark.reasonCode as ManualMarkReasonCode,
           markReason: mark.reason,
-          markedByName: nameOf(mark.actor),
+          markedByName: teachingName(mark.actor),
           markedAt: mark.createdAt.toISOString(),
           disputeReason: dispute.reason ?? '',
           disputedAt: dispute.createdAt.toISOString(),
@@ -939,7 +947,7 @@ export class AttendanceService {
             ? {
                 decision: decision.decision as 'upheld' | 'voided',
                 reason: decision.reason ?? '',
-                decidedByName: nameOf(decision.actor),
+                decidedByName: teachingName(decision.actor),
                 decidedAt: decision.createdAt.toISOString(),
               }
             : null,
@@ -1086,11 +1094,11 @@ export class AttendanceService {
       db.query.attendanceEvents.findMany({
         where: { blockId: block.id },
         columns: { id: true },
-        with: { actor: { columns: { name: true, email: true } } },
+        with: { actor: { columns: teachingNameColumns } },
       }),
     ])
     const locationOf = new Map(locations.map((l) => [l.eventId, l]))
-    const actorOf = new Map(actors.map((a) => [a.id, nameOf(a.actor)]))
+    const actorOf = new Map(actors.map((a) => [a.id, teachingName(a.actor)]))
 
     const since = this.deps.now().getTime() - ATTEMPTS_SUMMARY_WINDOW_MS
     const attemptsByReason = Object.fromEntries(REFUSAL_REASONS.map((r) => [r, 0])) as Record<

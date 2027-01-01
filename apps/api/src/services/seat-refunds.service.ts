@@ -23,6 +23,7 @@ import {
   seatWithdrawnEmail,
 } from '../emails/class-sales'
 import { simpleEmail } from '../emails/templates'
+import { learnerLocale, learnerLocaleColumns } from '../lib/account-settings'
 import { errors, HttpError } from '../lib/errors'
 import type { SessionUser } from '../middleware/auth'
 import type { MailMessage } from '../providers/mailer'
@@ -823,7 +824,7 @@ export class SeatRefundsService {
         class: { columns: { name: true, timeZone: true } },
         payment: {
           with: {
-            user: { columns: { email: true, locale: true } },
+            user: { columns: { email: true, ...learnerLocaleColumns } },
             course: { columns: { title: true, slug: true } },
             profile: { with: { owner: { columns: { email: true } } } },
           },
@@ -857,7 +858,7 @@ export class SeatRefundsService {
       )
       return
     }
-    const lang = p.user.locale ?? 'en'
+    const lang = learnerLocale(p.user) ?? 'en'
     const amountCents = row.learnerRefundCents ?? 0
     const learnerUrl = await profileSiteUrl(this.deps, p.profileId)
     const base = { to: p.user.email, locale: lang, learnerUrl }
@@ -925,7 +926,7 @@ export class SeatRefundsService {
     await this.deps.mailer.send(
       classCancelledAttendedEmail({
         to: ctx.payment.user.email,
-        locale: ctx.payment.user.locale ?? 'en',
+        locale: learnerLocale(ctx.payment.user) ?? 'en',
         learnerUrl: await profileSiteUrl(this.deps, ctx.payment.profileId),
         enrollmentId: row.enrollmentId,
         className: ctx.class.name,

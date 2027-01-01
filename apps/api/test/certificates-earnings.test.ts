@@ -149,6 +149,15 @@ describe('certificates', () => {
     expect(renamed.body.certificate).toMatchObject({ token, learnerName: 'Grace Lim Mei Ling' })
     const reverified = await t.api('GET', `/api/certificates/verify/${token}`)
     expect(reverified.body.certificate.learnerName).toBe('Grace Lim Mei Ling')
+    // the name as a student comes before the global one; the one in Teach is never printed
+    await t.api('PATCH', '/api/me', {
+      token: learner,
+      body: { student: { name: 'Lim Mei Ling' }, teaching: { name: 'Coach Grace' } },
+    })
+    const asStudent = await t.api('GET', `/api/me/enrollments/${enrollmentId}/certificate`, {
+      token: learner,
+    })
+    expect(asStudent.body.certificate).toMatchObject({ token, learnerName: 'Lim Mei Ling' })
     expect(await t.db.$count(s.certificates)).toBe(1)
   })
 

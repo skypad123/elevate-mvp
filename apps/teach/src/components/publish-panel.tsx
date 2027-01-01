@@ -164,7 +164,9 @@ export function PublishPanel({
                   </span>
                   {target === 'settings' ? (
                     <Button asChild variant="ghost" size="sm">
-                      <Link to={path('/settings?tab=teaching')}>Open settings</Link>
+                      <Link to={path('/settings?tab=teaching&section=payments')}>
+                        Open settings
+                      </Link>
                     </Button>
                   ) : (
                     <Button variant="ghost" size="sm" onClick={() => onGoTo(target)}>

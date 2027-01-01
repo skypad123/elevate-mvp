@@ -50,7 +50,7 @@ export function ProfileGate() {
 
 /** The layout for someone with no open profile: no menu, and the whole window for the page. */
 export function OnboardingLayout({ children }: { children?: ReactNode }) {
-  const { user, signOut } = usePortalAuth()
+  const { user, name, signOut } = usePortalAuth()
   const { profileId } = useParams()
   // Outside `/p/:profileId` (the form, the start page) there is no current profile.
   const current = useOptionalProfile()
@@ -69,7 +69,7 @@ export function OnboardingLayout({ children }: { children?: ReactNode }) {
         <div className="ml-auto flex flex-wrap items-center gap-2 text-small text-ink-secondary sm:flex-nowrap">
           <AccountLink
             to="/settings"
-            name={user?.name}
+            name={name}
             email={user?.email}
             avatarUrl={user?.avatarUrl}
             className="max-w-60"

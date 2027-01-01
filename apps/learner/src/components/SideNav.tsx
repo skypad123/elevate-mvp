@@ -23,7 +23,7 @@ export const SIDE_NAV_WIDTH = 248
 export function SideNav() {
   const theme = useTheme()
   const pathname = usePathname()
-  const { user, signOut } = useSession()
+  const { user, name, signOut } = useSession()
   const t = useT()
   const items = useNavItems()
   const inSettings = pathname.startsWith('/profile')
@@ -106,10 +106,10 @@ export function SideNav() {
               gap: theme.space[3],
             }}
           >
-            <Avatar name={user?.name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
+            <Avatar name={name ?? user?.email} url={user?.avatarUrl} size="sm" onTint />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text variant="smallStrong" numberOfLines={1}>
-                {user?.name || user?.email}
+                {name || user?.email}
               </Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
                 <Settings size={14} strokeWidth={2} color={theme.colors.brandFg} />

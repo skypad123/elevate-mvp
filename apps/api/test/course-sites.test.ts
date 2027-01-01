@@ -495,7 +495,9 @@ describe('the roles behind a person’s settings', () => {
       expect.objectContaining({
         id: fern.profileId,
         role: 'owner',
-        settingsUrl: expect.stringMatching(`/p/${fern.profileId}/settings\\?tab=teaching$`),
+        settingsUrl: expect.stringMatching(
+          `/p/${fern.profileId}/settings\\?tab=teaching&section=details$`,
+        ),
       }),
     ])
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   defaultPreferences,
+  parseDevicePreferences,
   parseStoredPreferences,
   preferencesSchema,
+  serializeDevicePreferences,
   serializePreferences,
 } from '../src/contracts/preferences'
 
@@ -66,5 +68,25 @@ describe('preferencesSchema', () => {
     for (const [key, field] of Object.entries(preferencesSchema.shape)) {
       expect(field.safeParse(undefined).success, `${key} needs a .default()`).toBe(true)
     }
+  })
+})
+
+describe('what a device stores', () => {
+  it('counts a value stored before `unsent` existed as chosen here', () => {
+    expect(parseDevicePreferences('{"theme":"dark","locale":"system"}')).toEqual({
+      preferences: { theme: 'dark', locale: 'system' },
+      unsent: ['theme'],
+    })
+    expect(parseDevicePreferences(null)).toEqual({ preferences: defaultPreferences, unsent: [] })
+    expect(parseDevicePreferences('{nope').unsent).toEqual([])
+  })
+
+  it('round-trips, and drops keys it does not know', () => {
+    const device = { preferences: { theme: 'dark', locale: 'zh' }, unsent: ['locale'] } as const
+    const stored = serializeDevicePreferences({ ...device, unsent: [...device.unsent] })
+    expect(parseDevicePreferences(stored)).toEqual(device)
+    expect(parseDevicePreferences({ theme: 'dark', unsent: ['gone', 'locale'] }).unsent).toEqual([
+      'locale',
+    ])
   })
 })

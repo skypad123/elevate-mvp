@@ -1,8 +1,8 @@
 import {
+  type DevicePreferences,
   PREFERENCES_STORAGE_KEY,
-  type Preferences,
-  parseStoredPreferences,
-  serializePreferences,
+  parseDevicePreferences,
+  serializeDevicePreferences,
 } from '@elevate/core'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
@@ -12,19 +12,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
  */
 export const preferencesStorage = {
   /** No synchronous source on native. */
-  readSync(): Preferences | null {
+  readSync(): DevicePreferences | null {
     return null
   },
-  async read(): Promise<Preferences> {
+  async read(): Promise<DevicePreferences> {
     try {
-      return parseStoredPreferences(await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY))
+      return parseDevicePreferences(await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY))
     } catch {
-      return parseStoredPreferences(null)
+      return parseDevicePreferences(null)
     }
   },
-  async write(preferences: Preferences): Promise<void> {
+  async write(device: DevicePreferences): Promise<void> {
     try {
-      await AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, serializePreferences(preferences))
+      await AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, serializeDevicePreferences(device))
     } catch {
       // storage full or unavailable: the in-memory value still applies this session
     }
