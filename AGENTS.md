@@ -38,6 +38,11 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - One typeface: no `font-display`, no capitals for labels, `font-mono` for code and machine ids only.
   Figures line up with `tabular-nums`. Component sizes come from `sizes` in `packages/tokens`
   (`h-control-md`, `size-avatar-lg`). See `docs/adr/015-*`.
+- No page has a maximum width (ADR 015). A portal page is built from `WithAside`, `StatGrid`,
+  `CardGrid`, `Columns`, `FormSection`, `FieldGrid`, `Toolbar` and `DescriptionList spread` in
+  `packages/web-ui`; a learner page from `Split` and `Grid` with `columnsFor`. Running text takes
+  `max-w-reading` (`readingMaxWidth`). A grid starts with `grid-cols-1`, so that a long word or a
+  wide field cannot push it past a phone's edge. `maxWidth` on `Screen` is for one short form or message.
 - New user preference = a field with a `.default()` in `packages/core/src/contracts/preferences.ts`
   plus a row in `PreferenceRows` (web) and the learner Profile card.
 - Translated pages (the whole learner app, navigation, Settings/Preferences/Profile, the Teach

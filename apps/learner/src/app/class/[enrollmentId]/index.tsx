@@ -20,6 +20,7 @@ import {
   useClassPage,
 } from '@/lib/classes'
 import { usePreferences } from '@/lib/preferences'
+import { useBreakpoint } from '@/lib/responsive'
 import { useTheme } from '@/theme/ThemeProvider'
 import {
   Badge,
@@ -27,9 +28,11 @@ import {
   Button,
   Card,
   EmptyState,
+  Grid,
   Input,
   Screen,
   Skeleton,
+  Split,
   Text,
 } from '@/ui'
 
@@ -64,6 +67,7 @@ export default function ClassScreen() {
     checkedIn?: string
   }>()
   const theme = useTheme()
+  const { isLg, is2xl } = useBreakpoint()
   const router = useRouter()
   const { t } = usePreferences()
   const errorMessage = useErrorMessage()
@@ -72,7 +76,7 @@ export default function ClassScreen() {
 
   if (query.isPending) {
     return (
-      <Screen maxWidth={880}>
+      <Screen>
         <View style={{ gap: theme.space[4] }}>
           <Skeleton width="40%" height={14} />
           <Skeleton width="80%" height={32} />
@@ -85,7 +89,7 @@ export default function ClassScreen() {
   if (query.isError) {
     const notFound = query.error instanceof ApiError && query.error.status === 404
     return (
-      <Screen maxWidth={880}>
+      <Screen>
         <EmptyState
           tone="danger"
           title={t('learnerClass.class.loadError')}
@@ -106,8 +110,10 @@ export default function ClassScreen() {
   const banner = landed && CHECKED_IN.includes(landed.state) ? landed : undefined
   // A seat given up, or a class cancelled, takes no more check-ins; an open mark can still be disputed.
   const seatEnded = page.seat.classCancelled || seatState(page).kind === 'withdrawn'
+  // Last on a narrow page; in the side column on a wide one.
+  const certificate = <ClassCertificateCard page={page} />
   return (
-    <Screen maxWidth={880}>
+    <Screen>
       <View style={{ gap: theme.space[6] }}>
         <Link href="/learning" asChild>
           <Pressable
@@ -158,33 +164,44 @@ export default function ClassScreen() {
           </Card>
         ) : null}
 
-        <ClassJoining page={page} />
+        <Split
+          asideFirst
+          aside={
+            <>
+              <ClassJoining page={page} />
 
-        <ClassSeat item={page} />
+              <ClassSeat item={page} />
 
-        <ClassMaterialsSummary page={page} />
-        {!inactive && beforeSet ? (
-          <ClassSet
-            enrollmentId={page.enrollmentId}
-            set={beforeSet}
-            heading={t('learnerClass.materials.before')}
-          />
-        ) : null}
-
-        <View style={{ gap: theme.space[3] }}>
-          <Text variant="h2">{t('learnerClass.class.sessions')}</Text>
-          {page.blocks.map((block) => (
-            <BlockCard
-              key={block.id}
-              item={page}
-              block={block}
-              seatEnded={seatEnded}
-              set={inactive ? undefined : setOf(block.id)}
+              <ClassMaterialsSummary page={page} />
+              {isLg ? certificate : null}
+            </>
+          }
+        >
+          {!inactive && beforeSet ? (
+            <ClassSet
+              enrollmentId={page.enrollmentId}
+              set={beforeSet}
+              heading={t('learnerClass.materials.before')}
             />
-          ))}
-        </View>
+          ) : null}
 
-        <ClassCertificateCard page={page} />
+          <View style={{ gap: theme.space[3] }}>
+            <Text variant="h2">{t('learnerClass.class.sessions')}</Text>
+            <Grid columns={is2xl ? 2 : 1} gap={theme.space[4]}>
+              {page.blocks.map((block) => (
+                <BlockCard
+                  key={block.id}
+                  item={page}
+                  block={block}
+                  seatEnded={seatEnded}
+                  set={inactive ? undefined : setOf(block.id)}
+                />
+              ))}
+            </Grid>
+          </View>
+
+          {isLg ? null : certificate}
+        </Split>
       </View>
     </Screen>
   )

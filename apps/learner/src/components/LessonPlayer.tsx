@@ -32,7 +32,7 @@ import { formatMinutes } from '@/lib/format'
 import { usePreferences } from '@/lib/preferences'
 import { useBreakpoint } from '@/lib/responsive'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Badge, Button, Card, EmptyState, ProgressBar, Screen, Skeleton, Text } from '@/ui'
+import { Badge, Button, Card, EmptyState, ProgressBar, Screen, Skeleton, Split, Text } from '@/ui'
 
 const ICON: Record<ArtefactContentView['type'], LucideIcon> = {
   video: Film,
@@ -277,13 +277,16 @@ export function LessonPlayer({
       <Text variant="h2">{active.title}</Text>
       {active.type === 'video' ? (
         active.playback && active.playback.kind === 'video' ? (
-          <VideoArtefact
-            key={active.id}
-            playback={active.playback}
-            startAt={active.progress.positionSeconds}
-            onProgress={(s) => onMediaProgress(active.id, s)}
-            onEnded={() => void persist(active.id, { status: 'completed' })}
-          />
+          // No larger than a laptop's whole width, so that the picture stays in view.
+          <View style={{ width: '100%', maxWidth: theme.breakpoints.xl }}>
+            <VideoArtefact
+              key={active.id}
+              playback={active.playback}
+              startAt={active.progress.positionSeconds}
+              onProgress={(s) => onMediaProgress(active.id, s)}
+              onEnded={() => void persist(active.id, { status: 'completed' })}
+            />
+          </View>
         ) : (
           <Card muted>
             <Text tone="secondary">
@@ -311,16 +314,27 @@ export function LessonPlayer({
         )
       ) : null}
       {active.type === 'text' ? (
-        <Card style={{ gap: theme.space[4] }}>
-          <RichText doc={active.content} />
-          {active.progress.status !== 'completed' ? (
-            <Button
-              label={t('learnerLearn.lesson.markRead')}
-              variant="primary"
-              icon={Check}
-              onPress={() => void persist(active.id, { status: 'completed' })}
-            />
-          ) : null}
+        <Card>
+          {/* A reading keeps a readable line however wide the page is. */}
+          <View
+            style={{
+              width: '100%',
+              maxWidth: theme.layout.readingMaxWidth,
+              alignSelf: 'center',
+              gap: theme.space[4],
+              paddingVertical: isLg ? theme.space[6] : 0,
+            }}
+          >
+            <RichText doc={active.content} />
+            {active.progress.status !== 'completed' ? (
+              <Button
+                label={t('learnerLearn.lesson.markRead')}
+                variant="primary"
+                icon={Check}
+                onPress={() => void persist(active.id, { status: 'completed' })}
+              />
+            ) : null}
+          </View>
         </Card>
       ) : null}
       {active.type === 'quiz' ? (
@@ -403,7 +417,7 @@ export function LessonPlayer({
   )
 
   return (
-    <Screen maxWidth={1200}>
+    <Screen>
       <View style={{ gap: theme.space[5] }}>
         <Link href={back.href} asChild>
           <Pressable
@@ -429,17 +443,18 @@ export function LessonPlayer({
           <ProgressBar percent={lessonPercent} />
         </View>
         {isLg ? (
-          <View style={{ flexDirection: 'row', gap: theme.space[6], alignItems: 'flex-start' }}>
-            <View style={{ flex: 1, minWidth: 0 }}>{content}</View>
-            <View style={{ width: 320 }}>
+          <Split
+            aside={
               <Card style={{ gap: theme.space[3] }}>
                 <Text variant="eyebrow" tone="secondary">
                   {t('learnerLearn.lesson.contents')}
                 </Text>
                 {strip}
               </Card>
-            </View>
-          </View>
+            }
+          >
+            {content}
+          </Split>
         ) : (
           <View style={{ gap: theme.space[5] }}>
             <ScrollView

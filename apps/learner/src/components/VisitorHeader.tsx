@@ -15,9 +15,8 @@ export function VisitorHeader() {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
   const pathname = usePathname()
-  const { isMd } = useBreakpoint()
+  const { gutter } = useBreakpoint()
   const t = useT()
-  const gutter = isMd ? theme.space[8] : theme.space[4]
 
   return (
     <View
@@ -38,8 +37,6 @@ export function VisitorHeader() {
           justifyContent: 'space-between',
           gap: theme.space[4],
           width: '100%',
-          maxWidth: theme.layout.contentMaxWidth,
-          alignSelf: 'center',
           paddingVertical: theme.space[3],
           paddingHorizontal: gutter,
         }}

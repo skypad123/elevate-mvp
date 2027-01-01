@@ -43,6 +43,18 @@ prices, labels and email addresses. The logo was a stock chevron in a tile.
 - **Flat on the page.** A card is a hairline and no shadow. The one shadow is for menus, dialogs and
   toasts.
 - **A disabled button turns grey, not faint**, so its label still reads.
+- **A page uses the whole window.** No page has a maximum width, in the portals or on a course
+  site. What changes with the window is how many columns a page has (`breakpoints` up to `3xl`,
+  1920), never how long a line or a lone field gets: running text stops at `readingMaxWidth`. A list
+  is one table across the page. A record is its main content beside a side column of set width, so
+  each extra pixel goes to the main content, and its widest table has a row to itself. A long form
+  has its section titles on the left and its fields in columns. The pieces are in
+  `packages/web-ui/src/components/Layout.tsx` for the portals, and `Split`, `Grid` and
+  `columnsFor` in the learner app.
+- **A page that is one short form or message stays narrow**, because width would only stretch it:
+  signing in, a sign-in link that failed, an invitation, checking in to a class, a finished
+  payment, a page that is not there, and every dialog. Signing in and an invitation fill the other half of a
+  wide window with the portal's colour (`SplitPage`, `SignInFrame`).
 - **The logo is outlines, not text.** `logoMark` and `logoWords` in `packages/tokens` hold the paths
   that both `Logo` components draw.
 

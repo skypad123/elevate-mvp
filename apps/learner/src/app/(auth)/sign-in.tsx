@@ -6,10 +6,12 @@ import { useState } from 'react'
 import { Platform, View } from 'react-native'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { PoweredBy } from '@/components/PoweredBy'
+import { SignInFrame } from '@/components/SignInFrame'
 import { SiteBrand } from '@/components/SiteBrand'
 import { api } from '@/lib/api'
 import { unwrap, useErrorMessage } from '@/lib/api-error'
 import { usePreferences } from '@/lib/preferences'
+import { useBreakpoint } from '@/lib/responsive'
 import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Button, Card, CodeInput, Input, Screen, Text } from '@/ui'
@@ -20,6 +22,7 @@ type SignInError = { kind: 'invalidEmail' } | { kind: 'api'; error: unknown } | 
 
 export default function SignIn() {
   const theme = useTheme()
+  const { isLg } = useBreakpoint()
   const router = useRouter()
   const { signIn } = useSession()
   const { locale, preferences, t } = usePreferences()
@@ -90,110 +93,117 @@ export default function SignIn() {
         : errorMessage(error.error)
 
   return (
-    <Screen maxWidth={520} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-      <View style={{ gap: theme.space[6] }}>
-        <SiteBrand size="lg" />
-        <LanguageSwitch />
-        {step.kind === 'email' ? (
-          <Card style={{ gap: theme.space[5] }}>
-            <View style={{ gap: theme.space[2] }}>
-              <Text variant="eyebrow" tone="secondary">
-                {t('learnerAuth.email.eyebrow')}
-              </Text>
-              <Text variant="h1">{t('learnerAuth.email.title')}</Text>
-              <Text tone="secondary">{t('learnerAuth.email.body')}</Text>
-            </View>
-            <Input
-              testID="sign-in-email"
-              label={t('learnerAuth.email.label')}
-              value={email}
-              onChangeText={setEmail}
-              onSubmitEditing={requestLink}
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              keyboardType="email-address"
-              inputMode="email"
-              textContentType="emailAddress"
-              placeholder={t('learnerAuth.email.placeholder')}
-              error={errorText}
-              returnKeyType="send"
-            />
-            <Button
-              testID="sign-in-request"
-              label={t('learnerAuth.email.request')}
-              variant="accent"
-              size="lg"
-              iconRight={ArrowRight}
-              loading={busy}
-              onPress={requestLink}
-              fullWidth
-            />
-            <Text variant="small" tone="tertiary">
-              {t('learnerAuth.email.terms')}
-            </Text>
-          </Card>
-        ) : (
-          <Card style={{ gap: theme.space[5] }}>
-            <View style={{ gap: theme.space[2] }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <MailCheck size={20} color={theme.colors.brandFg} />
+    <SignInFrame>
+      <Screen maxWidth={520} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+        <View style={{ gap: theme.space[6] }}>
+          {isLg ? null : <SiteBrand size="lg" />}
+          <LanguageSwitch />
+          {step.kind === 'email' ? (
+            <Card style={{ gap: theme.space[5] }}>
+              <View style={{ gap: theme.space[2] }}>
                 <Text variant="eyebrow" tone="secondary">
-                  {t('learnerAuth.code.eyebrow')}
+                  {t('learnerAuth.email.eyebrow')}
+                </Text>
+                <Text variant="h1">{t('learnerAuth.email.title')}</Text>
+                <Text tone="secondary">{t('learnerAuth.email.body')}</Text>
+              </View>
+              <Input
+                testID="sign-in-email"
+                label={t('learnerAuth.email.label')}
+                value={email}
+                onChangeText={setEmail}
+                onSubmitEditing={requestLink}
+                autoCapitalize="none"
+                autoComplete="email"
+                autoCorrect={false}
+                keyboardType="email-address"
+                inputMode="email"
+                textContentType="emailAddress"
+                placeholder={t('learnerAuth.email.placeholder')}
+                error={errorText}
+                returnKeyType="send"
+              />
+              <Button
+                testID="sign-in-request"
+                label={t('learnerAuth.email.request')}
+                variant="accent"
+                size="lg"
+                iconRight={ArrowRight}
+                loading={busy}
+                onPress={requestLink}
+                fullWidth
+              />
+              <Text variant="small" tone="tertiary">
+                {t('learnerAuth.email.terms')}
+              </Text>
+            </Card>
+          ) : (
+            <Card style={{ gap: theme.space[5] }}>
+              <View style={{ gap: theme.space[2] }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <MailCheck size={20} color={theme.colors.brandFg} />
+                  <Text variant="eyebrow" tone="secondary">
+                    {t('learnerAuth.code.eyebrow')}
+                  </Text>
+                </View>
+                <Text variant="h2" testID="sign-in-code-title">
+                  {t('learnerAuth.code.title')}
+                </Text>
+                <Text tone="secondary">
+                  {fillSlots(
+                    t(
+                      Platform.OS === 'web'
+                        ? 'learnerAuth.code.sentToWeb'
+                        : 'learnerAuth.code.sentTo',
+                    ),
+                    { email: <Text variant="bodyStrong">{step.email}</Text> },
+                  )}
                 </Text>
               </View>
-              <Text variant="h2" testID="sign-in-code-title">
-                {t('learnerAuth.code.title')}
-              </Text>
-              <Text tone="secondary">
-                {fillSlots(
-                  t(
-                    Platform.OS === 'web'
-                      ? 'learnerAuth.code.sentToWeb'
-                      : 'learnerAuth.code.sentTo',
-                  ),
-                  { email: <Text variant="bodyStrong">{step.email}</Text> },
-                )}
-              </Text>
-            </View>
-            <CodeInput value={code} onChange={setCode} onComplete={verifyCode} error={errorText} />
-            <Button
-              label={t('learnerAuth.code.verify')}
-              variant="primary"
-              size="lg"
-              loading={busy}
-              disabled={code.length !== 6}
-              onPress={() => verifyCode(code)}
-              fullWidth
-            />
-            <View
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <Button
-                label={t('learnerAuth.code.changeEmail')}
-                variant="ghost"
-                size="sm"
-                onPress={() => setStep({ kind: 'email' })}
+              <CodeInput
+                value={code}
+                onChange={setCode}
+                onComplete={verifyCode}
+                error={errorText}
               />
               <Button
-                label={t('learnerAuth.code.resend')}
-                variant="ghost"
-                size="sm"
-                onPress={requestLink}
-                disabled={busy}
+                label={t('learnerAuth.code.verify')}
+                variant="primary"
+                size="lg"
+                loading={busy}
+                disabled={code.length !== 6}
+                onPress={() => verifyCode(code)}
+                fullWidth
               />
-            </View>
-          </Card>
-        )}
-        <Link href="/" asChild>
-          <Button label={t('learnerAuth.browse')} variant="ghost" />
-        </Link>
-        <PoweredBy />
-      </View>
-    </Screen>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <Button
+                  label={t('learnerAuth.code.changeEmail')}
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => setStep({ kind: 'email' })}
+                />
+                <Button
+                  label={t('learnerAuth.code.resend')}
+                  variant="ghost"
+                  size="sm"
+                  onPress={requestLink}
+                  disabled={busy}
+                />
+              </View>
+            </Card>
+          )}
+          <Link href="/" asChild>
+            <Button label={t('learnerAuth.browse')} variant="ghost" />
+          </Link>
+          <PoweredBy />
+        </View>
+      </Screen>
+    </SignInFrame>
   )
 }

@@ -12,7 +12,11 @@ export type ScreenProps = PropsWithChildren<{
   contentContainerStyle?: ScrollViewProps['contentContainerStyle']
 }>
 
-/** Page container: safe areas, horizontal gutters, centred max width. */
+/**
+ * Page container: safe areas and horizontal gutters. A page is as wide as the window beside the menu
+ * and lays itself out in more columns as it grows (ADR 015). `maxWidth` is for a page that is one
+ * short form or message.
+ */
 export function Screen({
   children,
   scroll = true,
@@ -23,11 +27,10 @@ export function Screen({
 }: ScreenProps) {
   const theme = useTheme()
   const insets = useSafeAreaInsets()
-  const { isMd } = useBreakpoint()
-  const gutter = isMd ? theme.space[8] : theme.space[4]
+  const { gutter } = useBreakpoint()
   const inner = {
     width: '100%' as const,
-    maxWidth: maxWidth ?? theme.layout.contentMaxWidth,
+    maxWidth,
     alignSelf: 'center' as const,
     paddingHorizontal: padded ? gutter : 0,
   }

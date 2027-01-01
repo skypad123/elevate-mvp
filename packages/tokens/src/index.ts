@@ -484,8 +484,6 @@ export const motion = {
  * grows (ADR 015). Only running text and a lone form stop, at `readingMaxWidth`.
  */
 export const layout = {
-  /** The student site only, until its pages are laid out for the full width. */
-  contentMaxWidth: 1200,
   readingMaxWidth: 680,
   sidebarWidth: 248,
 } as const

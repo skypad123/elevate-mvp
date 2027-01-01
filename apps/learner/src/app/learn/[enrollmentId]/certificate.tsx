@@ -6,7 +6,7 @@ import { ApiError, useErrorMessage } from '@/lib/api-error'
 import { useCertificate } from '@/lib/learning'
 import { usePreferences } from '@/lib/preferences'
 import { useTheme } from '@/theme/ThemeProvider'
-import { Button, Card, EmptyState, Screen, Skeleton, Text } from '@/ui'
+import { Button, Card, EmptyState, Screen, Skeleton, Split, Text } from '@/ui'
 
 export default function OwnCertificate() {
   const { enrollmentId = '' } = useLocalSearchParams<{ enrollmentId: string }>()
@@ -53,36 +53,43 @@ export default function OwnCertificate() {
           <Text variant="h1">{t('learnerCertificate.own.title')}</Text>
           <Text tone="secondary">{t('learnerCertificate.own.intro')}</Text>
         </View>
-        <CertificateCard certificate={c} />
-        {c.learnerName.includes('@') ? (
-          <Card style={{ gap: theme.space[3], borderColor: theme.colors.warning }}>
-            <Text variant="bodyStrong">{t('learnerCertificate.own.noName.title')}</Text>
-            <Text variant="small" tone="secondary">
-              {t('learnerCertificate.own.noName.body')}
-            </Text>
-            <Button
-              label={t('learnerCertificate.own.noName.action')}
-              variant="secondary"
-              size="sm"
-              onPress={() => router.push('/profile')}
-            />
-          </Card>
-        ) : null}
-        <CertificateActions certificate={c} />
-        <Card muted style={{ gap: 4 }}>
-          <Text variant="note" tone="tertiary">
-            {t('learnerCertificate.own.verifyLink')}
-          </Text>
-          <Text variant="small" selectable>
-            {c.verifyUrl}
-          </Text>
-        </Card>
+        <Split
+          aside={
+            <>
+              {c.learnerName.includes('@') ? (
+                <Card style={{ gap: theme.space[3], borderColor: theme.colors.warning }}>
+                  <Text variant="bodyStrong">{t('learnerCertificate.own.noName.title')}</Text>
+                  <Text variant="small" tone="secondary">
+                    {t('learnerCertificate.own.noName.body')}
+                  </Text>
+                  <Button
+                    label={t('learnerCertificate.own.noName.action')}
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => router.push('/profile')}
+                  />
+                </Card>
+              ) : null}
+              <CertificateActions certificate={c} />
+              <Card muted style={{ gap: 4 }}>
+                <Text variant="note" tone="tertiary">
+                  {t('learnerCertificate.own.verifyLink')}
+                </Text>
+                <Text variant="small" selectable>
+                  {c.verifyUrl}
+                </Text>
+              </Card>
+            </>
+          }
+        >
+          <CertificateCard certificate={c} />
+        </Split>
       </View>
     )
   }
 
   return (
-    <Screen maxWidth={760}>
+    <Screen>
       <View style={{ gap: theme.space[6] }}>
         <Link href={`/learn/${enrollmentId}`} asChild>
           <Pressable

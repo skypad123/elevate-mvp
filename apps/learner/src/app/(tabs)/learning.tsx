@@ -10,7 +10,7 @@ import { useEnrollments } from '@/lib/catalog'
 import { formatBlockTime, useMyClasses } from '@/lib/classes'
 import { formatDate } from '@/lib/format'
 import { usePreferences } from '@/lib/preferences'
-import { useBreakpoint } from '@/lib/responsive'
+import { columnsFor, useBreakpoint } from '@/lib/responsive'
 import { useSession } from '@/lib/session'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Badge, Button, Card, EmptyState, Grid, ProgressBar, Screen, Skeleton, Text } from '@/ui'
@@ -18,7 +18,7 @@ import { Badge, Button, Card, EmptyState, Grid, ProgressBar, Screen, Skeleton, T
 export default function Learning() {
   const theme = useTheme()
   const router = useRouter()
-  const { isMd } = useBreakpoint()
+  const { inner } = useBreakpoint()
   const tabBarInset = useTabBarInset()
   const { user, isSignedIn } = useSession()
   const { t, locale } = usePreferences()
@@ -107,7 +107,10 @@ export default function Learning() {
                 </View>
               </Card>
             ) : null}
-            <Grid columns={isMd ? 2 : 1} gap={theme.space[4]}>
+            <Grid
+              columns={columnsFor(inner, 360, theme.space[4], Math.max(2, items.length))}
+              gap={theme.space[4]}
+            >
               {items.map((e) => (
                 <Link key={e.id} href={`/learn/${e.id}`} asChild>
                   <Pressable>
@@ -179,13 +182,16 @@ export default function Learning() {
 /** The learner's class enrolments, each with its next session and a link to the class screen. */
 function YourClasses({ items }: { items: LearnerClass[] }) {
   const theme = useTheme()
-  const { isMd } = useBreakpoint()
+  const { inner } = useBreakpoint()
   const { t, locale } = usePreferences()
   const now = Date.now()
   return (
     <View style={{ gap: theme.space[3] }}>
       <Text variant="h2">{t('learnerClass.list.title')}</Text>
-      <Grid columns={isMd ? 2 : 1} gap={theme.space[4]}>
+      <Grid
+        columns={columnsFor(inner, 320, theme.space[4], Math.max(2, items.length))}
+        gap={theme.space[4]}
+      >
         {items.map((item) => {
           const next = item.blocks.find((block) => new Date(block.endsAt).getTime() > now)
           return (
