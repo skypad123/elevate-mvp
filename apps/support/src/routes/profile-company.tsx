@@ -35,6 +35,7 @@ export function CompanyCard({ entity }: { entity: SupportLegalEntity }) {
     <Card as="section">
       <CardHeader title={t('companyCard.title')} description={t('companyCard.description')} />
       <DescriptionList
+        spread
         items={[
           { label: t('company.legalName'), value: entity.legalName },
           { label: t('company.uen'), value: <span className="font-mono">{entity.uen}</span> },
@@ -55,16 +56,14 @@ export function CompanyCard({ entity }: { entity: SupportLegalEntity }) {
           ...(entity.rejectionReason
             ? [{ label: t('companyCard.rejectionReason'), value: entity.rejectionReason }]
             : []),
-          ...(entity.registryDocument
-            ? [
-                {
-                  label: t('companyCard.registryDocument'),
-                  value: <MediaPreview api={api} assetId={entity.registryDocument.id} />,
-                },
-              ]
-            : []),
         ]}
       />
+      {entity.registryDocument ? (
+        <div className="mt-5 text-small">
+          <p className="mb-1.5 text-ink-tertiary">{t('companyCard.registryDocument')}</p>
+          <MediaPreview api={api} assetId={entity.registryDocument.id} />
+        </div>
+      ) : null}
     </Card>
   )
 }
@@ -202,7 +201,7 @@ function NameComparison({ profileId, check }: { profileId: string; check: NameCh
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <NameBox
           label={t('nameCheck.stripeName')}
           name={stripeName}

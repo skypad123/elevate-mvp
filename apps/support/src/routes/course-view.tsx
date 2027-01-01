@@ -10,6 +10,7 @@ import {
   Badge,
   Card,
   CardHeader,
+  cn,
   DescriptionList,
   EmptyState,
   formatDate,
@@ -52,6 +53,7 @@ export function CourseView() {
 
 function CourseBody({ course }: { course: Course }) {
   const lessonTitle = new Map(course.lessons.map((l) => [l.id, l.title]))
+  const pictures = [course.thumbnail?.url, course.preview.clipUrl].flatMap((url) => url ?? [])
 
   return (
     <>
@@ -137,23 +139,31 @@ function CourseBody({ course }: { course: Course }) {
       >
         <Card as="section">
           <CardHeader title="Course page" description="What learners will read before enrolling." />
-          {course.thumbnail?.url ? (
-            <img
-              src={course.thumbnail.url}
-              alt=""
-              className="mb-4 aspect-[4/3] w-full max-w-md rounded-card object-cover"
-            />
-          ) : null}
-          <p className="mb-2 text-body-lg text-ink-secondary">{hoverPreviewLine(course)}</p>
-          {course.preview.clipUrl ? (
-            <img
-              src={course.preview.clipUrl}
-              alt=""
-              className="mb-4 aspect-[4/3] w-full max-w-md rounded-card object-cover"
-            />
-          ) : null}
-          <p className="mb-4 text-body-lg text-ink-secondary">{course.summary}</p>
-          <RichTextView doc={course.descriptionJson} />
+          <div
+            className={cn(
+              'grid grid-cols-1 items-start gap-6',
+              pictures.length > 0 && 'xl:grid-cols-[20rem_minmax(0,1fr)]',
+            )}
+          >
+            {pictures.length > 0 ? (
+              // The pictures the course card shows, beside the words of its page.
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-1">
+                {pictures.map((url) => (
+                  <img
+                    key={url}
+                    src={url}
+                    alt=""
+                    className="aspect-[4/3] w-full rounded-card object-cover"
+                  />
+                ))}
+              </div>
+            ) : null}
+            <div className="min-w-0 max-w-reading space-y-4">
+              <p className="text-body-lg text-ink-secondary">{course.summary}</p>
+              <RichTextView doc={course.descriptionJson} />
+              <p className="text-small text-ink-tertiary">{hoverPreviewLine(course)}</p>
+            </div>
+          </div>
         </Card>
 
         <section className="space-y-4">
@@ -209,12 +219,14 @@ function ArtefactPreview({ artefact }: { artefact: ArtefactView }) {
       </div>
       {(artefact.type === 'video' || artefact.type === 'audio') && artefact.media ? (
         artefact.media.status === 'ready' ? (
-          <MediaPreview api={api} assetId={artefact.media.id} />
+          <MediaPreview api={api} assetId={artefact.media.id} className="max-w-reading" />
         ) : (
           <p className="text-small text-ink-tertiary">Media is {artefact.media.status}.</p>
         )
       ) : null}
-      {artefact.type === 'text' ? <RichTextView doc={artefact.contentJson} /> : null}
+      {artefact.type === 'text' ? (
+        <RichTextView doc={artefact.contentJson} className="max-w-reading" />
+      ) : null}
       {artefact.type === 'quiz' && artefact.quiz ? (
         <div className="space-y-3">
           <p className="text-note text-ink-tertiary">
@@ -222,7 +234,7 @@ function ArtefactPreview({ artefact }: { artefact: ArtefactView }) {
             {artefact.quiz.maxAttempts === 1 ? '' : 's'}
             {artefact.quiz.timeLimitMinutes ? ` · ${artefact.quiz.timeLimitMinutes} min limit` : ''}
           </p>
-          <ol className="space-y-2">
+          <ol className="grid grid-cols-1 gap-x-8 gap-y-4 xl:grid-cols-2">
             {artefact.quiz.questions.map((q, i) => (
               <li key={q.id} className="text-small">
                 <p className="font-semibold text-ink">

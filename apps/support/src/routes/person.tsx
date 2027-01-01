@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   CardHeader,
+  cn,
   DescriptionList,
   Dialog,
   EmptyState,
@@ -15,6 +16,7 @@ import {
   statusLabel,
   Textarea,
   useToast,
+  WithAside,
 } from '@elevate/web-ui'
 import { errorMessage, usePortalAuth } from '@elevate/web-ui/portal'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
@@ -77,66 +79,71 @@ function PersonView({ person }: { person: PersonDetail }) {
         <StatCard label="Joined" value={formatDate(person.createdAt)} />
       </StatGrid>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
-          <Card as="section">
-            <CardHeader
-              title="Organisations"
-              description="The organisations this person owns or belongs to. Courses and payouts are on each one’s page."
-            />
-            {person.profiles.length === 0 ? (
-              <p className="text-small text-ink-tertiary">
-                This person is not part of any organisation.
-              </p>
-            ) : (
-              <ul className="divide-y divide-border">
-                {person.profiles.map((profile) => (
-                  <li key={profile.id}>
-                    <Link
-                      to={`/organisations/${profile.id}`}
-                      className="flex items-center justify-between gap-3 py-3 hover:text-brand-fg"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold">{profile.displayName}</span>
-                        <span className="text-note text-ink-tertiary">
-                          {profile.type === 'corporate' ? 'Corporate' : 'Personal'} ·{' '}
-                          {ROLE_ON_PROFILE[profile.role]}
-                        </span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        {profile.status === 'approved' ? null : (
-                          <Badge tone="warning">Closed</Badge>
-                        )}
-                        <ArrowRight className="size-4 text-ink-tertiary" />
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-          <Card as="section">
-            <CardHeader title="Account" />
-            <DescriptionList
-              items={[
-                { label: 'Name', value: person.name ?? '—' },
-                { label: 'Email', value: person.email },
-              ]}
-            />
-          </Card>
-        </div>
-        <div className="space-y-6">
-          {staff ? (
+      <WithAside
+        className="mt-6"
+        aside={
+          <>
             <Card as="section">
-              <CardHeader title="Staff access" description="Given and taken away in Settings." />
-              <Button asChild variant="secondary" size="sm">
-                <Link to="/settings">Open Settings</Link>
-              </Button>
+              <CardHeader title="Account" />
+              <DescriptionList
+                items={[
+                  { label: 'Name', value: person.name ?? '—' },
+                  { label: 'Email', value: person.email },
+                ]}
+              />
             </Card>
-          ) : null}
-          {isSuperAdmin ? <EraseLocationCard person={person} /> : null}
-        </div>
-      </div>
+            {staff ? (
+              <Card as="section">
+                <CardHeader title="Staff access" description="Given and taken away in Settings." />
+                <Button asChild variant="secondary" size="sm">
+                  <Link to="/settings">Open Settings</Link>
+                </Button>
+              </Card>
+            ) : null}
+            {isSuperAdmin ? <EraseLocationCard person={person} /> : null}
+          </>
+        }
+      >
+        <Card as="section">
+          <CardHeader
+            title="Organisations"
+            description="The organisations this person owns or belongs to. Courses and payouts are on each one’s page."
+          />
+          {person.profiles.length === 0 ? (
+            <p className="text-small text-ink-tertiary">
+              This person is not part of any organisation.
+            </p>
+          ) : (
+            <ul
+              className={cn(
+                'grid grid-cols-1 gap-x-8',
+                person.profiles.length > 1 && '2xl:grid-cols-2',
+              )}
+            >
+              {person.profiles.map((profile) => (
+                <li key={profile.id} className="border-t border-border">
+                  <Link
+                    to={`/organisations/${profile.id}`}
+                    className="flex items-center justify-between gap-3 py-3 hover:text-brand-fg"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">{profile.displayName}</span>
+                      <span className="text-note text-ink-tertiary">
+                        {profile.type === 'corporate' ? 'Corporate' : 'Personal'} ·{' '}
+                        {ROLE_ON_PROFILE[profile.role]}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      {profile.status === 'approved' ? null : <Badge tone="warning">Closed</Badge>}
+                      <ArrowRight className="size-4 text-ink-tertiary" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </WithAside>
     </>
   )
 }

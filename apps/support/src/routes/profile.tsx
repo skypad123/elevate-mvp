@@ -430,13 +430,15 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
               { label: t('profileField.headline'), value: profile.headline },
               {
                 label: t('profileField.bio'),
-                value: <p className="whitespace-pre-wrap">{profile.bio}</p>,
+                value: <p className="max-w-reading whitespace-pre-wrap">{profile.bio}</p>,
               },
               ...(profile.credentials
                 ? [
                     {
                       label: t('profileDetail.application.credentials'),
-                      value: <p className="whitespace-pre-wrap">{profile.credentials}</p>,
+                      value: (
+                        <p className="max-w-reading whitespace-pre-wrap">{profile.credentials}</p>
+                      ),
                     },
                   ]
                 : []),
@@ -455,7 +457,11 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
           <Card as="section">
             <CardHeader title={t('profileDetail.sample.title')} />
             {profile.teachingSampleMediaId ? (
-              <MediaPreview api={api} assetId={profile.teachingSampleMediaId} />
+              <MediaPreview
+                api={api}
+                assetId={profile.teachingSampleMediaId}
+                className="max-w-reading"
+              />
             ) : null}
             {profile.teachingSampleUrl ? (
               <a

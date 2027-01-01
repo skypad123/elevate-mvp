@@ -4,7 +4,16 @@ import {
   formatPreviewStart,
   type PublishProblem,
 } from '@elevate/core'
-import { Badge, Button, Card, CardHeader, statusLabel, statusTone, useToast } from '@elevate/web-ui'
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  statusLabel,
+  statusTone,
+  useToast,
+  WithAside,
+} from '@elevate/web-ui'
 import { CheckCircle2, ExternalLink, Send, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -70,51 +79,8 @@ export function PublishPanel({
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
-      <Card as="section">
-        <CardHeader
-          title="Readiness checklist"
-          description="Everything here must pass before you can publish."
-        />
-        {checklist.ok ? (
-          <p className="flex items-center gap-2 text-body text-success">
-            <CheckCircle2 className="size-5" />{' '}
-            {course.status === 'live' ? 'Everything passes.' : 'Ready to publish.'}
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {checklist.problems.map((p) => {
-              const target = TAB_FOR_CODE[p.code]
-              return (
-                <li
-                  key={`${p.code}-${p.lessonId ?? ''}-${p.artefactId ?? ''}`}
-                  className="flex items-center justify-between gap-3 rounded-control border border-border px-3 py-2"
-                >
-                  <span className="flex items-start gap-2 text-small text-ink">
-                    <XCircle className="mt-0.5 size-4 shrink-0 text-danger" />
-                    <span>
-                      {p.message}
-                      {p.lessonId ? (
-                        <span className="text-ink-tertiary"> · {lessonTitle.get(p.lessonId)}</span>
-                      ) : null}
-                    </span>
-                  </span>
-                  {target === 'settings' ? (
-                    <Button asChild variant="ghost" size="sm">
-                      <Link to={path('/settings')}>Open settings</Link>
-                    </Button>
-                  ) : (
-                    <Button variant="ghost" size="sm" onClick={() => onGoTo(target)}>
-                      Fix
-                    </Button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </Card>
-      <div className="space-y-6">
+    <WithAside
+      aside={
         <Card as="section" className="space-y-4">
           <CardHeader
             title="Status"
@@ -166,8 +132,52 @@ export function PublishPanel({
             </p>
           )}
         </Card>
-      </div>
-    </div>
+      }
+    >
+      <Card as="section">
+        <CardHeader
+          title="Readiness checklist"
+          description="Everything here must pass before you can publish."
+        />
+        {checklist.ok ? (
+          <p className="flex items-center gap-2 text-body text-success">
+            <CheckCircle2 className="size-5" />{' '}
+            {course.status === 'live' ? 'Everything passes.' : 'Ready to publish.'}
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {checklist.problems.map((p) => {
+              const target = TAB_FOR_CODE[p.code]
+              return (
+                <li
+                  key={`${p.code}-${p.lessonId ?? ''}-${p.artefactId ?? ''}`}
+                  className="flex items-center justify-between gap-3 rounded-control border border-border px-3 py-2"
+                >
+                  <span className="flex items-start gap-2 text-small text-ink">
+                    <XCircle className="mt-0.5 size-4 shrink-0 text-danger" />
+                    <span>
+                      {p.message}
+                      {p.lessonId ? (
+                        <span className="text-ink-tertiary"> · {lessonTitle.get(p.lessonId)}</span>
+                      ) : null}
+                    </span>
+                  </span>
+                  {target === 'settings' ? (
+                    <Button asChild variant="ghost" size="sm">
+                      <Link to={path('/settings')}>Open settings</Link>
+                    </Button>
+                  ) : (
+                    <Button variant="ghost" size="sm" onClick={() => onGoTo(target)}>
+                      Fix
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </Card>
+    </WithAside>
   )
 }
 

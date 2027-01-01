@@ -1,10 +1,12 @@
 import { type PersonalApplication, type ProfileView, suggestSiteSlug } from '@elevate/core'
 import {
   Button,
-  Card,
   EmptyState,
   Eyebrow,
+  FieldGrid,
+  FormSection,
   focusFirstInvalid,
+  fullRow,
   Input,
   Skeleton,
   Textarea,
@@ -123,7 +125,7 @@ function ProfileForm({ existing }: { existing: ProfileView | null }) {
       <div className="space-y-3">
         <Eyebrow>{t('personalApply.eyebrow')}</Eyebrow>
         <h1 className="text-display text-ink">{t('personalApply.title')}</h1>
-        <p className="max-w-2xl text-body-lg text-ink-secondary">{t('personalApply.intro')}</p>
+        <p className="max-w-reading text-body-lg text-ink-secondary">{t('personalApply.intro')}</p>
         {existing ? null : (
           <p className="text-small text-ink-secondary">
             {fillSlots(t('personalApply.companyInstead'), {
@@ -138,45 +140,48 @@ function ProfileForm({ existing }: { existing: ProfileView | null }) {
       </div>
 
       <form ref={formRef} onSubmit={submit} className="space-y-6">
-        <Card as="section" className="space-y-5">
-          <h2 className="text-h2 text-ink">{t('personalApply.about.title')}</h2>
-          <Input
-            label={t('profileField.displayName')}
-            hint={t('personalApply.displayName.hint')}
-            value={form.displayName}
-            onChange={set('displayName')}
-            error={errors.displayName}
-            required
-            maxLength={80}
-          />
-          <Input
-            label={t('profileField.headline')}
-            hint={t('personalApply.headline.hint')}
-            value={form.headline}
-            onChange={set('headline')}
-            error={errors.headline}
-            required
-            maxLength={120}
-          />
-          <Textarea
-            label={t('profileField.bio')}
-            hint={t('personalApply.bio.hint')}
-            value={form.bio}
-            onChange={set('bio')}
-            error={errors.bio}
-            required
-            rows={6}
-          />
-          <SiteAddressField
-            value={siteSlug}
-            onChange={setTypedAddress}
-            learnerUrl={learnerUrl()}
-            error={errors.siteSlug}
-            required
-          />
-        </Card>
+        <FormSection title={t('personalApply.about.title')}>
+          <FieldGrid>
+            <Input
+              label={t('profileField.displayName')}
+              hint={t('personalApply.displayName.hint')}
+              value={form.displayName}
+              onChange={set('displayName')}
+              error={errors.displayName}
+              required
+              maxLength={80}
+            />
+            <SiteAddressField
+              value={siteSlug}
+              onChange={setTypedAddress}
+              learnerUrl={learnerUrl()}
+              error={errors.siteSlug}
+              required
+            />
+            <Input
+              label={t('profileField.headline')}
+              hint={t('personalApply.headline.hint')}
+              value={form.headline}
+              onChange={set('headline')}
+              error={errors.headline}
+              required
+              maxLength={120}
+              wrapperClassName="md:col-span-2 3xl:col-span-1"
+            />
+            <Textarea
+              label={t('profileField.bio')}
+              hint={t('personalApply.bio.hint')}
+              value={form.bio}
+              onChange={set('bio')}
+              error={errors.bio}
+              required
+              rows={6}
+              wrapperClassName={fullRow}
+            />
+          </FieldGrid>
+        </FormSection>
 
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-end sm:gap-8">
           <div className="space-y-2">
             <p className="text-small text-ink-tertiary">{t('personalApply.agreement')}</p>
             <p className="text-small text-ink-tertiary">{t('personalApply.agreementPreviews')}</p>

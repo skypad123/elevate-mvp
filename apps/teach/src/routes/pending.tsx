@@ -13,7 +13,7 @@ export function PendingPage() {
   const t = useT()
   if (!profile) return null
   return (
-    <Card as="section" className="animate-rise space-y-4">
+    <Card as="section" className="max-w-reading animate-rise space-y-4">
       <div className="flex items-center gap-3">
         <CircleAlert className="size-7 shrink-0 text-warning" aria-hidden />
         <div>

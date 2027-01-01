@@ -10,10 +10,12 @@ import {
 } from '@elevate/core'
 import {
   Button,
-  Card,
   EmptyState,
   Eyebrow,
+  FieldGrid,
+  FormSection,
   focusFirstInvalid,
+  fullRow,
   Input,
   NativeSelect,
   Textarea,
@@ -176,7 +178,7 @@ function CompanyProfileForm({ existing }: { existing: ProfileView | null }) {
       <div className="space-y-3">
         <Eyebrow>{t('companyApply.eyebrow')}</Eyebrow>
         <h1 className="text-display text-ink">{t('companyApply.title')}</h1>
-        <p className="max-w-2xl text-body-lg text-ink-secondary">{t('companyApply.intro')}</p>
+        <p className="max-w-reading text-body-lg text-ink-secondary">{t('companyApply.intro')}</p>
         {existing ? null : (
           <p className="text-small text-ink-secondary">
             {fillSlots(t('companyApply.personalInstead'), {
@@ -191,86 +193,90 @@ function CompanyProfileForm({ existing }: { existing: ProfileView | null }) {
       </div>
 
       <form ref={formRef} onSubmit={submit} className="space-y-6">
-        <Card as="section" className="space-y-5">
-          <h2 className="text-h2 text-ink">{t('companyApply.company.title')}</h2>
-          <NativeSelect
-            label={t('company.legalForm')}
-            value={form.entityType}
-            onChange={(e) => setForm((f) => ({ ...f, entityType: e.target.value as EntityType }))}
-            error={errors.entityType}
-          >
-            {ENTITY_TYPES.map((type) => (
-              <option key={type} value={type}>
-                {t(`entityType.${type}`)}
-              </option>
-            ))}
-          </NativeSelect>
-          <Input
-            label={t('company.uen')}
-            hint={t('companyApply.uen.hint', { example: UEN_EXAMPLE[form.entityType] })}
-            value={form.uen}
-            onChange={set('uen')}
-            onBlur={() => setUenChecked(true)}
-            error={
-              errors.uen ??
-              (showUenError
-                ? t('companyApply.uen.invalid', { example: UEN_EXAMPLE[form.entityType] })
-                : undefined)
-            }
-            required
-            maxLength={40}
-            autoCapitalize="characters"
-          />
-          <Input
-            label={t('company.legalName')}
-            hint={t('companyApply.legalName.hint')}
-            value={form.legalName}
-            onChange={set('legalName')}
-            error={errors.legalName}
-            required
-            maxLength={200}
-          />
-        </Card>
+        <FormSection title={t('companyApply.company.title')}>
+          <FieldGrid>
+            <NativeSelect
+              label={t('company.legalForm')}
+              value={form.entityType}
+              onChange={(e) => setForm((f) => ({ ...f, entityType: e.target.value as EntityType }))}
+              error={errors.entityType}
+            >
+              {ENTITY_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {t(`entityType.${type}`)}
+                </option>
+              ))}
+            </NativeSelect>
+            <Input
+              label={t('company.uen')}
+              hint={t('companyApply.uen.hint', { example: UEN_EXAMPLE[form.entityType] })}
+              value={form.uen}
+              onChange={set('uen')}
+              onBlur={() => setUenChecked(true)}
+              error={
+                errors.uen ??
+                (showUenError
+                  ? t('companyApply.uen.invalid', { example: UEN_EXAMPLE[form.entityType] })
+                  : undefined)
+              }
+              required
+              maxLength={40}
+              autoCapitalize="characters"
+            />
+            <Input
+              label={t('company.legalName')}
+              hint={t('companyApply.legalName.hint')}
+              value={form.legalName}
+              onChange={set('legalName')}
+              error={errors.legalName}
+              required
+              maxLength={200}
+            />
+          </FieldGrid>
+        </FormSection>
 
-        <Card as="section" className="space-y-5">
-          <h2 className="text-h2 text-ink">{t('companyApply.public.title')}</h2>
-          <Input
-            label={t('companyApply.publicName')}
-            hint={t('companyApply.publicName.hint')}
-            value={form.displayName}
-            onChange={set('displayName')}
-            error={errors.displayName}
-            required
-            maxLength={80}
-          />
-          <Input
-            label={t('profileField.headline')}
-            hint={t('companyApply.headline.hint')}
-            value={form.headline}
-            onChange={set('headline')}
-            error={errors.headline}
-            required
-            maxLength={120}
-          />
-          <Textarea
-            label={t('companyApply.about')}
-            hint={t('companyApply.about.hint')}
-            value={form.bio}
-            onChange={set('bio')}
-            error={errors.bio}
-            required
-            rows={6}
-          />
-          <SiteAddressField
-            value={siteSlug}
-            onChange={setTypedAddress}
-            learnerUrl={learnerUrl()}
-            error={errors.siteSlug}
-            required
-          />
-        </Card>
+        <FormSection title={t('companyApply.public.title')}>
+          <FieldGrid>
+            <Input
+              label={t('companyApply.publicName')}
+              hint={t('companyApply.publicName.hint')}
+              value={form.displayName}
+              onChange={set('displayName')}
+              error={errors.displayName}
+              required
+              maxLength={80}
+            />
+            <SiteAddressField
+              value={siteSlug}
+              onChange={setTypedAddress}
+              learnerUrl={learnerUrl()}
+              error={errors.siteSlug}
+              required
+            />
+            <Input
+              label={t('profileField.headline')}
+              hint={t('companyApply.headline.hint')}
+              value={form.headline}
+              onChange={set('headline')}
+              error={errors.headline}
+              required
+              maxLength={120}
+              wrapperClassName="md:col-span-2 3xl:col-span-1"
+            />
+            <Textarea
+              label={t('companyApply.about')}
+              hint={t('companyApply.about.hint')}
+              value={form.bio}
+              onChange={set('bio')}
+              error={errors.bio}
+              required
+              rows={6}
+              wrapperClassName={fullRow}
+            />
+          </FieldGrid>
+        </FormSection>
 
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-end sm:gap-8">
           <div className="space-y-2">
             <p className="text-small text-ink-tertiary">{t('companyApply.agreement')}</p>
             <p className="text-small text-ink-tertiary">{t('companyApply.agreementPreviews')}</p>
