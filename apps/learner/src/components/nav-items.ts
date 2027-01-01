@@ -1,15 +1,17 @@
-import { Compass, GraduationCap, type LucideIcon, UserRound } from 'lucide-react-native'
+import { Compass, GraduationCap, type LucideIcon } from 'lucide-react-native'
 import { useT } from '@/lib/preferences'
 
 export type NavItem = {
-  href: '/' | '/learning' | '/profile'
+  href: '/' | '/learning'
   label: string
   icon: LucideIcon
   match: (pathname: string) => boolean
-  testID?: string
 }
 
-/** A signed-in learner's pages, for the side menu and the tab bar alike. */
+/**
+ * A signed-in learner's pages, for the side menu and the tab bar alike. Their own settings are not
+ * here: their name (`SideNav`) or picture (`SiteHeader`) leads there.
+ */
 export function useNavItems(): NavItem[] {
   const t = useT()
   return [
@@ -24,13 +26,6 @@ export function useNavItems(): NavItem[] {
       label: t('nav.myLearning'),
       icon: GraduationCap,
       match: (p) => p.startsWith('/learn') || p.startsWith('/class'),
-    },
-    {
-      href: '/profile',
-      label: t('nav.profile'),
-      icon: UserRound,
-      testID: 'nav-profile',
-      match: (p) => p.startsWith('/profile'),
     },
   ]
 }

@@ -23,7 +23,7 @@ export default function TabsLayout() {
           <Tabs.Screen name="index" options={{ title: t('nav.courses') }} />
           <Tabs.Protected guard={isSignedIn}>
             <Tabs.Screen name="learning" options={{ title: t('nav.myLearning') }} />
-            <Tabs.Screen name="profile" options={{ title: t('nav.profile') }} />
+            <Tabs.Screen name="profile" options={{ title: t('userSettings.title') }} />
           </Tabs.Protected>
         </Tabs>
       </SafeAreaInsetsContext.Provider>

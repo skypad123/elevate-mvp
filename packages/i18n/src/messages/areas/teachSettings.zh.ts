@@ -25,7 +25,6 @@ export const teachSettingsZh = {
   'membership.leave.done': '您已离开 {name}',
   'membership.leave.failed': '离开失败',
 
-  'account.signedInAs': '当前登录账户',
   'account.owner': '所有者',
 
   'settings.teach.readOnly': '只有所有者或管理员可以修改学员看到的机构信息。',

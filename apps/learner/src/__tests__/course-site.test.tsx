@@ -197,7 +197,11 @@ describe('the menu and its branding', () => {
     expect(menu.getByText('Fern Tan')).toBeTruthy()
     expect(menu.getByText('Courses')).toBeTruthy()
     expect(menu.getByText('My Learning')).toBeTruthy()
-    expect(menu.getByText('Ada Lim')).toBeTruthy()
+    // the name is the way to the settings, and no item of the menu is
+    const account = within(menu.getByTestId('nav-profile'))
+    expect(account.getByText('Ada Lim')).toBeTruthy()
+    expect(account.getByText('Settings')).toBeTruthy()
+    expect(menu.getAllByText('Settings')).toHaveLength(1)
     expect(screen.queryByTestId('site-header')).toBeNull()
     expect(screen.queryByTestId('visitor-header')).toBeNull()
     expect(screen.queryByTestId('nav-sign-in')).toBeNull()
@@ -229,7 +233,12 @@ describe('the menu and its branding', () => {
     expect(screen.queryByTestId('side-nav')).toBeNull()
     expect(screen.queryByTestId('visitor-header')).toBeNull()
     expect(screen.getByTestId('tab-bar')).toBeTruthy()
-    expect(screen.getByTestId('nav-profile')).toBeTruthy()
+    // the learner's picture leads to their settings; the tabs are only the two pages
+    expect(header.getByLabelText('Your settings')).toBeTruthy()
+    const tabs = within(screen.getByTestId('tab-bar'))
+    expect(tabs.getByText('My Learning')).toBeTruthy()
+    expect(tabs.queryByText('Settings')).toBeNull()
+    expect(tabs.queryByTestId('nav-profile')).toBeNull()
   })
 
   describe.each([

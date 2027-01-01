@@ -175,7 +175,10 @@ export class ConnectService {
           } for ${profile.displayName} was just requested from your Elevate Teach account.`,
           'If that was you, there is nothing to do. If it was not you, reply to this email and we will help you secure your account.',
         ],
-        cta: { href: `${env.TEACH_URL}/p/${actor.profileId}/settings`, label: 'Review payouts' },
+        cta: {
+          href: `${env.TEACH_URL}/p/${actor.profileId}/settings?tab=teaching`,
+          label: 'Review payouts',
+        },
       }),
     )
   }

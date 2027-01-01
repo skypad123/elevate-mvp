@@ -79,11 +79,12 @@ export function PortalShell({
 }) {
   const t = useT()
   const [open, setOpen] = useState(false)
-  const { pathname } = useLocation()
-  // Close the drawer whenever the page changes, whatever caused it.
+  const { key } = useLocation()
+  // Close the drawer on every navigation, whatever caused it: also one to another tab of the page
+  // that is open, which changes no path.
   useEffect(() => {
-    if (pathname) setOpen(false)
-  }, [pathname])
+    if (key) setOpen(false)
+  }, [key])
   const tint = tone === 'brand' ? 'bg-accent-tint' : 'bg-surface-muted'
   const waiting = items.reduce((n, item) => n + (item.badge ?? 0), 0)
 

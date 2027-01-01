@@ -1,16 +1,16 @@
-/** Navigation, the Settings and Preferences screens, and the learner's Organisation tab. */
+/** Navigation, preferences and the learner's own name. The page that holds them is `userSettings`. */
 export const chromeEn = {
   // Portal and tab navigation
   'nav.dashboard': 'Dashboard',
   'nav.courses': 'Courses',
   'nav.earnings': 'Earnings',
+  // Under the person's name at the foot of every menu: the two lead to their own settings
   'nav.settings': 'Settings',
   'nav.people': 'People',
   'nav.transactions': 'Transactions',
   'nav.insights': 'Insights',
   'nav.auditLog': 'Audit log',
   'nav.myLearning': 'My Learning',
-  'nav.profile': 'Profile',
   'nav.signIn': 'Sign in',
   'nav.signOut': 'Sign out',
   'nav.members': 'Members',
@@ -36,24 +36,14 @@ export const chromeEn = {
   'prefs.language.system': 'Follow device',
 
   // Settings pages
-  'settings.eyebrow': 'Settings',
-  'settings.teach.title': 'Your organisation',
   'settings.teach.description': 'What learners see on your course pages.',
-  'settings.support.title': 'Your account and staff',
-  'settings.support.description': 'Preferences are saved on this device.',
   'account.title': 'Account',
-  'account.email': 'Email',
-  'account.role': 'Role',
   'account.commission': 'Commission',
   'account.approved': 'Opened',
   'role.superAdmin': 'Super admin',
   'role.supportAgent': 'Support agent',
-  'role.teacher': 'Teacher',
-  'role.learner': 'Learner',
-  'role.staff': 'Staff',
 
-  // Learner organisation tab
-  'profile.title': 'Your profile',
+  // The learner app's settings, on the tab "You"
   'profile.displayName': 'Display name',
   'profile.displayName.hint': 'This is the name printed on your certificates.',
   'profile.name.placeholder': 'Your name',

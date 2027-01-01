@@ -1,0 +1,41 @@
+# ADR 019 — One settings page per person, with a tab for each role
+
+**Status:** proposed · 2027-01-01
+
+## Context
+
+Settings was a menu item in Teach and in Support, and Profile was one in the learner app. Each held
+something else: Teach's page was the organisation's, Support's was its staff, and only the learner
+app let a person change their own name. One person can be a learner, work in several organisations
+and be Support staff, and saw no one place for it.
+
+## Decision
+
+- **A person's name is the way to their settings, in every portal.** The block at the foot of the
+  menu (`AccountFooter` in Teach and Support, `SideNav` in the learner app) is a link with an
+  outline of its own and the word Settings. No menu item leads there. On a phone the portals' menu
+  is a drawer with the same foot; in the learner app the menu is the tabs, so the learner's picture
+  at the top right (`SiteHeader`) is the link. In Teach the block is the person, not the
+  organisation: the switcher above it is that.
+- **The page is the same everywhere, and its tabs are the person's roles:** You, Student, Teaching,
+  Support staff (`ACCOUNT_TABS`, `accountTabs` in `packages/core`). A role that the person does not
+  have has no tab. `?tab=` names the tab, and one that the person does not have opens You.
+- **Each portal shows it, because each has its own sign-in.** A session is for one audience, and a
+  learner's is for one course site (ADR 016), so there is no address that serves all. What a portal
+  holds itself is on the tab: the open organisation's settings in Teach, the staff list in Support.
+  For a role that another portal holds, the tab says what the person is there and links to it.
+- **Tabs give no access.** `GET /me/roles` tells a caller only about themselves. Support's staff list
+  is still served only to staff, and an organisation's settings only to its people; the links lead to
+  pages with their own sign-in and checks.
+- **A course site still says nothing about others.** From a learner session `GET /me/roles` names only
+  the site the session is for. The Teaching tab there names the person's own organisations, which the
+  session has always held.
+
+## Consequences
+
+- The organisation's settings are at `/p/:profileId/settings?tab=teaching`, where emails now link.
+  The older address opens the same page on You.
+- Someone in Teach with no open organisation reaches the same page at `/settings`.
+- A student has nothing of their own to set yet besides their name, which certificates print: the tab
+  says so and leads to it. A new setting of a role goes on that role's tab.
+- The learner app shows the person's picture but has no way to upload one; Teach and Support do.

@@ -64,4 +64,15 @@ export type AuthUser = {
   createdAt: string
 }
 
+/**
+ * The roles a person has besides being themselves, each with the page that holds its settings.
+ * Each of those pages is behind that portal's own sign-in and checks.
+ */
+export type AccountRolesView = {
+  /** The course sites they learn on. From a learner session, only the site it is for (ADR 016). */
+  student: { profileId: string; displayName: string; settingsUrl: string }[]
+  teaching: (ProfileSummary & { settingsUrl: string })[]
+  support: { role: 'support_agent' | 'super_admin'; settingsUrl: string } | null
+}
+
 export type VerifyResponse = { token: string; expiresAt: string; user: AuthUser }
