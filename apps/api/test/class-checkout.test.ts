@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { escapeHtml } from '../src/emails/templates'
 import { ClassSalesService } from '../src/services/class-sales.service'
+import { courseStates } from './helpers/course-states'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
@@ -874,20 +875,21 @@ describe('the Teach class page and edits once seats are sold', () => {
     ).toBeDefined()
   })
 
-  it('takes a class off sale when the owner deletes the one lesson it plans in a block', async () => {
+  it('takes a class off sale when a draft without the one lesson it plans in a block is published', async () => {
     const own = await t.createCourse(profileId, { status: 'live', priceCents: 50000 })
+    await t.makePublishable(own)
+    const states = courseStates(t, profileId, token)
     const { classId } = await newClass({ course: own.courseId })
     const reason = async () =>
       (await t.api('GET', classPath(classId), { token })).body.class.notOnSaleReason
     expect(await reason()).toBeNull()
-    const deleted = await t.api(
-      'DELETE',
-      `/api/teach/profiles/${profileId}/lessons/${own.lessonA}`,
-      {
-        token,
-      },
-    )
-    expect(deleted.status).toBe(200)
+    // while the course is a draft nobody can buy a seat, and the plan is as it was
+    await states.unpublish(own.courseId)
+    expect(await reason()).toBe('course_not_on_sale')
+    const copy = await states.copyOf(own.lessonA)
+    expect((await t.api('DELETE', states.teach(`/lessons/${copy}`), { token })).status).toBe(200)
+    expect(await reason()).toBe('course_not_on_sale')
+    expect((await states.publish(own.courseId)).status).toBe(200)
     expect(await reason()).toBe('plan_below_minimum')
   })
 })

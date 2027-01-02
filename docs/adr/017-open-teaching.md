@@ -2,6 +2,8 @@
 
 **Status:** proposed · 2027-01-01
 
+> **Since [ADR 021](021-course-states.md):** the owner or a manager can take a live course back to draft, or archive it. Support still cannot.
+
 ## Context
 
 Support approved every teaching profile before its course site opened, every course before it went

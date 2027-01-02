@@ -10,7 +10,7 @@ export class EnrollmentsService {
     this.catalog = new CatalogService(deps)
   }
 
-  /** My Learning on one profile's site: its courses only. Progress counts live artefacts only, so a writer's drafts never move it. */
+  /** My Learning on one profile's site: its courses only. Progress counts live artefacts only, so a course's draft never moves it. */
   async listForUser(userId: string, site: Site): Promise<EnrollmentSummary[]> {
     const rows = await this.deps.learnerDb.query.enrollments.findMany({
       where: { userId, course: { profileId: site.profileId } },

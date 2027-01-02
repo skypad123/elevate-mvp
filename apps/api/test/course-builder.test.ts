@@ -281,12 +281,12 @@ describe('course builder', () => {
     expect(again.status).toBe(409)
     expect(again.body.error.code).toBe('already_live')
     expect(t.mailer.sent).toHaveLength(mails)
-    // a live course can be edited, and not deleted
+    // a live course can be neither edited nor deleted (`course-states.test.ts` has the rest)
     const renamed = await t.api('PATCH', teach(`/courses/${courseId}`), {
       token: teacher,
       body: { title: 'Sourdough from Scratch, Second Pass' },
     })
-    expect(renamed.status).toBe(200)
+    expect(renamed.status).toBe(409)
     expect((await t.api('DELETE', teach(`/courses/${courseId}`), { token: teacher })).status).toBe(
       409,
     )

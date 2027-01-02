@@ -1,7 +1,6 @@
 import { COURSE_CATEGORIES } from '@elevate/core'
 import {
   Badge,
-  Button,
   EmptyState,
   formatDate,
   PageHeader,
@@ -14,8 +13,9 @@ import {
   TabsTrigger,
 } from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
-import { ArrowLeft, GitPullRequestArrow } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { CourseMoves, CourseStateNote } from '../../components/course-state'
 import { CurriculumEditor } from '../../components/curriculum-editor'
 import { DetailsForm } from '../../components/details-form'
 import { PrerequisitesEditor } from '../../components/prerequisites-editor'
@@ -29,7 +29,7 @@ const TABS: Tab[] = ['curriculum', 'map', 'details', 'publish']
 
 export function CourseBuilder() {
   const { id = '' } = useParams()
-  const { path, can } = useCurrentProfile()
+  const { path } = useCurrentProfile()
   const course = useCourse(id)
   const [params, setParams] = useSearchParams()
   const tab = (TABS.find((t) => t === params.get('tab')) ?? 'curriculum') as Tab
@@ -41,12 +41,8 @@ export function CourseBuilder() {
       <EmptyState tone="danger" title="Could not load course" body={errorMessage(course.error)} />
     )
   const c = course.data
-  const live = c.status === 'live'
-  // On a live course, content edits by someone who cannot edit it directly wait in a change set,
-  // and the course's own details are not theirs to change at all.
-  const editsLive = can('course.editLive')
-  const proposes = live && !editsLive && can('course.proposeLiveEdit')
-  const changesPath = path(`/courses/${c.id}/changes`)
+  // Only a draft can be edited (ADR 021). The tabs still show everything in the course.
+  const locked = c.status !== 'draft'
 
   return (
     <SaveTrackerProvider>
@@ -59,6 +55,7 @@ export function CourseBuilder() {
       <PageHeader
         eyebrow={COURSE_CATEGORIES.find((k) => k.slug === c.category)?.label ?? c.category}
         title={c.title}
+        actions={<CourseMoves course={c} />}
         description={
           <span className="flex flex-wrap items-center gap-2">
             <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
@@ -69,57 +66,7 @@ export function CourseBuilder() {
           </span>
         }
       />
-      {/* One banner at a time: with changes waiting, the amber one below says it all. */}
-      {live && editsLive && !c.changeSet ? (
-        <div className="mb-6 rounded-card border border-success bg-success-tint px-4 py-3 text-small text-ink">
-          <strong className="font-semibold">Live.</strong> Edits publish immediately to enrolled
-          learners.
-        </div>
-      ) : null}
-      {proposes ? (
-        <div
-          role="status"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
-        >
-          {c.viewing === 'draft' ? (
-            <span>
-              <strong className="font-semibold">Changes waiting for approval.</strong> You are
-              editing a copy of this live course. Learners see the course as it was until the owner
-              or a manager approves your changes.
-            </span>
-          ) : (
-            <span>
-              <strong className="font-semibold">This course is live.</strong> Your edits to lessons
-              and content are saved as changes for the owner or a manager to approve. Learners do
-              not see them until then.
-            </span>
-          )}
-          {c.viewing === 'draft' ? (
-            <Button asChild variant="secondary" size="sm" icon={GitPullRequestArrow}>
-              <Link to={changesPath}>See what is waiting</Link>
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {live && editsLive && c.changeSet ? (
-        <div
-          role="status"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
-        >
-          <span>
-            <strong className="font-semibold">
-              {c.changeSet.openedBy ?? 'A writer'} has changes waiting for approval.
-            </strong>{' '}
-            Learners do not see them yet. What you edit here changes the live course, and can clash
-            with those changes.
-          </span>
-          {can('changeSet.review') ? (
-            <Button asChild variant="secondary" size="sm" icon={GitPullRequestArrow}>
-              <Link to={changesPath}>Review changes</Link>
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <CourseStateNote course={c} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="curriculum">Curriculum</TabsTrigger>
@@ -137,19 +84,13 @@ export function CourseBuilder() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="curriculum">
-          <CurriculumEditor course={c} />
+          <CurriculumEditor course={c} locked={locked} />
         </TabsContent>
         <TabsContent value="map">
-          <PrerequisitesEditor course={c} />
+          <PrerequisitesEditor course={c} locked={locked} />
         </TabsContent>
         <TabsContent value="details">
-          {proposes ? (
-            <p className="mb-4 text-small text-ink-secondary">
-              The title, description, cover image, hover preview and price of a live course are for
-              the owner or a manager to change.
-            </p>
-          ) : null}
-          <DetailsForm key={c.updatedAt} course={c} locked={proposes} />
+          <DetailsForm key={c.updatedAt} course={c} locked={locked} />
         </TabsContent>
         <TabsContent value="publish">
           <PublishPanel course={c} onGoTo={setTab} />

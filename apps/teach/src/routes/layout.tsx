@@ -11,7 +11,6 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Outlet } from 'react-router'
-import { useCourses } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { profilePath } from '../lib/urls'
 
@@ -85,26 +84,13 @@ export function TeachLayout() {
   const { user, name, signOut } = usePortalAuth()
   const { path, profileId, displayName, actingAsStaff, profile, can } = useCurrentProfile()
   const t = useT()
-  // Owners and managers learn here, on every page, that a writer's edits wait for them.
-  const reviews = can('changeSet.review')
-  const courses = useCourses()
-  const waiting = reviews ? (courses.data ?? []).filter((c) => c.pendingChanges).length : 0
   return (
     <PortalShell
       portal="Teach"
       tone="brand"
       items={[
         { to: path(), label: t('nav.dashboard'), icon: LayoutDashboard, end: true },
-        {
-          to: path('/courses'),
-          label: t('nav.courses'),
-          icon: BookOpen,
-          badge: waiting,
-          badgeLabel: t(
-            waiting === 1 ? 'teachNav.changesWaiting.one' : 'teachNav.changesWaiting.other',
-            { count: waiting },
-          ),
-        },
+        { to: path('/courses'), label: t('nav.courses'), icon: BookOpen },
         // Hidden while the API's `CLASSES` setting is off, when every class route answers 404.
         ...(profile?.classesEnabled && can('class.read')
           ? [{ to: path('/classes'), label: t('nav.classes'), icon: CalendarDays }]

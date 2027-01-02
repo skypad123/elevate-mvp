@@ -10,7 +10,6 @@ import { ClassesPage } from './routes/classes/list'
 import { ClassPlanPage } from './routes/classes/plan'
 import { RosterPage } from './routes/classes/roster'
 import { CourseBuilder } from './routes/courses/builder'
-import { CourseChangesPage } from './routes/courses/changes'
 import { CoursesPage } from './routes/courses/list'
 import { Dashboard } from './routes/dashboard'
 import { CourseEarningsPage, EarningsPage } from './routes/earnings'
@@ -81,7 +80,6 @@ export const router = createBrowserRouter([
           { path: 'apply', element: <ReopenPage /> },
           { path: 'courses', element: <CoursesPage /> },
           { path: 'courses/:id', element: <CourseBuilder /> },
-          { path: 'courses/:id/changes', element: <CourseChangesPage /> },
           { path: 'classes', element: <ClassesPage /> },
           { path: 'classes/new', element: <ClassFormPage /> },
           { path: 'classes/:id', element: <ClassDetailPage /> },

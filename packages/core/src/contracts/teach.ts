@@ -82,9 +82,6 @@ export const updateCourseSchema = z.object({
 })
 export type UpdateCourse = z.infer<typeof updateCourseSchema>
 
-/** `GET courses/:id`: `draft=1` asks for the rows of the course's open change set. */
-export const courseViewQuerySchema = z.object({ draft: z.literal('1').optional() })
-
 /** Price has its own route, so a role can edit a course's details without being able to price it. */
 export const setPriceSchema = z.object({ priceCents: z.number().int().min(0).max(1_000_000) })
 export type SetPrice = z.infer<typeof setPriceSchema>
@@ -278,13 +275,18 @@ import type { QuizDefinition } from '../domain/quiz'
 import type { RichTextDoc } from '../domain/richtext'
 import type { MediaAssetView } from './media'
 
-/** Its teacher publishes a draft; nobody reviews it in between (ADR 017). */
-export type CourseStatus = 'draft' | 'live'
+/**
+ * A course's three states (ADR 021). Only a draft can be edited. Publishing makes it live;
+ * unpublishing a live course makes it a draft again; an archived course is put away, and comes back
+ * as a draft. Nobody reviews a course in between (ADR 017).
+ */
+export const COURSE_STATUSES = ['draft', 'live', 'archived'] as const
+export type CourseStatus = (typeof COURSE_STATUSES)[number]
 export type ArtefactType = 'video' | 'audio' | 'text' | 'quiz'
 
 export type ArtefactView = {
   id: string
-  /** In a draft tree: the live artefact this one was copied from; null for a new one. */
+  /** In the draft of a course published before: the published artefact it stands for. Else null. */
   sourceId: string | null
   lessonId: string
   type: ArtefactType
@@ -298,7 +300,7 @@ export type ArtefactView = {
 
 export type LessonView = {
   id: string
-  /** In a draft tree: the live lesson this one was copied from; null for a new one. */
+  /** In the draft of a course published before: the published lesson it stands for. Else null. */
   sourceId: string | null
   courseId: string
   title: string
@@ -320,7 +322,7 @@ export type CoursePreviewView = {
   startSeconds: number | null
   /** What the rule picks now. */
   resolved: { mediaId: string; startSeconds: number } | null
-  /** The usable live videos, in the rule's order; the first is the default video. */
+  /** The usable videos of the lessons in this view, in the rule's order; the first is the default video. */
   videos: Array<{
     mediaId: string
     lessonTitle: string
@@ -350,16 +352,13 @@ export type CourseView = {
   preview: CoursePreviewView
   /** `payable`: the profile has an active payout account that can take charges. */
   profile: { id: string; displayName: string; ownerEmail: string; payable: boolean }
-  /**
-   * Which tree `lessons` is: the live rows, or the rows of the open change set (asked for with
-   * `?draft=1`). A draft tree has its own IDs; each item's `sourceId` is its live counterpart.
-   */
-  viewing: 'live' | 'draft'
-  /** The course's open change set, if a writer has edits waiting for approval. */
-  changeSet: { id: string; openedBy: string | null; openedAt: string } | null
   lessons: LessonView[]
   checklist: PublishCheck
   enrolCount: number
+  /**
+   * When it was first published, and null if it never was. A draft with a date here was unpublished:
+   * its learners keep the published version until it is published again.
+   */
   publishedAt: string | null
   createdAt: string
   updatedAt: string
@@ -379,87 +378,10 @@ export type CourseSummary = {
   profileId: string
   profileName: string
   ownerEmail: string
-  /** A writer's edits to this live course are waiting for approval. */
-  pendingChanges: boolean
+  /** As on `CourseView`. */
+  publishedAt: string | null
   updatedAt: string
 }
-
-// ── Change sets: a writer's edits to a live course ───────────────────────────
-
-/** A prerequisite link between two lessons, as stored when a change set is opened. */
-export type PrerequisiteLink = { lessonId: string; prerequisiteId: string }
-
-export type ChangeSetStatus = 'open' | 'approved' | 'discarded'
-
-/**
- * One thing the change set would change. The IDs are those of the lesson or artefact in the live
- * tree and in the draft tree, so a screen can show the two versions:
- * - `prerequisites` is a lesson whose prerequisite list changed; its IDs are the lesson's;
- * - `quiz` is an artefact whose quiz changed; its IDs are the artefact's.
- */
-export type ChangeSetItem = {
-  kind: 'lesson' | 'artefact' | 'quiz' | 'prerequisites'
-  liveId: string | null
-  draftId: string | null
-  change: 'added' | 'edited' | 'removed'
-  title: string
-}
-
-export const changeSetConflictKindSchema = z.enum(['edited', 'deleted', 'prerequisites'])
-export type ChangeSetConflictKind = z.infer<typeof changeSetConflictKindSchema>
-
-/**
- * A live row that changed after the change set was opened, so the two versions cannot both apply.
- *
- * - `edited`: the live row was edited. `id` is the draft's ID.
- * - `deleted`: the live row was deleted. `id` is the draft's ID; `droppedChildren` is how many new
- *   items under it are lost if the deletion stands.
- * - `prerequisites`: the live lesson's prerequisite list changed. `id` is the live lesson's ID and
- *   `item` is null.
- *
- * `id` is what a choice refers to. `liveId` and `draftId` are for showing the two versions: the
- * lesson's or artefact's ID in each tree (for a quiz, its artefact's).
- *
- * `seen` identifies the live state this conflict describes. A choice carries it back, so a choice
- * made against an older state is not applied to a newer one.
- */
-export type ChangeSetConflict = {
-  kind: ChangeSetConflictKind
-  item: 'lesson' | 'artefact' | 'quiz' | null
-  id: string
-  liveId: string | null
-  draftId: string | null
-  droppedChildren: number
-  title: string
-  seen: string
-  /** The approver's stored choice for this state of the conflict, if they have made one. */
-  resolution: 'live' | 'draft' | null
-}
-
-export type ChangeSetView = {
-  id: string
-  status: ChangeSetStatus
-  openedBy: { id: string; name: string | null; email: string } | null
-  openedAt: string
-  items: ChangeSetItem[]
-  conflicts: ChangeSetConflict[]
-}
-
-export const changeSetChoiceSchema = z.object({
-  kind: changeSetConflictKindSchema,
-  id: uuidSchema,
-  keep: z.enum(['live', 'draft']),
-  seen: z.string().min(1).max(4000),
-})
-export type ChangeSetChoice = z.infer<typeof changeSetChoiceSchema>
-
-export const resolveChangeSetSchema = z.object({
-  choices: z.array(changeSetChoiceSchema).min(1).max(500),
-})
-export type ResolveChangeSet = z.infer<typeof resolveChangeSetSchema>
-
-/** The body of `409 change_set_conflict`, under `error.details`. */
-export type ChangeSetConflictDetails = { conflicts: ChangeSetConflict[] }
 
 // ── Earnings ───────────────────────────────────────────────────────────────
 /** How many months the earnings page charts. */

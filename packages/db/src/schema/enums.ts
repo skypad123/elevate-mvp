@@ -33,6 +33,7 @@ export const invitationStatusEnum = pgEnum('invitation_status', [
   'revoked',
   'expired',
 ])
+/** `approved` is a draft copy that was published; the word is from when edits were approved. */
 export const changeSetStatusEnum = pgEnum('change_set_status', ['open', 'approved', 'discarded'])
 /** The legal forms a company can have. */
 export const entityTypeEnum = pgEnum('entity_type', ['private_limited', 'llp'])
@@ -52,6 +53,7 @@ export const courseStatusEnum = pgEnum('course_status', [
   'pending_review',
   'live',
   'rejected',
+  'archived',
 ])
 export const artefactTypeEnum = pgEnum('artefact_type', ['video', 'audio', 'text', 'quiz'])
 export const mediaKindEnum = pgEnum('media_kind', ['video', 'audio', 'image', 'document'])

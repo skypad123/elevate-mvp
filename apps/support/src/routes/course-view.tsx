@@ -39,7 +39,7 @@ import { useSupportCourse } from '../lib/queries'
 
 const ICON = { video: Film, audio: FileAudio, text: FileText, quiz: HelpCircle } as const
 
-/** One course, as its teacher wrote it: everything in it, and nothing to change. */
+/** One course, as its learners have it: everything in it, and nothing to change. */
 export function CourseView() {
   const { courseId = '' } = useParams()
   const query = useSupportCourse(courseId)
@@ -80,6 +80,17 @@ function CourseBody({ course }: { course: Course }) {
           </span>
         }
       />
+
+      {/* A course that was published and is not live now: who still has what is shown here. */}
+      {course.publishedAt && course.status !== 'live' ? (
+        <p
+          role="status"
+          className="mb-6 rounded-card border border-border-strong bg-surface-muted px-4 py-3 text-small text-ink"
+        >
+          This is the version published last, which enrolled learners still have. The course is off
+          its course site, and any changes its teacher is making are not shown here.
+        </p>
+      ) : null}
 
       <WithAside
         aside={

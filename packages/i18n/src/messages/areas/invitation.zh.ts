@@ -34,6 +34,5 @@ export const invitationZh = {
 
   'invitation.toast.joined.manager': '您已以管理员身份加入 {profile}',
   'invitation.toast.joined.writer': '您已以撰稿人身份加入 {profile}',
-  'invitation.toast.joined.writer.note':
-    '您对已上线课程所做的修改，需经所有者或管理员批准后学员才能看到。',
+  'invitation.toast.joined.writer.note': '您可以编辑任何处于草稿状态的课程，由所有者或管理员发布。',
 } satisfies Record<keyof typeof invitationEn, string>

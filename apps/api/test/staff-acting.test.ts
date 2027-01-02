@@ -141,9 +141,11 @@ describe('staff acting in Teach', () => {
     expect(course?.priceCents).toBe(5000)
   })
 
-  it('lets staff edit a live course and the profile itself', async () => {
+  it('lets staff edit a draft and the profile itself, and not take a live course down', async () => {
     const live = await t.createCourse(profileId, { status: 'live', title: 'Live course' })
-    const fixed = await t.api('PATCH', teach(`/artefacts/${live.textArtefactId}`), {
+    const down = await t.api('POST', teach(`/courses/${live.courseId}/unpublish`), { token: staff })
+    expect(down.status).toBe(403)
+    const fixed = await t.api('PATCH', teach(`/artefacts/${fixture.textArtefactId}`), {
       token: staff,
       body: { title: 'Read this (typo fixed)' },
     })

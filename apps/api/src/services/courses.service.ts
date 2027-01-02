@@ -2,8 +2,8 @@ import {
   ANALYTICS_EVENTS,
   type ArtefactView,
   allowedStarts,
-  type Capability,
   type CoursePreviewView,
+  type CourseStatus,
   type CourseSummary,
   type CourseView,
   type CreateCourse,
@@ -22,67 +22,80 @@ import {
   validateDag,
   withSuffix,
 } from '@elevate/core'
-import { schema as s } from '@elevate/db'
-import { and, eq, exists, isNull, or, type SQL, sql } from 'drizzle-orm'
+import { type DraftDetails, schema as s } from '@elevate/db'
+import { and, eq, exists, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
-import { teachingName } from '../lib/account-settings'
 import { errors } from '../lib/errors'
 import { isPayable } from '../lib/payout'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit, trackEvent } from './audit.service'
-import { ChangeSetsService } from './change-sets.service'
 import { recordPlannedLessonDeleted } from './class-plan.service'
+import {
+  applyDraft,
+  type DraftCopy,
+  type DraftTx,
+  findDraft,
+  openDraft,
+} from './course-drafts.service'
 import { CoursePreviewService, isUsableVideo, videosOf } from './course-preview.service'
 import { MediaService } from './media.service'
 import { ownerAndManagerEmails } from './recipients'
 import type { Tx } from './seat-refunds.service'
 import { profileSiteUrl } from './sites.service'
 
-/** Any one of these lets an actor change course content; which one applies depends on the course. */
-const CONTENT_CAPABILITIES: Capability[] = [
-  'course.editDraft',
-  'course.editLive',
-  'course.proposeLiveEdit',
-]
-
 type CourseRow = typeof s.courses.$inferSelect
 type LessonRow = typeof s.lessons.$inferSelect
 type ArtefactRow = typeof s.artefacts.$inferSelect
 type MediaRow = typeof s.mediaAssets.$inferSelect
 
-/** What the preview rule reads of a course's live lessons, in learner order. */
+/** What the preview rule reads of a course's lessons, in learner order. */
 type PreviewLesson = {
   title: string
   artefacts: Array<{ type: ArtefactRow['type']; title: string; media: MediaRow | null }>
 }
 
 /**
- * Which rows an edit reaches: the live rows (`null`), or the draft rows of a change set. Every
- * read and write inside an edit is limited to one of the two, so a draft and its live row are
- * never mixed.
+ * Which rows an edit reaches: the course's own rows (`null`), or the draft copy of a course that
+ * was published before. Every read and write inside an edit is limited to one of the two.
  */
 type Scope = string | null
 
 const inScope = (column: typeof s.lessons.changeSetId, scope: Scope) =>
   scope === null ? isNull(column) : eq(column, scope)
+const scopeFilter = (scope: Scope) =>
+  scope === null ? { changeSetId: { isNull: true as const } } : { changeSetId: scope }
+
+/** An edit under way: the course's row is locked, and it is a draft. */
+type Edit = {
+  tx: DraftTx
+  course: CourseRow
+  scope: Scope
+  copy: DraftCopy | null
+}
+
+/** The course as its draft has it: the details changed in the copy, over the published ones. */
+const withDetails = <T extends CourseRow>(course: T, copy: DraftCopy | null): T =>
+  copy ? { ...course, ...copy.details } : course
 
 /**
- * The course builder: reads and edits of course content for Teach, and the read Support uses to
- * preview a course.
+ * The course builder: reads and edits of course content for Teach, the moves between draft, live
+ * and archived, and the read Support uses to look at a course.
  *
- * This file and `change-sets.service.ts` are the only two that touch the `lessons`, `artefacts`,
- * `quizzes` and `lesson_prerequisites` tables directly. Those tables hold a writer's draft rows
- * beside the live ones, so everything learner-facing reads the live views through `learnerDb`
+ * Only a draft can be edited (ADR 021). Every edit runs through `editing`, which locks the course's
+ * row and refuses a live or archived one, so an edit can never land on a course that was published
+ * a moment before.
+ *
+ * This file and `course-drafts.service.ts` are the only two that touch the `lessons`, `artefacts`,
+ * `quizzes` and `lesson_prerequisites` tables directly. Those tables hold the draft rows of a course
+ * beside its published ones, so everything learner-facing reads the live views through `learnerDb`
  * instead (`schema-guard.test.ts` enforces this).
  */
 export class CoursesService {
   private readonly media: MediaService
-  private readonly changeSets: ChangeSetsService
   private readonly previews: CoursePreviewService
   constructor(private readonly deps: Deps) {
     this.media = new MediaService(deps)
-    this.changeSets = new ChangeSetsService(deps)
     this.previews = new CoursePreviewService(deps)
   }
 
@@ -93,39 +106,40 @@ export class CoursesService {
    *
    * - `profileId`: the course must belong to that profile; another profile's course is reported
    *   as not found.
-   * - `draft`: show the open change set's rows in place of the live ones. With no open change
-   *   set there is nothing else to show, and the live rows are returned.
+   * - `published`: the rows that learners have, even while the course is a draft again. Without it,
+   *   the version its teachers work on.
+   * - `tx`: the transaction to read in, when the caller holds one.
    *
    * This is the one place where a filter in code, not a view, keeps drafts out of a read: a draft
    * artefact always sits under a draft lesson, so choosing the lessons chooses the whole tree.
    */
   async loadCourseView(
     courseId: string,
-    options: { profileId?: string; draft?: boolean } = {},
+    options: { profileId?: string; published?: boolean; tx?: DraftTx } = {},
   ): Promise<CourseView> {
-    const { db } = this.deps
-    const course = await db.query.courses.findFirst({
+    const db = options.tx ?? this.deps.db
+    const row = await db.query.courses.findFirst({
       where: { id: courseId, ...(options.profileId ? { profileId: options.profileId } : {}) },
       with: {
         thumbnail: true,
         profile: { with: { owner: true, payoutAccount: true } },
-        changeSets: { where: { status: 'open' }, with: { opener: true } },
       },
     })
-    if (!course) throw errors.notFound('Course')
-    const open = course.changeSets[0] ?? null
-    const scope: Scope = options.draft && open ? open.id : null
+    if (!row) throw errors.notFound('Course')
+    const copy = options.published || row.status === 'live' ? null : await findDraft(db, courseId)
+    const course = withDetails(row, copy)
+    const cover =
+      course.thumbnailMediaId === row.thumbnailMediaId
+        ? row.thumbnail
+        : course.thumbnailMediaId
+          ? await db.query.mediaAssets.findFirst({ where: { id: course.thumbnailMediaId } })
+          : null
     const lessonRows = await db.query.lessons.findMany({
-      where: {
-        courseId,
-        removed: false,
-        ...(scope ? { changeSetId: scope } : { changeSetId: { isNull: true } }),
-      },
+      where: { courseId, ...scopeFilter(copy?.id ?? null) },
       orderBy: { position: 'asc', createdAt: 'asc' },
       with: {
         prerequisites: true,
         artefacts: {
-          where: { removed: false },
           orderBy: { position: 'asc', createdAt: 'asc' },
           with: { media: true, quiz: true },
         },
@@ -161,26 +175,10 @@ export class CoursesService {
       })
     }
 
-    // The preview rule always reads the live rows. The draft view holds a change set's rows, so
-    // it loads the live ones once more.
-    const liveForPreview: PreviewLesson[] = scope
-      ? await db.query.lessons.findMany({
-          where: { courseId, changeSetId: { isNull: true } },
-          orderBy: { position: 'asc', createdAt: 'asc' },
-          columns: { title: true },
-          with: {
-            artefacts: {
-              orderBy: { position: 'asc', createdAt: 'asc' },
-              columns: { type: true, title: true },
-              with: { media: true },
-            },
-          },
-        })
-      : lessonRows
-    const preview = await this.previewView(course, liveForPreview)
+    const preview = await this.previewView(course, lessonRows)
 
     const payable = isPayable(course.profile.payoutAccount)
-    const thumbnail = course.thumbnail ? await this.media.toView(course.thumbnail) : null
+    const thumbnail = cover ? await this.media.toView(cover) : null
     const checklist = validateCourseForPublishing({
       title: course.title,
       summary: course.summary,
@@ -224,14 +222,6 @@ export class CoursesService {
         ownerEmail: course.profile.owner.email,
         payable,
       },
-      viewing: scope ? 'draft' : 'live',
-      changeSet: open
-        ? {
-            id: open.id,
-            openedBy: open.opener ? teachingName(open.opener) : null,
-            openedAt: open.openedAt.toISOString(),
-          }
-        : null,
       lessons,
       checklist,
       enrolCount: course.enrolCount,
@@ -241,7 +231,7 @@ export class CoursesService {
     }
   }
 
-  /** The course view's `preview`, from the course row and its live lessons in learner order. */
+  /** The course view's `preview`, from the course and its lessons in learner order. */
   private async previewView(
     course: CourseRow,
     lessons: readonly PreviewLesson[],
@@ -299,14 +289,19 @@ export class CoursesService {
     }
   }
 
-  /** Support's read of a course: any profile's, with no actor. Always the live rows. */
+  /** Support's read of a course: any profile's, with no actor. Always what its learners have. */
   async loadForSupport(courseId: string): Promise<CourseView> {
-    return this.loadCourseView(courseId)
+    return this.loadCourseView(courseId, { published: true })
   }
 
-  /** Lists courses, optionally narrowed to one status and/or one profile. */
+  /**
+   * Lists courses, optionally narrowed to one status and/or one profile. As with
+   * `loadCourseView`, `drafts` lists an unpublished course as its teachers have it now, and without
+   * it a course is listed as its learners have it.
+   */
   async listSummaries(
-    filter: { status?: CourseRow['status']; profileId?: string } = {},
+    filter: { status?: CourseStatus; profileId?: string } = {},
+    options: { drafts?: boolean } = {},
   ): Promise<CourseSummary[]> {
     const { db } = this.deps
     const rows = await db.query.courses.findMany({
@@ -319,16 +314,36 @@ export class CoursesService {
         thumbnail: true,
         profile: { with: { owner: true } },
         lessons: {
-          where: { changeSetId: { isNull: true } },
           with: { artefacts: { columns: { id: true } } },
-          columns: { id: true },
+          columns: { id: true, changeSetId: true },
         },
-        changeSets: { where: { status: 'open' }, columns: { id: true } },
+        changeSets: { where: { status: 'open' } },
       },
       orderBy: { updatedAt: 'desc' },
     })
+    const listed = rows.map((row) => {
+      const copy = options.drafts && row.status !== 'live' ? (row.changeSets[0] ?? null) : null
+      return {
+        course: withDetails(row, copy),
+        lessons: row.lessons.filter((l) => l.changeSetId === (copy?.id ?? null)),
+      }
+    })
+    // The pictures that drafts have changed.
+    const changed = listed.flatMap(({ course }) =>
+      course.thumbnailMediaId && course.thumbnailMediaId !== course.thumbnail?.id
+        ? [course.thumbnailMediaId]
+        : [],
+    )
+    const covers = new Map(
+      changed.length
+        ? (await db.query.mediaAssets.findMany({ where: { id: { in: changed } } })).map(
+            (asset) => [asset.id, asset] as const,
+          )
+        : [],
+    )
     const out: CourseSummary[] = []
-    for (const c of rows) {
+    for (const { course: c, lessons } of listed) {
+      const cover = c.thumbnailMediaId ? (covers.get(c.thumbnailMediaId) ?? c.thumbnail) : null
       out.push({
         id: c.id,
         slug: c.slug,
@@ -336,14 +351,14 @@ export class CoursesService {
         category: c.category,
         status: c.status,
         priceCents: c.priceCents,
-        thumbnailUrl: await this.media.publicUrl(c.thumbnail),
-        lessonCount: c.lessons.length,
-        artefactCount: c.lessons.reduce((n, l) => n + l.artefacts.length, 0),
+        thumbnailUrl: await this.media.publicUrl(cover),
+        lessonCount: lessons.length,
+        artefactCount: lessons.reduce((n, l) => n + l.artefacts.length, 0),
         enrolCount: c.enrolCount,
         profileId: c.profileId,
         profileName: c.profile.displayName,
         ownerEmail: c.profile.owner.email,
-        pendingChanges: c.changeSets.length > 0,
+        publishedAt: c.publishedAt?.toISOString() ?? null,
         updatedAt: c.updatedAt.toISOString(),
       })
     }
@@ -355,43 +370,13 @@ export class CoursesService {
   // Every function here takes the actor that `requireProfile` resolved. Each lookup filters by the
   // actor's profile in the same query that loads the row, so a course, lesson or artefact of
   // another profile is simply not found.
-  //
-  // A content edit (lessons, artefacts, quizzes, prerequisites) first works out its scope: the
-  // live rows, or the draft rows of the course's change set. Owners, managers and staff edit a
-  // live course's live rows. A writer cannot, so their edit goes to the draft rows, and the first
-  // one opens the change set. Course details and price are not part of a change set.
 
   async listForProfile(actor: ProfileActor): Promise<CourseSummary[]> {
-    return this.listSummaries({ profileId: actor.profileId })
+    return this.listSummaries({ profileId: actor.profileId }, { drafts: true })
   }
 
-  /** `draft` asks for the open change set's rows; see `loadCourseView`. */
-  async view(
-    actor: ProfileActor,
-    courseId: string,
-    options: { draft?: boolean } = {},
-  ): Promise<CourseView> {
-    return this.loadCourseView(courseId, { profileId: actor.profileId, draft: options.draft })
-  }
-
-  /** Refuses early when the actor cannot change course content on any course. */
-  private assertCanEditContent(actor: ProfileActor): void {
-    if (!CONTENT_CAPABILITIES.some((capability) => can(actor, capability))) throw errors.forbidden()
-  }
-
-  /**
-   * The rows this actor's content edit reaches on this course. An actor who may not edit a live
-   * course directly, but may propose edits to it, gets the course's change set, opened here if
-   * the course has none.
-   */
-  private async editScope(actor: ProfileActor, course: CourseRow): Promise<Scope> {
-    if (course.status !== 'live') {
-      if (!can(actor, 'course.editDraft')) throw errors.forbidden()
-      return null
-    }
-    if (can(actor, 'course.editLive')) return null
-    if (!can(actor, 'course.proposeLiveEdit')) throw errors.forbidden()
-    return (await this.changeSets.openFor(course, actor.userId)).id
+  async view(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    return this.loadCourseView(courseId, { profileId: actor.profileId })
   }
 
   private async profileCourse(actor: ProfileActor, courseId: string): Promise<CourseRow> {
@@ -402,81 +387,104 @@ export class CoursesService {
     return course
   }
 
-  private async courseForEdit(
+  /** Locks the course's row, which is found through the actor's profile. */
+  private async lockCourse(tx: DraftTx, actor: ProfileActor, courseId: string): Promise<CourseRow> {
+    const [course] = await tx
+      .select()
+      .from(s.courses)
+      .where(and(eq(s.courses.id, courseId), eq(s.courses.profileId, actor.profileId)))
+      .for('update')
+    if (!course) throw errors.notFound('Course')
+    return course
+  }
+
+  /**
+   * Runs one edit of a draft, in a transaction that holds the course's row. Publishing, unpublishing
+   * and archiving hold it too, so the course cannot change state while the edit is made. Inside,
+   * only `tx` may be used.
+   */
+  private async editing(
     actor: ProfileActor,
     courseId: string,
-  ): Promise<{ course: CourseRow; scope: Scope }> {
-    this.assertCanEditContent(actor)
-    const course = await this.profileCourse(actor, courseId)
-    return { course, scope: await this.editScope(actor, course) }
+    edit: (e: Edit) => Promise<void>,
+  ): Promise<CourseView> {
+    if (!can(actor, 'course.editDraft')) throw errors.forbidden()
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      if (course.status === 'live')
+        throw errors.conflict('course_live', 'This course is live. Unpublish it before you edit it')
+      if (course.status === 'archived')
+        throw errors.conflict(
+          'course_archived',
+          'This course is archived. Restore it before you edit it',
+        )
+      // A course that was published before always has its copy by now; if not, it gets one here
+      // rather than an edit of what its learners have.
+      const copy = course.publishedAt
+        ? ((await findDraft(tx, course.id)) ??
+          (await openDraft(tx, course, actor.userId, this.deps.now())))
+        : null
+      await edit({ tx, course, copy, scope: copy?.id ?? null })
+    })
+    return this.loadCourseView(courseId)
   }
 
-  /**
-   * The lesson an edit applies to. With a draft scope the caller may name the live lesson or its
-   * draft copy, and gets the copy either way. With the live scope a draft's ID finds nothing.
-   */
-  private async lessonForEdit(
+  /** As `editing`, for a lesson of the version being edited. */
+  private async editingLesson(
     actor: ProfileActor,
     lessonId: string,
-  ): Promise<{ lesson: LessonRow; course: CourseRow; scope: Scope }> {
-    this.assertCanEditContent(actor)
-    const { db } = this.deps
-    const found = await db.query.lessons.findFirst({
+    edit: (e: Edit & { lesson: LessonRow }) => Promise<void>,
+  ): Promise<CourseView> {
+    if (!can(actor, 'course.editDraft')) throw errors.forbidden()
+    const found = await this.deps.db.query.lessons.findFirst({
       where: { id: lessonId, course: { profileId: actor.profileId } },
-      with: { course: true },
+      columns: { courseId: true },
     })
     if (!found) throw errors.notFound('Lesson')
-    const { course, ...row } = found
-    const scope = await this.editScope(actor, course)
-    let lesson: LessonRow | undefined
-    if (row.changeSetId === scope) lesson = row
-    else if (scope !== null && row.changeSetId === null) {
-      lesson = await db.query.lessons.findFirst({ where: { changeSetId: scope, sourceId: row.id } })
-    }
-    if (!lesson || lesson.removed) throw errors.notFound('Lesson')
-    return { lesson, course, scope }
+    return this.editing(actor, found.courseId, async (e) => {
+      const lesson = await e.tx.query.lessons.findFirst({
+        where: { id: lessonId, ...scopeFilter(e.scope) },
+      })
+      if (!lesson) throw errors.notFound('Lesson')
+      await edit({ ...e, lesson })
+    })
   }
 
-  /** As `lessonForEdit`, for an artefact. An artefact under a removed lesson is gone too. */
-  private async artefactForEdit(
+  /** As `editing`, for an artefact of the version being edited. */
+  private async editingArtefact(
     actor: ProfileActor,
     artefactId: string,
-  ): Promise<{ artefact: ArtefactRow; course: CourseRow; scope: Scope }> {
-    this.assertCanEditContent(actor)
-    const { db } = this.deps
-    const found = await db.query.artefacts.findFirst({
+    edit: (e: Edit & { artefact: ArtefactRow }) => Promise<void>,
+  ): Promise<CourseView> {
+    if (!can(actor, 'course.editDraft')) throw errors.forbidden()
+    const found = await this.deps.db.query.artefacts.findFirst({
       where: { id: artefactId, lesson: { course: { profileId: actor.profileId } } },
-      with: { lesson: { with: { course: true } } },
+      columns: { id: true },
+      with: { lesson: { columns: { courseId: true } } },
     })
-    if (!found) throw errors.notFound('Artefact')
-    const { lesson: parent, ...row } = found
-    const scope = await this.editScope(actor, parent.course)
-    let artefact: ArtefactRow | undefined
-    if (row.changeSetId === scope) artefact = row
-    else if (scope !== null && row.changeSetId === null) {
-      artefact = await db.query.artefacts.findFirst({
-        where: { changeSetId: scope, sourceId: row.id },
+    if (!found?.lesson) throw errors.notFound('Artefact')
+    return this.editing(actor, found.lesson.courseId, async (e) => {
+      const artefact = await e.tx.query.artefacts.findFirst({
+        where: { id: artefactId, ...scopeFilter(e.scope) },
       })
-    }
-    if (!artefact || artefact.removed) throw errors.notFound('Artefact')
-    if (artefact.lessonId !== parent.id) {
-      const lesson = await db.query.lessons.findFirst({
-        where: { id: artefact.lessonId },
-        columns: { removed: true },
-      })
-      if (!lesson || lesson.removed) throw errors.notFound('Artefact')
-    } else if (parent.removed) throw errors.notFound('Artefact')
-    return { artefact, course: parent.course, scope }
+      if (!artefact) throw errors.notFound('Artefact')
+      await edit({ ...e, artefact })
+    })
   }
 
-  /**
-   * The course after an edit, showing the rows the edit was made to. Every content edit finishes
-   * here. A direct edit (the live scope) may have removed the video a hover-preview clip was cut
-   * from, so it deletes that clip; nothing checks again when the catalog is read (ADR 011).
-   */
-  private async edited(courseId: string, scope: Scope): Promise<CourseView> {
-    if (scope === null) await this.previews.retireIfVideoGone(courseId)
-    return this.loadCourseView(courseId, { draft: scope !== null })
+  /** Saves details of the course: in its copy, if its learners have a published version. */
+  private async saveDetails({ tx, course, copy }: Edit, values: DraftDetails): Promise<void> {
+    if (Object.keys(values).length === 0) return
+    if (!copy) {
+      await tx.update(s.courses).set(values).where(eq(s.courses.id, course.id))
+      return
+    }
+    await tx
+      .update(s.courseChangeSets)
+      .set({ details: { ...copy.details, ...values } })
+      .where(eq(s.courseChangeSets.id, copy.id))
+    await tx.update(s.courses).set({ updatedAt: new Date() }).where(eq(s.courses.id, course.id))
   }
 
   private async uniqueSlug(title: string): Promise<string> {
@@ -508,68 +516,50 @@ export class CoursesService {
 
   /**
    * Course details: title, summary, description, category, thumbnail and the hover-preview
-   * setting. Price is not among them (see `setPrice`), and they are not part of a change set: on
-   * a live course they need `course.editLive`, which a writer does not have.
+   * setting. Price is not among them (see `setPrice`).
    */
   async update(actor: ProfileActor, courseId: string, patch: UpdateCourse): Promise<CourseView> {
-    this.assertCanEditContent(actor)
-    const course = await this.profileCourse(actor, courseId)
-    if (!can(actor, course.status === 'live' ? 'course.editLive' : 'course.editDraft')) {
-      throw errors.forbidden()
+    // The files are looked up first: inside the transaction only `tx` may be used.
+    if (!can(actor, 'course.editDraft')) throw errors.forbidden()
+    await this.profileCourse(actor, courseId)
+    if (patch.thumbnailMediaId) {
+      await this.media.getProfileAsset(actor.profileId, patch.thumbnailMediaId, {
+        ready: true,
+        kind: 'image',
+      })
     }
-    const values: Partial<typeof s.courses.$inferInsert> = {}
-    if (patch.title !== undefined) values.title = patch.title
-    if (patch.summary !== undefined) values.summary = patch.summary
-    if (patch.descriptionJson !== undefined) values.descriptionJson = patch.descriptionJson
-    if (patch.category !== undefined) values.category = patch.category
-    if (patch.thumbnailMediaId !== undefined) {
-      if (patch.thumbnailMediaId) {
-        await this.media.getProfileAsset(actor.profileId, patch.thumbnailMediaId, {
-          ready: true,
-          kind: 'image',
-        })
-      }
-      values.thumbnailMediaId = patch.thumbnailMediaId
-    }
-    if (patch.title && patch.title !== course.title && course.status !== 'live')
-      values.slug = await this.uniqueSlug(patch.title)
-    const previewAsked =
-      patch.previewEnabled !== undefined ||
-      patch.previewMediaId !== undefined ||
-      patch.previewStartSeconds !== undefined
-    Object.assign(values, await this.previewValues(actor, course, patch))
-    if (Object.keys(values).length)
-      await this.deps.db.update(s.courses).set(values).where(eq(s.courses.id, courseId))
-    const before = {
-      enabled: course.previewEnabled,
-      mediaId: course.previewMediaId,
-      startSeconds: course.previewStartSeconds,
-    }
-    const after = {
-      enabled: values.previewEnabled ?? before.enabled,
-      mediaId: values.previewMediaId !== undefined ? values.previewMediaId : before.mediaId,
-      startSeconds:
-        values.previewStartSeconds !== undefined ? values.previewStartSeconds : before.startSeconds,
-    }
-    if (
-      after.enabled !== before.enabled ||
-      after.mediaId !== before.mediaId ||
-      after.startSeconds !== before.startSeconds
-    ) {
-      // Written before the wait for Mux, so a crash during it can't leave a change unrecorded.
+    if (patch.previewMediaId && patch.previewEnabled !== false)
+      await this.media.getProfileAsset(actor.profileId, patch.previewMediaId, { kind: 'video' })
+    const slug = patch.title ? await this.uniqueSlug(patch.title) : null
+    const change: { preview: { from: PreviewChoice; to: PreviewChoice } | null } = { preview: null }
+    const view = await this.editing(actor, courseId, async (e) => {
+      const course = withDetails(e.course, e.copy)
+      const values: DraftDetails = {}
+      if (patch.title !== undefined) values.title = patch.title
+      if (patch.summary !== undefined) values.summary = patch.summary
+      if (patch.descriptionJson !== undefined) values.descriptionJson = patch.descriptionJson
+      if (patch.category !== undefined) values.category = patch.category
+      if (patch.thumbnailMediaId !== undefined) values.thumbnailMediaId = patch.thumbnailMediaId
+      const preview = await this.previewValues(e, course, patch)
+      await this.saveDetails(e, { ...values, ...preview })
+      // The address follows the title until the course is published, and stays from then on.
+      if (slug && patch.title !== course.title && !e.course.publishedAt)
+        await e.tx.update(s.courses).set({ slug }).where(eq(s.courses.id, courseId))
+      const from = previewChoice(course)
+      const to = previewChoice({ ...course, ...preview })
+      if (Object.keys(preview).length) change.preview = { from, to }
+    })
+    if (change.preview) {
       await recordAudit(this.deps, {
         actorId: actor.userId,
         action: 'course.preview',
         entityType: 'course',
         entityId: courseId,
         profileId: actor.profileId,
-        metadata: { from: before, to: after },
+        metadata: change.preview,
       })
     }
-    // Any preview field asks for a new attempt, changed or not: this is how "Make clip" works. A
-    // failed refresh does not fail the save; the view says the clip is not up to date.
-    if (previewAsked) await this.previews.refresh(courseId)
-    return this.loadCourseView(courseId)
+    return view
   }
 
   /**
@@ -579,27 +569,25 @@ export class CoursesService {
    *   left the course is not refused.
    */
   private async previewValues(
-    actor: ProfileActor,
+    { tx, scope }: Edit,
     course: CourseRow,
     patch: UpdateCourse,
-  ): Promise<Partial<typeof s.courses.$inferInsert>> {
+  ): Promise<DraftDetails> {
     if (patch.previewEnabled === false) {
       return course.previewEnabled ? { previewEnabled: false } : {}
     }
-    const values: Partial<typeof s.courses.$inferInsert> = {}
+    const values: DraftDetails = {}
     if (patch.previewEnabled === true && !course.previewEnabled) values.previewEnabled = true
     if (patch.previewMediaId !== undefined && patch.previewMediaId !== course.previewMediaId) {
       if (patch.previewMediaId) {
-        await this.media.getProfileAsset(actor.profileId, patch.previewMediaId, { kind: 'video' })
-        const [onCourse] = await this.deps.db
+        const [onCourse] = await tx
           .select({ id: s.artefacts.id })
           .from(s.artefacts)
           .innerJoin(s.lessons, eq(s.lessons.id, s.artefacts.lessonId))
           .where(
             and(
               eq(s.lessons.courseId, course.id),
-              isNull(s.lessons.changeSetId),
-              isNull(s.artefacts.changeSetId),
+              inScope(s.lessons.changeSetId, scope),
               eq(s.artefacts.type, 'video'),
               eq(s.artefacts.mediaAssetId, patch.previewMediaId),
             ),
@@ -623,21 +611,32 @@ export class CoursesService {
     return values
   }
 
+  /**
+   * "Make clip" on a live course whose clip is not up to date, because Mux failed when it was
+   * published. It changes nothing about the course. The route requires `course.publish`.
+   */
+  async makePreview(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    const course = await this.profileCourse(actor, courseId)
+    if (course.status !== 'live') throw notLive()
+    await this.previews.refresh(courseId)
+    return this.loadCourseView(courseId)
+  }
+
   /** The route requires `course.setPrice`; a price change is always written to the audit log. */
   async setPrice(actor: ProfileActor, courseId: string, priceCents: number): Promise<CourseView> {
-    const course = await this.profileCourse(actor, courseId)
-    if (priceCents !== course.priceCents) {
-      await this.deps.db.update(s.courses).set({ priceCents }).where(eq(s.courses.id, courseId))
-      await recordAudit(this.deps, {
+    return this.editing(actor, courseId, async (e) => {
+      const from = withDetails(e.course, e.copy).priceCents
+      if (priceCents === from) return
+      await this.saveDetails(e, { priceCents })
+      await e.tx.insert(s.auditLog).values({
         actorId: actor.userId,
         action: 'course.price',
         entityType: 'course',
         entityId: courseId,
         profileId: actor.profileId,
-        metadata: { from: course.priceCents, to: priceCents },
+        metadata: { from, to: priceCents },
       })
-    }
-    return this.loadCourseView(courseId)
+    })
   }
 
   async remove(actor: ProfileActor, courseId: string): Promise<void> {
@@ -653,64 +652,127 @@ export class CoursesService {
     await this.deps.db.delete(s.courses).where(eq(s.courses.id, courseId))
   }
 
+  // ── draft, live, archived ─────────────────────────────────────────────────
+  //
+  // The teacher makes every move on their own (ADR 017, ADR 021), and each one is in the audit log.
+  // None of them touches an enrolment: whoever has the course keeps it, as it was last published.
+
   /**
-   * Puts a draft on the course site. The teacher does this on their own, and nobody reviews the
-   * course (ADR 017): the checklist is the only condition. There is no way back from live.
+   * Puts a draft on the course site. The checklist is the only condition. For a course that was
+   * published before, this is the moment its learners get what changed.
    */
   async publish(actor: ProfileActor, courseId: string): Promise<CourseView> {
     const { db, mailer } = this.deps
-    const course = await this.profileCourse(actor, courseId)
-    const alreadyLive = errors.conflict('already_live', 'This course is already live')
-    if (course.status === 'live') throw alreadyLive
-    const view = await this.loadCourseView(courseId)
-    if (!view.checklist.ok)
-      throw errors.unprocessable(
-        'not_ready',
-        'Fix the checklist before publishing',
-        view.checklist.problems,
-      )
-    // Two presses at once: the second finds the course live and sends nothing again.
-    const [published] = await db
-      .update(s.courses)
-      .set({ status: 'live', publishedAt: course.publishedAt ?? this.deps.now() })
-      .where(and(eq(s.courses.id, courseId), eq(s.courses.status, 'draft')))
-      .returning({ id: s.courses.id })
-    if (!published) throw alreadyLive
-    await recordAudit(this.deps, {
-      actorId: actor.userId,
-      action: 'course.publish',
-      entityType: 'course',
-      entityId: courseId,
-      profileId: actor.profileId,
-    })
-    await trackEvent(this.deps, {
-      userId: actor.userId,
-      name: ANALYTICS_EVENTS.coursePublished,
-      properties: { courseId, profileId: actor.profileId },
+    const now = this.deps.now()
+    const { first, view } = await db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      // Two presses at once: the second waits for the first, finds the course live, and sends
+      // nothing again.
+      if (course.status === 'live')
+        throw errors.conflict('already_live', 'This course is already live')
+      if (course.status === 'archived')
+        throw errors.conflict(
+          'course_archived',
+          'This course is archived. Restore it before you publish it',
+        )
+      const view = await this.loadCourseView(courseId, { tx })
+      if (!view.checklist.ok)
+        throw errors.unprocessable(
+          'not_ready',
+          'Fix the checklist before publishing',
+          view.checklist.problems,
+        )
+      const copy = await findDraft(tx, courseId)
+      const details = copy ? await applyDraft(tx, course, copy, actor.userId, now) : {}
+      await tx
+        .update(s.courses)
+        .set({ ...details, status: 'live', publishedAt: course.publishedAt ?? now })
+        .where(eq(s.courses.id, courseId))
+      await recordMove(tx, actor, courseId, 'course.publish')
+      return { first: course.publishedAt === null, view }
     })
     // After the audit row, so a crash while waiting on Mux can't leave a publication unrecorded;
     // before the emails, which are awaited without a catch. `refresh` never throws.
     const preview = await this.previews.refresh(courseId)
-    const site = await profileSiteUrl(this.deps, course.profileId)
-    // The owner and the managers hear of it, whoever of them pressed the button.
-    for (const to of await ownerAndManagerEmails(this.deps, course.profileId)) {
-      await mailer.send(
-        simpleEmail({
-          to,
-          title: `"${course.title}" is live on Elevate`,
-          paragraphs: [
-            `The course is now on ${view.profile.displayName}'s course site, and learners can enrol.`,
-            'Share the course page to start enrolments. Earnings appear in Elevate Teach as learners pay.',
-            ...(preview === 'made'
-              ? [
-                  "Its course card shows a short silent preview of your course's video when a visitor rests the mouse on it. You can change the preview or turn it off in Elevate Teach, under the course's Details tab.",
-                ]
-              : []),
-          ],
-          cta: { href: `${site}/course/${course.slug}`, label: 'View course page' },
-        }),
-      )
+    // A course that comes back with changes is not news to the people who run it.
+    if (first) {
+      await trackEvent(this.deps, {
+        userId: actor.userId,
+        name: ANALYTICS_EVENTS.coursePublished,
+        properties: { courseId, profileId: actor.profileId },
+      })
+      const site = await profileSiteUrl(this.deps, actor.profileId)
+      // The owner and the managers hear of it, whoever of them pressed the button.
+      for (const to of await ownerAndManagerEmails(this.deps, actor.profileId)) {
+        await mailer.send(
+          simpleEmail({
+            to,
+            title: `"${view.title}" is live on Elevate`,
+            paragraphs: [
+              `The course is now on ${view.profile.displayName}'s course site, and learners can enrol.`,
+              'Share the course page to start enrolments. Earnings appear in Elevate Teach as learners pay.',
+              ...(preview === 'made'
+                ? [
+                    "Its course card shows a short silent preview of your course's video when a visitor rests the mouse on it. To change the preview or turn it off, unpublish the course in Elevate Teach and open its Details tab.",
+                  ]
+                : []),
+            ],
+            cta: { href: `${site}/course/${view.slug}`, label: 'View course page' },
+          }),
+        )
+      }
     }
+    return this.loadCourseView(courseId)
+  }
+
+  /**
+   * Takes a live course off the course site, back to draft, so that it can be edited. Its learners
+   * keep the published version while the teacher works on a copy of it.
+   */
+  async unpublish(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      if (course.status !== 'live') throw notLive()
+      await openDraft(tx, course, actor.userId, this.deps.now())
+      await tx.update(s.courses).set({ status: 'draft' }).where(eq(s.courses.id, courseId))
+      await recordMove(tx, actor, courseId, 'course.unpublish')
+    })
+    return this.loadCourseView(courseId)
+  }
+
+  /**
+   * Puts a course away, from live or from draft. It leaves the course site and the list of courses,
+   * and keeps any draft it had. Its public clip is deleted, because the course is no longer shown
+   * to anyone who has not enrolled.
+   */
+  async archive(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      if (course.status === 'archived')
+        throw errors.conflict('course_archived', 'This course is already archived')
+      await tx.update(s.courses).set({ status: 'archived' }).where(eq(s.courses.id, courseId))
+      await recordMove(tx, actor, courseId, 'course.archive', { from: course.status })
+    })
+    await this.previews.remove(courseId)
+    return this.loadCourseView(courseId)
+  }
+
+  /** Takes an archived course back to draft. It is never put straight back on sale. */
+  async restore(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      if (course.status !== 'archived')
+        throw errors.conflict('not_archived', 'This course is not archived')
+      // Archived while live, it has no copy yet.
+      if (course.publishedAt && !(await findDraft(tx, courseId)))
+        await openDraft(tx, course, actor.userId, this.deps.now())
+      await tx.update(s.courses).set({ status: 'draft' }).where(eq(s.courses.id, courseId))
+      await recordMove(tx, actor, courseId, 'course.restore')
+    })
     return this.loadCourseView(courseId)
   }
 
@@ -721,26 +783,21 @@ export class CoursesService {
     courseId: string,
     input: { title: string; summary?: string | null },
   ): Promise<CourseView> {
-    const { course, scope } = await this.courseForEdit(actor, courseId)
-    const { db } = this.deps
-    const [{ max }] = (await db
-      .select({ max: sql<number>`coalesce(max(${s.lessons.position}), -1)::int` })
-      .from(s.lessons)
-      .where(
-        and(
-          eq(s.lessons.courseId, course.id),
-          inScope(s.lessons.changeSetId, scope),
-          eq(s.lessons.removed, false),
-        ),
-      )) as [{ max: number }]
-    await db.insert(s.lessons).values({
-      courseId: course.id,
-      title: input.title,
-      summary: input.summary ?? null,
-      position: max + 1,
-      changeSetId: scope,
+    return this.editing(actor, courseId, async ({ tx, scope }) => {
+      const [{ max }] = (await tx
+        .select({ max: sql<number>`coalesce(max(${s.lessons.position}), -1)::int` })
+        .from(s.lessons)
+        .where(and(eq(s.lessons.courseId, courseId), inScope(s.lessons.changeSetId, scope)))) as [
+        { max: number },
+      ]
+      await tx.insert(s.lessons).values({
+        courseId,
+        title: input.title,
+        summary: input.summary ?? null,
+        position: max + 1,
+        changeSetId: scope,
+      })
     })
-    return this.edited(course.id, scope)
   }
 
   async updateLesson(
@@ -748,69 +805,43 @@ export class CoursesService {
     lessonId: string,
     patch: { title?: string; summary?: string | null },
   ): Promise<CourseView> {
-    const { lesson, course, scope } = await this.lessonForEdit(actor, lessonId)
-    await this.deps.db.update(s.lessons).set(patch).where(eq(s.lessons.id, lesson.id))
-    return this.edited(course.id, scope)
+    return this.editingLesson(actor, lessonId, async ({ tx, lesson }) => {
+      await tx.update(s.lessons).set(patch).where(eq(s.lessons.id, lesson.id))
+    })
   }
 
   async removeLesson(actor: ProfileActor, lessonId: string): Promise<CourseView> {
-    const { lesson, course, scope } = await this.lessonForEdit(actor, lessonId)
-    if (scope !== null && lesson.copiedFromLive) {
-      // The copy stays as a marker, so approval knows to delete the live lesson. Its links go
-      // now, in both directions, as they would with the lesson itself.
-      await this.deps.db.transaction(async (tx) => {
-        await tx.update(s.lessons).set({ removed: true }).where(eq(s.lessons.id, lesson.id))
-        await tx
-          .delete(s.lessonPrerequisites)
-          .where(
-            or(
-              eq(s.lessonPrerequisites.lessonId, lesson.id),
-              eq(s.lessonPrerequisites.prerequisiteLessonId, lesson.id),
-            ),
-          )
-      })
-    } else {
-      // A live lesson, or a draft the writer added: nothing else refers to it. A class that plans
-      // a live lesson gets an audit entry in the same transaction (D10); the database removes the
-      // plan rows. No class can plan a writer's draft.
-      await this.deps.db.transaction(async (tx) => {
-        if (scope === null) {
-          await recordPlannedLessonDeleted(tx as unknown as Tx, {
-            lessonId: lesson.id,
-            title: lesson.title,
-            actorId: actor.userId,
-            via: 'course_edit',
-          })
-        }
-        await tx.delete(s.lessons).where(eq(s.lessons.id, lesson.id))
-      })
-    }
-    return this.edited(course.id, scope)
+    return this.editingLesson(actor, lessonId, async ({ tx, lesson, scope }) => {
+      // A class can plan a lesson of a course that was never published, and gets an audit entry in
+      // the same transaction (D10); the database removes the plan rows. A lesson deleted from a
+      // copy gets its entry when the copy is published (`applyDraft`).
+      if (scope === null) {
+        await recordPlannedLessonDeleted(tx as unknown as Tx, {
+          lessonId: lesson.id,
+          title: lesson.title,
+          actorId: actor.userId,
+          via: 'course_edit',
+        })
+      }
+      await tx.delete(s.lessons).where(eq(s.lessons.id, lesson.id))
+    })
   }
 
   async reorderLessons(actor: ProfileActor, courseId: string, ids: string[]): Promise<CourseView> {
-    const { course, scope } = await this.courseForEdit(actor, courseId)
-    const { db } = this.deps
-    const existing = await db
-      .select({ id: s.lessons.id, sourceId: s.lessons.sourceId })
-      .from(s.lessons)
-      .where(
-        and(
-          eq(s.lessons.courseId, course.id),
-          inScope(s.lessons.changeSetId, scope),
-          eq(s.lessons.removed, false),
-        ),
+    return this.editing(actor, courseId, async ({ tx, scope }) => {
+      const existing = await tx
+        .select({ id: s.lessons.id })
+        .from(s.lessons)
+        .where(and(eq(s.lessons.courseId, courseId), inScope(s.lessons.changeSetId, scope)))
+      assertSameSet(
+        existing.map((l) => l.id),
+        ids,
+        'lessons',
       )
-    const order = toScope(existing, ids)
-    assertSameSet(
-      existing.map((l) => l.id),
-      order,
-      'lessons',
-    )
-    for (const [index, id] of order.entries()) {
-      await db.update(s.lessons).set({ position: index }).where(eq(s.lessons.id, id))
-    }
-    return this.edited(course.id, scope)
+      for (const [index, id] of ids.entries()) {
+        await tx.update(s.lessons).set({ position: index }).where(eq(s.lessons.id, id))
+      }
+    })
   }
 
   async setPrerequisites(
@@ -818,29 +849,23 @@ export class CoursesService {
     lessonId: string,
     prerequisiteIds: string[],
   ): Promise<CourseView> {
-    const { lesson, course, scope } = await this.lessonForEdit(actor, lessonId)
-    const { db } = this.deps
-    const courseLessons = await db.query.lessons.findMany({
-      where: {
-        courseId: course.id,
-        removed: false,
-        ...(scope ? { changeSetId: scope } : { changeSetId: { isNull: true } }),
-      },
-      with: { prerequisites: true },
-    })
-    const wanted = [...new Set(toScope(courseLessons, prerequisiteIds))]
-    const edges = courseLessons
-      .filter((l) => l.id !== lesson.id)
-      .flatMap((l) =>
-        l.prerequisites.map((p) => ({ lessonId: l.id, prerequisiteId: p.prerequisiteLessonId })),
-      )
-      .concat(wanted.map((prerequisiteId) => ({ lessonId: lesson.id, prerequisiteId })))
-    const result = validateDag(
-      courseLessons.map((l) => l.id),
-      edges,
-    )
-    if (!result.ok) throw errors.unprocessable('prerequisite_cycle', result.message, result)
-    await db.transaction(async (tx) => {
+    return this.editingLesson(actor, lessonId, async ({ tx, lesson, scope }) => {
+      const courseLessons = await tx
+        .select({ id: s.lessons.id })
+        .from(s.lessons)
+        .where(and(eq(s.lessons.courseId, lesson.courseId), inScope(s.lessons.changeSetId, scope)))
+      const lessonIds = courseLessons.map((l) => l.id)
+      const links = await tx
+        .select()
+        .from(s.lessonPrerequisites)
+        .where(inArray(s.lessonPrerequisites.lessonId, lessonIds))
+      const wanted = [...new Set(prerequisiteIds)]
+      const edges = links
+        .filter((link) => link.lessonId !== lesson.id)
+        .map((link) => ({ lessonId: link.lessonId, prerequisiteId: link.prerequisiteLessonId }))
+        .concat(wanted.map((prerequisiteId) => ({ lessonId: lesson.id, prerequisiteId })))
+      const result = validateDag(lessonIds, edges)
+      if (!result.ok) throw errors.unprocessable('prerequisite_cycle', result.message, result)
       await tx.delete(s.lessonPrerequisites).where(eq(s.lessonPrerequisites.lessonId, lesson.id))
       if (wanted.length) {
         await tx.insert(s.lessonPrerequisites).values(
@@ -852,7 +877,6 @@ export class CoursesService {
         )
       }
     })
-    return this.edited(course.id, scope)
   }
 
   // artefacts
@@ -862,35 +886,32 @@ export class CoursesService {
     lessonId: string,
     input: { type: ArtefactView['type']; title: string },
   ): Promise<CourseView> {
-    const { lesson, course, scope } = await this.lessonForEdit(actor, lessonId)
-    const { db } = this.deps
-    const [{ max }] = (await db
-      .select({ max: sql<number>`coalesce(max(${s.artefacts.position}), -1)::int` })
-      .from(s.artefacts)
-      .where(and(eq(s.artefacts.lessonId, lesson.id), eq(s.artefacts.removed, false)))) as [
-      { max: number },
-    ]
-    const [artefact] = await db
-      .insert(s.artefacts)
-      .values({
-        lessonId: lesson.id,
-        type: input.type,
-        title: input.title,
-        position: max + 1,
-        changeSetId: scope,
-      })
-      .returning()
-    if (!artefact) throw new Error('failed to create artefact')
-    if (input.type === 'quiz') {
-      await db.insert(s.quizzes).values({
-        artefactId: artefact.id,
-        passMarkPercent: 70,
-        maxAttempts: 1,
-        questionsJson: [],
-        changeSetId: scope,
-      })
-    }
-    return this.edited(course.id, scope)
+    return this.editingLesson(actor, lessonId, async ({ tx, lesson, scope }) => {
+      const [{ max }] = (await tx
+        .select({ max: sql<number>`coalesce(max(${s.artefacts.position}), -1)::int` })
+        .from(s.artefacts)
+        .where(eq(s.artefacts.lessonId, lesson.id))) as [{ max: number }]
+      const [artefact] = await tx
+        .insert(s.artefacts)
+        .values({
+          lessonId: lesson.id,
+          type: input.type,
+          title: input.title,
+          position: max + 1,
+          changeSetId: scope,
+        })
+        .returning()
+      if (!artefact) throw new Error('failed to create artefact')
+      if (input.type === 'quiz') {
+        await tx.insert(s.quizzes).values({
+          artefactId: artefact.id,
+          passMarkPercent: 70,
+          maxAttempts: 1,
+          questionsJson: [],
+          changeSetId: scope,
+        })
+      }
+    })
   }
 
   async updateArtefact(
@@ -903,42 +924,40 @@ export class CoursesService {
       durationSeconds?: number | null
     },
   ): Promise<CourseView> {
-    const { artefact, course, scope } = await this.artefactForEdit(actor, artefactId)
-    const values: Partial<typeof s.artefacts.$inferInsert> = {}
-    if (patch.title !== undefined) values.title = patch.title
-    if (patch.durationSeconds !== undefined) values.durationSeconds = patch.durationSeconds
-    if (patch.contentJson !== undefined) {
-      if (artefact.type !== 'text')
-        throw errors.badRequest('wrong_type', 'Only text artefacts have rich text content')
-      values.contentJson = patch.contentJson
-    }
-    if (patch.mediaAssetId !== undefined) {
-      if (artefact.type !== 'video' && artefact.type !== 'audio')
-        throw errors.badRequest('wrong_type', 'Only video and audio artefacts have media')
-      if (patch.mediaAssetId) {
-        const asset = await this.media.getProfileAsset(actor.profileId, patch.mediaAssetId)
-        if (asset.kind !== artefact.type)
-          throw errors.badRequest('wrong_kind', `Expected a ${artefact.type} file`)
-        if (asset.durationSeconds && patch.durationSeconds === undefined)
-          values.durationSeconds = asset.durationSeconds
+    // Looked up first: inside the transaction only `tx` may be used.
+    if (!can(actor, 'course.editDraft')) throw errors.forbidden()
+    const asset = patch.mediaAssetId
+      ? await this.media.getProfileAsset(actor.profileId, patch.mediaAssetId)
+      : null
+    return this.editingArtefact(actor, artefactId, async ({ tx, artefact }) => {
+      const values: Partial<typeof s.artefacts.$inferInsert> = {}
+      if (patch.title !== undefined) values.title = patch.title
+      if (patch.durationSeconds !== undefined) values.durationSeconds = patch.durationSeconds
+      if (patch.contentJson !== undefined) {
+        if (artefact.type !== 'text')
+          throw errors.badRequest('wrong_type', 'Only text artefacts have rich text content')
+        values.contentJson = patch.contentJson
       }
-      values.mediaAssetId = patch.mediaAssetId
-    }
-    if (Object.keys(values).length)
-      await this.deps.db.update(s.artefacts).set(values).where(eq(s.artefacts.id, artefact.id))
-    return this.edited(course.id, scope)
+      if (patch.mediaAssetId !== undefined) {
+        if (artefact.type !== 'video' && artefact.type !== 'audio')
+          throw errors.badRequest('wrong_type', 'Only video and audio artefacts have media')
+        if (asset) {
+          if (asset.kind !== artefact.type)
+            throw errors.badRequest('wrong_kind', `Expected a ${artefact.type} file`)
+          if (asset.durationSeconds && patch.durationSeconds === undefined)
+            values.durationSeconds = asset.durationSeconds
+        }
+        values.mediaAssetId = patch.mediaAssetId
+      }
+      if (Object.keys(values).length)
+        await tx.update(s.artefacts).set(values).where(eq(s.artefacts.id, artefact.id))
+    })
   }
 
   async removeArtefact(actor: ProfileActor, artefactId: string): Promise<CourseView> {
-    const { artefact, course, scope } = await this.artefactForEdit(actor, artefactId)
-    const { db } = this.deps
-    if (scope !== null && artefact.copiedFromLive) {
-      // As with a lesson: the copy stays as a marker for approval.
-      await db.update(s.artefacts).set({ removed: true }).where(eq(s.artefacts.id, artefact.id))
-    } else {
-      await db.delete(s.artefacts).where(eq(s.artefacts.id, artefact.id))
-    }
-    return this.edited(course.id, scope)
+    return this.editingArtefact(actor, artefactId, async ({ tx, artefact }) => {
+      await tx.delete(s.artefacts).where(eq(s.artefacts.id, artefact.id))
+    })
   }
 
   async reorderArtefacts(
@@ -946,22 +965,20 @@ export class CoursesService {
     lessonId: string,
     ids: string[],
   ): Promise<CourseView> {
-    const { lesson, course, scope } = await this.lessonForEdit(actor, lessonId)
-    const { db } = this.deps
-    const existing = await db
-      .select({ id: s.artefacts.id, sourceId: s.artefacts.sourceId })
-      .from(s.artefacts)
-      .where(and(eq(s.artefacts.lessonId, lesson.id), eq(s.artefacts.removed, false)))
-    const order = toScope(existing, ids)
-    assertSameSet(
-      existing.map((a) => a.id),
-      order,
-      'artefacts',
-    )
-    for (const [index, id] of order.entries()) {
-      await db.update(s.artefacts).set({ position: index }).where(eq(s.artefacts.id, id))
-    }
-    return this.edited(course.id, scope)
+    return this.editingLesson(actor, lessonId, async ({ tx, lesson }) => {
+      const existing = await tx
+        .select({ id: s.artefacts.id })
+        .from(s.artefacts)
+        .where(eq(s.artefacts.lessonId, lesson.id))
+      assertSameSet(
+        existing.map((a) => a.id),
+        ids,
+        'artefacts',
+      )
+      for (const [index, id] of ids.entries()) {
+        await tx.update(s.artefacts).set({ position: index }).where(eq(s.artefacts.id, id))
+      }
+    })
   }
 
   async upsertQuiz(
@@ -969,37 +986,55 @@ export class CoursesService {
     artefactId: string,
     definition: QuizDefinition,
   ): Promise<CourseView> {
-    const { artefact, course, scope } = await this.artefactForEdit(actor, artefactId)
-    if (artefact.type !== 'quiz')
-      throw errors.badRequest('wrong_type', 'Only quiz artefacts have questions')
-    const values = {
-      passMarkPercent: definition.passMarkPercent,
-      maxAttempts: definition.maxAttempts,
-      timeLimitMinutes: definition.timeLimitMinutes,
-      questionsJson: definition.questions,
-    }
-    // A draft artefact has its own quiz row, so this never touches the live quiz.
-    await this.deps.db
-      .insert(s.quizzes)
-      .values({ artefactId: artefact.id, changeSetId: scope, ...values })
-      .onConflictDoUpdate({ target: s.quizzes.artefactId, set: values })
-    await this.deps.db
-      .update(s.artefacts)
-      .set({ durationSeconds: Math.max(60, definition.questions.length * 45) })
-      .where(eq(s.artefacts.id, artefact.id))
-    return this.edited(course.id, scope)
+    return this.editingArtefact(actor, artefactId, async ({ tx, artefact, scope }) => {
+      if (artefact.type !== 'quiz')
+        throw errors.badRequest('wrong_type', 'Only quiz artefacts have questions')
+      const values = {
+        passMarkPercent: definition.passMarkPercent,
+        maxAttempts: definition.maxAttempts,
+        timeLimitMinutes: definition.timeLimitMinutes,
+        questionsJson: definition.questions,
+      }
+      // A draft artefact has its own quiz row, so this never touches the published quiz.
+      await tx
+        .insert(s.quizzes)
+        .values({ artefactId: artefact.id, changeSetId: scope, ...values })
+        .onConflictDoUpdate({ target: s.quizzes.artefactId, set: values })
+      await tx
+        .update(s.artefacts)
+        .set({ durationSeconds: Math.max(60, definition.questions.length * 45) })
+        .where(eq(s.artefacts.id, artefact.id))
+    })
   }
 }
 
-/**
- * A writer's request may still name live rows, from before their change set was opened. Each
- * live ID stands for its draft copy. On live rows `sourceId` is empty and nothing is changed.
- */
-function toScope(rows: Array<{ id: string; sourceId: string | null }>, ids: string[]): string[] {
-  const copyOf = new Map(
-    rows.flatMap((row) => (row.sourceId ? [[row.sourceId, row.id] as const] : [])),
-  )
-  return ids.map((id) => copyOf.get(id) ?? id)
+const notLive = () => errors.conflict('not_live', 'This course is not live')
+
+type PreviewChoice = { enabled: boolean; mediaId: string | null; startSeconds: number | null }
+const previewChoice = (
+  course: Pick<CourseRow, 'previewEnabled' | 'previewMediaId' | 'previewStartSeconds'>,
+): PreviewChoice => ({
+  enabled: course.previewEnabled,
+  mediaId: course.previewMediaId,
+  startSeconds: course.previewStartSeconds,
+})
+
+/** The audit row of a course's move, in the transaction that makes it. */
+async function recordMove(
+  tx: DraftTx,
+  actor: ProfileActor,
+  courseId: string,
+  action: 'course.publish' | 'course.unpublish' | 'course.archive' | 'course.restore',
+  metadata?: Record<string, unknown>,
+): Promise<void> {
+  await tx.insert(s.auditLog).values({
+    actorId: actor.userId,
+    action,
+    entityType: 'course',
+    entityId: courseId,
+    profileId: actor.profileId,
+    ...(metadata ? { metadata } : {}),
+  })
 }
 
 export function quizFromRow(row: typeof s.quizzes.$inferSelect): QuizDefinition {
@@ -1048,6 +1083,21 @@ export function usedInCourses(db: Deps['db']): SQL | undefined {
             eq(s.courses.thumbnailMediaId, id),
             eq(s.courses.previewMediaId, id),
             eq(s.courses.previewSourceMediaId, id),
+          ),
+        ),
+    ),
+    // The draft of a published course names its picture, its preview video and the pictures in its
+    // description in `details`.
+    exists(
+      db
+        .select(one)
+        .from(s.courseChangeSets)
+        .innerJoin(s.courses, eq(s.courses.id, s.courseChangeSets.courseId))
+        .where(
+          and(
+            eq(s.courses.profileId, s.mediaAssets.profileId),
+            eq(s.courseChangeSets.status, 'open'),
+            sql`${s.courseChangeSets.details}::text like '%' || ${id} || '%'`,
           ),
         ),
     ),

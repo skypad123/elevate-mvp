@@ -181,7 +181,7 @@ export const relations = defineRelations(tables, (r) => ({
   courses: {
     profile: r.one.profiles({ from: r.courses.profileId, to: r.profiles.id, optional: false }),
     thumbnail: r.one.mediaAssets({ from: r.courses.thumbnailMediaId, to: r.mediaAssets.id }),
-    /** Live and draft rows alike: filter on `changeSetId` to pick one. */
+    /** Published and draft rows alike: filter on `changeSetId` to pick one. */
     lessons: r.many.lessons({ from: r.courses.id, to: r.lessons.courseId }),
     changeSets: r.many.courseChangeSets({ from: r.courses.id, to: r.courseChangeSets.courseId }),
     enrollments: r.many.enrollments({ from: r.courses.id, to: r.enrollments.courseId }),

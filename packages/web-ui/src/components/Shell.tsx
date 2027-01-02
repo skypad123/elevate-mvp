@@ -13,9 +13,9 @@ export type NavItem = {
   label: string
   icon: LucideIcon
   end?: boolean
-  /** A count shown beside the label, such as changes waiting for approval. */
+  /** A count shown beside the label, such as payouts waiting to be checked. */
   badge?: number
-  /** What the count means, for screen readers: "2 waiting for approval". */
+  /** What the count means, for screen readers: "2 waiting". */
   badgeLabel?: string
 }
 

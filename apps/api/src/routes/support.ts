@@ -1,4 +1,5 @@
 import {
+  COURSE_STATUSES,
   choosePlanSchema,
   clearReviewSchema,
   commissionSchema,
@@ -40,7 +41,7 @@ import { SeatsService } from '../services/seats.service'
 import { TransactionsService } from '../services/transactions.service'
 
 const courseListQuerySchema = z.object({
-  status: z.enum(['draft', 'live']).optional(),
+  status: z.enum(COURSE_STATUSES).optional(),
 })
 const auditQuerySchema = z.object({ cursor: z.string().optional() })
 

@@ -8,13 +8,14 @@ import {
 import { Button, Card, CardHeader, NativeSelect } from '@elevate/web-ui'
 import { useState } from 'react'
 import { useCourseActions } from '../lib/courses'
+import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
 
-/** The state's sentence, word for word from the design's table. `pending` adds "Make clip". */
+/** The state's sentence. `pending`, which only a live course can be, adds "Make clip". */
 const STATE_SENTENCE: Record<CoursePreviewState, string> = {
   off: 'No preview is shown.',
   no_video: 'Add a video to a lesson to get a preview.',
-  not_live: 'The clip is made when the course goes live, if its video has a clip change left.',
+  not_live: 'The clip is made when you publish the course, if its video has a clip change left.',
   paused: 'Elevate has previews switched off.',
   limit:
     "This video has no clip changes left, so its clip can't be made or changed. Choose another video, or turn the preview off.",
@@ -42,11 +43,13 @@ function changesLeftLine(changesLeft: number): string {
 /**
  * The hover preview's control on the Details tab: whether the course card plays a clip, from which
  * video and second. It saves through the course-details route on its own button. What the API
- * resolved and the state come from the course view; the card does not apply the rule itself.
+ * resolved and the state come from the course view; the card does not apply the rule itself. On a live
+ * course the choice is locked, and a clip that Mux failed to make can be asked for again.
  */
 export function PreviewCard({ course, locked }: { course: CourseView; locked: boolean }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
+  const { can } = useCurrentProfile()
   const { preview } = course
   const { videos } = preview
   const videoOf = (mediaId: string) => videos.find((v) => v.mediaId === mediaId)
@@ -67,13 +70,13 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
   // The video that supplies the starts: the one selected, or the default video.
   const startsVideo = mediaId ? videoOf(mediaId) : videos[0]
   const changed = enabled !== preview.enabled || mediaId !== startMediaId || start !== startStart
-  const makeClip = !changed && preview.state === 'pending'
+  const makeClip = preview.state === 'pending' && can('course.publish')
   const resolvedVideo = preview.resolved ? videoOf(preview.resolved.mediaId) : undefined
 
-  async function send(patch: UpdateCourse) {
+  async function send(request: () => Promise<unknown>) {
     setBusy(true)
     try {
-      await track(actions.updateCourse(patch))
+      await track(request())
     } catch {
       // toasted by actions
     } finally {
@@ -82,23 +85,14 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
   }
 
   function onPress() {
-    if (makeClip) {
-      // The saved choice as this page loaded it, and no on or off value, so a tab left open
-      // can't turn back on a preview that was turned off elsewhere.
-      void send(
-        stale
-          ? { previewMediaId: null, previewStartSeconds: null }
-          : { previewMediaId: preview.mediaId, previewStartSeconds: preview.startSeconds },
-      )
-    } else if (!enabled) {
-      void send({ previewEnabled: false })
-    } else {
-      void send({
-        previewEnabled: true,
-        previewMediaId: mediaId || null,
-        previewStartSeconds: start === '' ? null : Number(start),
-      })
-    }
+    const patch: UpdateCourse = enabled
+      ? {
+          previewEnabled: true,
+          previewMediaId: mediaId || null,
+          previewStartSeconds: start === '' ? null : Number(start),
+        }
+      : { previewEnabled: false }
+    void send(makeClip ? actions.makeClip : () => actions.updateCourse(patch))
   }
 
   return (
@@ -119,8 +113,8 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
           Show a hover preview on the course card
         </label>
         <p className="text-small text-ink-tertiary">
-          Turning the preview off deletes the clip. Turning it on again makes a new clip, which uses
-          one of the video's clip changes.
+          Your choice takes effect when you publish. Turning the preview off deletes the clip, and
+          turning it on again makes a new one, which uses one of the video's clip changes.
         </p>
       </div>
       <NativeSelect
@@ -177,15 +171,17 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
       ) : null}
       <div className="flex items-center justify-between gap-3">
         <p className="text-small text-ink-secondary">{STATE_SENTENCE[preview.state]}</p>
-        <Button
-          type="button"
-          size="sm"
-          loading={busy}
-          disabled={locked || busy || !(changed || makeClip)}
-          onClick={onPress}
-        >
-          {makeClip ? 'Make clip' : 'Save preview'}
-        </Button>
+        {locked && !makeClip ? null : (
+          <Button
+            type="button"
+            size="sm"
+            loading={busy}
+            disabled={busy || !(changed || makeClip)}
+            onClick={onPress}
+          >
+            {makeClip ? 'Make clip' : 'Save preview'}
+          </Button>
+        )}
       </div>
     </Card>
   )

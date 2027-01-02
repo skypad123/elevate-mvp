@@ -1,0 +1,99 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "79359ebf-da64-4bea-b198-43336da7f17f",
+  "prevIds": [
+    "340f25b8-43cc-4fde-8aaf-439e14b94e3d"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "course_status"
+      ],
+      "writes": [
+        "s|enum|public.course_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "course_change_sets",
+        "details"
+      ],
+      "writes": [
+        "s|col|public.course_change_sets.details",
+        "n|col|public.course_change_sets.details",
+        "e|col|public.course_change_sets.details"
+      ],
+      "reads": [
+        "n|tbl|public.course_change_sets",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "course_change_sets",
+        "opened_at_snapshot"
+      ],
+      "writes": [
+        "s|colprop|public.course_change_sets.opened_at_snapshot.default"
+      ],
+      "reads": [
+        "n|tbl|public.course_change_sets",
+        "n|sch|public",
+        "n|col|public.course_change_sets.opened_at_snapshot"
+      ],
+      "sqlHash": "3509af35a07ba628"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_change_sets",
+        "name": "details",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"course_status\"]",
+      "set": {
+        "values": [
+          "draft",
+          "pending_review",
+          "live",
+          "rejected",
+          "archived"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"course_change_sets\",\"opened_at_snapshot\"]",
+      "set": {
+        "default": "now()"
+      }
+    }
+  ]
+}

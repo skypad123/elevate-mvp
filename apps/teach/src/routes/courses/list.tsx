@@ -12,13 +12,17 @@ import {
   Skeleton,
   statusLabel,
   statusTone,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   useToast,
 } from '@elevate/web-ui'
 import { errorMessage, fieldErrors } from '@elevate/web-ui/portal'
 import { useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Plus } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { wasPublished } from '../../components/course-state'
 import { courseKeys, createCourse, useCourses } from '../../lib/courses'
 import { useCurrentProfile } from '../../lib/profile'
 
@@ -28,12 +32,18 @@ export function CoursesPage() {
   const [open, setOpen] = useState(false)
   // Staff fix existing content; starting a course is the teacher's to do.
   const canCreate = can('course.create')
+  // Archived courses are out of the way, on a tab that is there once there is one.
+  const [params, setParams] = useSearchParams()
+  const archived = (courses.data ?? []).filter((c) => c.status === 'archived')
+  const current = (courses.data ?? []).filter((c) => c.status !== 'archived')
+  const showArchived = params.get('show') === 'archived' && archived.length > 0
+  const shown = showArchived ? archived : current
   return (
     <>
       <PageHeader
         eyebrow="Courses"
         title="Your courses"
-        description="Drafts stay private. Publish a course when it is ready, and it is on your course site at once."
+        description="Drafts stay private. Publish a course when it is ready, and unpublish it to change it."
         actions={
           canCreate ? (
             <Button icon={Plus} onClick={() => setOpen(true)}>
@@ -42,6 +52,20 @@ export function CoursesPage() {
           ) : undefined
         }
       />
+      {archived.length > 0 ? (
+        <Tabs
+          className="mb-6"
+          value={showArchived ? 'archived' : 'current'}
+          onValueChange={(next) =>
+            setParams(next === 'archived' ? { show: 'archived' } : {}, { replace: true })
+          }
+        >
+          <TabsList>
+            <TabsTrigger value="current">Courses ({current.length})</TabsTrigger>
+            <TabsTrigger value="archived">Archived ({archived.length})</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      ) : null}
       {courses.isPending ? (
         <CardGrid>
           {['a', 'b', 'c', 'd', 'e'].map((k) => (
@@ -67,9 +91,15 @@ export function CoursesPage() {
             ) : undefined
           }
         />
+      ) : shown.length === 0 ? (
+        <EmptyState
+          icon={BookOpen}
+          title="Every course is archived"
+          body="Restore one from the Archived tab, or start a new one."
+        />
       ) : (
         <CardGrid>
-          {courses.data.map((c) => (
+          {shown.map((c) => (
             <Link
               key={c.id}
               to={path(`/courses/${c.id}`)}
@@ -100,7 +130,7 @@ export function CoursesPage() {
                   </p>
                   <p className="flex flex-wrap items-center gap-2 text-note text-ink-tertiary">
                     {c.enrolCount} enrolled
-                    {c.pendingChanges ? <Badge tone="warning">Changes waiting</Badge> : null}
+                    {wasPublished(c) ? ' · unpublished' : null}
                   </p>
                 </div>
               </Card>

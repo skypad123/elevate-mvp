@@ -15,7 +15,7 @@ import { profiles } from './schema/profiles'
 /**
  * The relations learner-facing code reads through. Course content is reachable only by the four
  * views (`live_lessons`, `live_artefacts`, `live_quizzes`, `live_lesson_prerequisites`), which
- * leave out a writer's draft rows, so a client built from this set cannot return a draft.
+ * leave out a course's draft rows, so a client built from this set cannot return a draft.
  * Its `enrollments` is the `self_paced_enrollments` view, which leaves out class enrollments, so
  * a read through it cannot return one either (docs/designs/scheduled-classes-attendance.md).
  *

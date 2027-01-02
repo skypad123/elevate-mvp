@@ -45,7 +45,7 @@ export const membersZh = {
 
   'members.remove.title': '要移除 {name} 吗？',
   'members.remove.description':
-    '该成员将立即失去对此机构的访问权限。其参与过的课程和文件仍保留在机构中，其等待批准的更改也会保留。',
+    '该成员将立即失去对此机构的访问权限。其参与过的课程和文件仍保留在机构中。',
 
   'members.toast.role.manager': '{name} 现在是管理员',
   'members.toast.role.writer': '{name} 现在是撰稿人',

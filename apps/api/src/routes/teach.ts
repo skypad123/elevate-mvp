@@ -2,7 +2,6 @@ import {
   type Capability,
   changeRoleSchema,
   choosePlanSchema,
-  courseViewQuerySchema,
   createArtefactSchema,
   createCourseSchema,
   createLessonSchema,
@@ -12,7 +11,6 @@ import {
   openOrganisationSchema,
   prerequisitesSchema,
   reorderSchema,
-  resolveChangeSetSchema,
   setPriceSchema,
   updateArtefactSchema,
   updateCourseSchema,
@@ -33,7 +31,6 @@ import {
   uuidParam,
 } from '../middleware/auth'
 import { rateLimit } from '../middleware/rate-limit'
-import { ChangeSetsService } from '../services/change-sets.service'
 import { ConnectService } from '../services/connect.service'
 import { CoursesService } from '../services/courses.service'
 import { EarningsService } from '../services/earnings.service'
@@ -48,9 +45,8 @@ import { ProfilesService } from '../services/profiles.service'
  * else is under `/profiles/:profileId` and names the capability it needs.
  *
  * Content routes (course details, lessons, artefacts, quizzes) ask for `profile.read` here and
- * leave the rest to `CoursesService`, because the capability depends on the course's status:
- * `course.editDraft` for a draft; for a live one `course.editLive`, or
- * `course.proposeLiveEdit` for edits that wait in a change set.
+ * leave the rest to `CoursesService`, which asks for `course.editDraft` and answers 409 on a course
+ * that is not a draft (ADR 021).
  *
  * Member routes ask for `members.manageWriters` here, and `MembersService` asks for
  * `members.manageManagers` when the invitation or member in question is a manager.
@@ -59,7 +55,6 @@ export const teachRoutes = (deps: Deps) => {
   const profiles = new ProfilesService(deps)
   const connect = new ConnectService(deps)
   const courses = new CoursesService(deps)
-  const changeSets = new ChangeSetsService(deps)
   const members = new MembersService(deps)
   const earnings = new EarningsService(deps)
   const plans = new PlansService(deps)
@@ -320,20 +315,10 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ course }, 200)
         },
       )
-      // `?draft=1` returns the rows of the course's open change set, with their own IDs and
-      // each item's `sourceId`. Without it, or with no change set open, the live rows.
-      .get(
-        '/profiles/:profileId/courses/:id',
-        on('profile.read'),
-        courseId,
-        validate('query', courseViewQuerySchema),
-        async (c) => {
-          const course = await courses.view(ensureActor(c.get('actor')), c.req.param('id'), {
-            draft: c.req.valid('query').draft === '1',
-          })
-          return c.json({ course }, 200)
-        },
-      )
+      .get('/profiles/:profileId/courses/:id', on('profile.read'), courseId, async (c) => {
+        const course = await courses.view(ensureActor(c.get('actor')), c.req.param('id'))
+        return c.json({ course }, 200)
+      })
       .patch(
         '/profiles/:profileId/courses/:id',
         on('profile.read'),
@@ -366,12 +351,49 @@ export const teachRoutes = (deps: Deps) => {
         await courses.remove(ensureActor(c.get('actor')), c.req.param('id'))
         return c.json({ ok: true }, 200)
       })
+      // ── draft, live, archived (ADR 021) ──
       .post(
         '/profiles/:profileId/courses/:id/publish',
         on('course.publish'),
         courseId,
         async (c) => {
           const course = await courses.publish(ensureActor(c.get('actor')), c.req.param('id'))
+          return c.json({ course }, 200)
+        },
+      )
+      .post(
+        '/profiles/:profileId/courses/:id/unpublish',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.unpublish(ensureActor(c.get('actor')), c.req.param('id'))
+          return c.json({ course }, 200)
+        },
+      )
+      .post(
+        '/profiles/:profileId/courses/:id/archive',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.archive(ensureActor(c.get('actor')), c.req.param('id'))
+          return c.json({ course }, 200)
+        },
+      )
+      .post(
+        '/profiles/:profileId/courses/:id/restore',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.restore(ensureActor(c.get('actor')), c.req.param('id'))
+          return c.json({ course }, 200)
+        },
+      )
+      .post(
+        '/profiles/:profileId/courses/:id/preview-clip',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.makePreview(ensureActor(c.get('actor')), c.req.param('id'))
           return c.json({ course }, 200)
         },
       )
@@ -401,50 +423,6 @@ export const teachRoutes = (deps: Deps) => {
             c.req.valid('json').ids,
           )
           return c.json({ course }, 200)
-        },
-      )
-      // ── change sets: a writer's edits to a live course, waiting for approval ──
-      .get(
-        '/profiles/:profileId/courses/:id/change-set',
-        on('profile.read'),
-        courseId,
-        async (c) => {
-          const changeSet = await changeSets.get(ensureActor(c.get('actor')), c.req.param('id'))
-          return c.json({ changeSet }, 200)
-        },
-      )
-      .post(
-        '/profiles/:profileId/courses/:id/change-set/resolve',
-        on('changeSet.review'),
-        courseId,
-        validate('json', resolveChangeSetSchema),
-        async (c) => {
-          const changeSet = await changeSets.resolveConflicts(
-            ensureActor(c.get('actor')),
-            c.req.param('id'),
-            c.req.valid('json').choices,
-          )
-          return c.json({ changeSet }, 200)
-        },
-      )
-      .post(
-        '/profiles/:profileId/courses/:id/change-set/approve',
-        on('changeSet.review'),
-        courseId,
-        async (c) => {
-          const actor = ensureActor(c.get('actor'))
-          await changeSets.approve(actor, c.req.param('id'))
-          return c.json({ course: await courses.view(actor, c.req.param('id')) }, 200)
-        },
-      )
-      .post(
-        '/profiles/:profileId/courses/:id/change-set/discard',
-        on('changeSet.review'),
-        courseId,
-        async (c) => {
-          const actor = ensureActor(c.get('actor'))
-          await changeSets.discard(actor, c.req.param('id'))
-          return c.json({ course: await courses.view(actor, c.req.param('id')) }, 200)
         },
       )
       // ── lessons ──

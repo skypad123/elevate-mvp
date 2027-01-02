@@ -2,6 +2,8 @@
 
 **Status:** accepted · 2026-11-29
 
+> **Since [ADR 021](021-course-states.md):** change sets are gone. A planned lesson that the teacher deletes leaves the class when the course is next published.
+
 The design, its alternatives and the step-by-step plan are in
 [`docs/designs/scheduled-classes-materials.md`](../designs/scheduled-classes-materials.md) (Part 3
 of scheduled classes). The author's decisions are D1 to D21 there (D7, D15 and D18 were withdrawn),

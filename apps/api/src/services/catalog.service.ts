@@ -33,7 +33,7 @@ type CourseWithCard = typeof s.courses.$inferSelect & {
   liveLessons: Array<{ id: string }>
 }
 
-/** Who is looking: only used to show unpublished courses to the people who may preview them. */
+/** Who is looking: only used to show courses that are not on sale to the people who may see them. */
 type Viewer = Pick<SessionUser, 'id' | 'roles'>
 
 const encodeOffset = (offset: number) => Buffer.from(String(offset)).toString('base64url')
@@ -44,8 +44,8 @@ const decodeOffset = (cursor?: string) => {
 }
 
 /**
- * The courses of one profile's site (ADR 016). Course content is read through `learnerDb`, which sees only live rows:
- * a writer's pending edits to a live course are not part of what a learner is shown or sold.
+ * The courses of one profile's site (ADR 016). Course content is read through `learnerDb`, which sees only published
+ * rows: the draft of an unpublished course is not part of what a learner is shown or sold.
  */
 export class CatalogService {
   private readonly media: MediaService
@@ -163,9 +163,10 @@ export class CatalogService {
           where: { courseId: course.id, userId: viewer.id },
         })
       : null
-    // Anyone on the course's profile, and staff, may preview an unpublished course; everyone
-    // else sees live ones only.
-    if (course.status !== 'live') {
+    // A course that is not on sale is still there for the learners who have it, as it was last
+    // published, and for the people on its profile and staff; for everyone else there is no such
+    // page.
+    if (course.status !== 'live' && enrollment?.status !== 'active') {
       const allowed =
         viewer &&
         (hasRole(viewer, 'support_agent') ||

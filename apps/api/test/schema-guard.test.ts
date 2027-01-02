@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest'
 /**
  * The learner-read guard.
  *
- * `lessons`, `artefacts`, `quizzes` and `lesson_prerequisites` hold a writer's draft rows beside
- * the live ones. Learner-facing code must never read them directly: it reads the live views,
+ * `lessons`, `artefacts`, `quizzes` and `lesson_prerequisites` hold the draft rows of a course
+ * beside its published ones. Learner-facing code must never read them directly: it reads the live views,
  * through `learnerDb`, whose relation keys are `liveLessons`, `liveArtefacts`, `liveQuiz` and
  * `livePrerequisites`. The types do not enforce that, because any service can still build a
  * query on a raw table, so this test reads the source instead.
@@ -21,7 +21,7 @@ import { describe, expect, it } from 'vitest'
  *   `with:` of a relational query (rule "relation").
  */
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
-const ALLOWED = new Set(['services/courses.service.ts', 'services/change-sets.service.ts'])
+const ALLOWED = new Set(['services/courses.service.ts', 'services/course-drafts.service.ts'])
 
 const TABLES = '(?:lessons|artefacts|quizzes|lessonPrerequisites)'
 const NAMED_IMPORT = new RegExp(

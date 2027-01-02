@@ -141,7 +141,7 @@ export class CoursePreviewService {
   }
 
   /**
-   * Hide, delete, forget: the retire step that `refresh` and `retireIfVideoGone` share.
+   * Hide, delete, forget: the retire step that `refresh` and `remove` share.
    * - `lost`: the hide's guard matched no row; nothing was done.
    * - `delete_failed`: hidden, and the key stays on the row for the next refresh.
    */
@@ -256,7 +256,7 @@ export class CoursePreviewService {
       const newKey = `public/previews/${courseId}/${randomUUID()}.webp`
       await storage.put(newKey, clip.bytes, clip.mimeType)
 
-      // 7.5 Look again: a direct edit may have removed the video while Mux was answering.
+      // 7.5 Look again: the course may have been published without the video while Mux was answering.
       const again = await this.readCourse(courseId)
       const stillThere =
         again &&
@@ -307,44 +307,24 @@ export class CoursePreviewService {
   }
 
   /**
-   * After a direct edit to a live course: deletes the clip when its video has left the course.
-   * Never asks Mux and never throws. Runs whether or not previews are switched on.
+   * Deletes the clip of a course that is put away (`CoursesService.archive`). Never asks Mux and
+   * never throws. Runs whether or not previews are switched on. A file that could not be deleted
+   * is hidden, and goes with the next refresh.
    */
-  async retireIfVideoGone(courseId: string): Promise<void> {
-    const { learnerDb, log } = this.deps
+  async remove(courseId: string): Promise<void> {
     try {
-      const course = await learnerDb.query.courses.findFirst({
+      const course = await this.deps.db.query.courses.findFirst({
         where: { id: courseId },
-        columns: { status: true, previewKey: true, previewSourceMediaId: true },
+        columns: { status: true, previewKey: true },
       })
-      if (course?.status !== 'live' || !course.previewKey) return
-      const { previewKey: key, previewSourceMediaId: source } = course
-      if (!source) return
-      const content = await learnerDb.query.courses.findFirst({
-        where: { id: courseId },
-        columns: { id: true },
-        with: {
-          liveLessons: {
-            columns: { id: true },
-            with: { liveArtefacts: { columns: { type: true, mediaAssetId: true } } },
-          },
-        },
-      })
-      const stillThere = content?.liveLessons.some((l) =>
-        l.liveArtefacts.some((a) => a.type === 'video' && a.mediaAssetId === source),
-      )
-      if (stillThere) return
+      if (course?.status !== 'archived' || !course.previewKey) return
       await this.retire(
         courseId,
-        key,
-        and(
-          eq(s.courses.id, courseId),
-          eq(s.courses.previewKey, key),
-          eq(s.courses.previewSourceMediaId, source),
-        ) as SQL,
+        course.previewKey,
+        and(eq(s.courses.id, courseId), eq(s.courses.previewKey, course.previewKey)) as SQL,
       )
     } catch (error) {
-      log.warn('course preview retire failed', { courseId, error: String(error) })
+      this.deps.log.warn('course preview remove failed', { courseId, error: String(error) })
     }
   }
 

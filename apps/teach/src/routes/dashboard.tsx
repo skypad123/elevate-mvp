@@ -136,12 +136,11 @@ export function Dashboard() {
   const errorMessage = useErrorMessage()
   const courses = useCourses()
   const seesMoney = can('earnings.read')
-  const reviews = can('changeSet.review')
   const creates = can('course.create')
   const earnings = useEarnings(seesMoney)
-  const list = courses.data ?? []
+  const list = (courses.data ?? []).filter((c) => c.status !== 'archived')
   const live = list.filter((c) => c.status === 'live').length
-  const waiting = list.filter((c) => c.pendingChanges)
+  const drafts = list.filter((c) => c.status === 'draft').length
   return (
     <>
       <PageHeader
@@ -149,25 +148,6 @@ export function Dashboard() {
         title={t('dashboard.welcome', { name: displayName })}
         description={user?.email}
       />
-      {/* The people who approve a writer's edits learn about them here, not by opening each course. */}
-      {reviews && waiting.length > 0 ? (
-        <Card as="section" className="mb-6 border-warning">
-          <CardHeader
-            title={t('dashboard.review.title')}
-            description={t('dashboard.review.description')}
-          />
-          <ul className="divide-y divide-border">
-            {waiting.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0 truncate font-semibold text-ink">{c.title}</span>
-                <Button asChild variant="secondary" size="sm" iconRight={ArrowRight}>
-                  <Link to={path(`/courses/${c.id}/changes`)}>{t('dashboard.review.action')}</Link>
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
       <StatGrid>
         <StatCard
           label={t('dashboard.stat.live')}
@@ -192,9 +172,9 @@ export function Dashboard() {
           </>
         ) : (
           <StatCard
-            label={t('dashboard.stat.waiting')}
-            value={courses.isPending ? '—' : String(waiting.length)}
-            hint={t('dashboard.stat.waiting.hint')}
+            label={t('dashboard.stat.drafts')}
+            value={courses.isPending ? '—' : String(drafts)}
+            hint={t('dashboard.stat.drafts.hint')}
           />
         )}
       </StatGrid>
@@ -246,9 +226,6 @@ export function Dashboard() {
                   >
                     <span className="min-w-0 truncate font-semibold">{c.title}</span>
                     <span className="flex shrink-0 items-center gap-2">
-                      {c.pendingChanges ? (
-                        <Badge tone="warning">{t('dashboard.courses.changesWaiting')}</Badge>
-                      ) : null}
                       <Badge tone={statusTone[c.status]}>{t(`status.course.${c.status}`)}</Badge>
                       <ArrowRight className="size-4 text-ink-tertiary" />
                     </span>
