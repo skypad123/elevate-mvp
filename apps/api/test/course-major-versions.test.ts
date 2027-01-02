@@ -466,4 +466,22 @@ describe('the versions of a course in Teach', () => {
       { id: next.id, version: { major: 2, minor: 0 }, nextVersionId: null, enrolCount: 1 },
     ])
   })
+
+  it('keeps one line of earnings for each version, labelled once there are two', async () => {
+    const c = await v1()
+    const lines = async (ids: string[]) =>
+      (await owner('GET', '/earnings')).body.earnings.courses
+        .filter((l: { courseId: string }) => ids.includes(l.courseId))
+        .map((l: { courseId: string; major: number | null }) => [l.courseId, l.major])
+    expect(await lines([c.courseId])).toEqual([[c.courseId, null]])
+    const next = await v2(c.courseId)
+    expect(new Map(await lines([c.courseId, next.id]))).toEqual(
+      new Map([
+        [c.courseId, 1],
+        [next.id, 2],
+      ]),
+    )
+    const one = (await owner('GET', `/earnings/courses/${next.id}`)).body.earnings.course
+    expect(one.major).toBe(2)
+  })
 })

@@ -2,6 +2,7 @@ import type {
   CourseSummary,
   CourseView,
   CreateCourse,
+  DraftChanges,
   QuizDefinition,
   RichTextDoc,
   UpdateCourse,
@@ -14,6 +15,7 @@ import { api } from './api'
 import { courseKeys } from './keys'
 import { useCurrentProfile } from './profile'
 import { lockHeader, lostTo, useEditSession } from './use-edit-session'
+import { isDraft } from './versions'
 
 export { courseKeys }
 
@@ -32,8 +34,8 @@ export function useCourses() {
 /**
  * The ID an item keeps for as long as the builder is open.
  *
- * Unpublishing a course gives the builder a draft copy of it, whose items have IDs of their own
- * until it is published. Each copy names the published item it came from, so this ID is the same
+ * A draft of a published course is a copy of it, whose items have IDs of their own until it is
+ * published. Each copy names the published item it came from, so this ID is the same
  * before and after both moves. Selections and React keys use it, which keeps the open editor in
  * place. Requests use `id`.
  */
@@ -42,19 +44,81 @@ export const stableId = (item: { id: string; sourceId: string | null }): string 
 
 const FOLLOW_MS = 10_000
 
-/** The course as the builder edits it: the draft of an unpublished course, else the course. */
+/** The course as the builder edits it: its draft if there is one, else the published version. */
 export function useCourse(id: string) {
   const { phase } = useEditSession().state
   const { profileId } = useCurrentProfile()
   return useQuery({
     queryKey: courseKeys.detail(profileId, id),
     queryFn: async () =>
-      (await unwrap(await scoped.courses[':id'].$get({ param: { profileId, id } })))
+      (await unwrap(await scoped.courses[':id'].$get({ param: { profileId, id }, query: {} })))
         .course as CourseView,
     // Someone who reads a draft follows the person who edits it.
     refetchInterval: (query) =>
-      phase === 'reading' && query.state.data?.status === 'draft' ? FOLLOW_MS : false,
+      phase === 'reading' && query.state.data && isDraft(query.state.data) ? FOLLOW_MS : false,
   })
+}
+
+/** The published version of a course that has a draft. */
+export function usePublishedCourse(id: string, enabled: boolean) {
+  const { profileId } = useCurrentProfile()
+  return useQuery({
+    queryKey: courseKeys.published(profileId, id),
+    enabled,
+    queryFn: async () =>
+      (
+        await unwrap(
+          await scoped.courses[':id'].$get({
+            param: { profileId, id },
+            query: { version: 'published' },
+          }),
+        )
+      ).course as CourseView,
+  })
+}
+
+/** What publishing would change, as the draft is now: it is read each time the dialog opens. */
+export function useDraftChanges(id: string) {
+  const { profileId } = useCurrentProfile()
+  return useQuery({
+    queryKey: courseKeys.changes(profileId, id),
+    gcTime: 0,
+    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: async () =>
+      (await unwrap(await scoped.courses[':id'].draft.$get({ param: { profileId, id } })))
+        .changes as DraftChanges,
+  })
+}
+
+/** Starting and deleting a major version, which is a course record of its own. */
+export function useVersionActions() {
+  const { profileId } = useCurrentProfile()
+  const queryClient = useQueryClient()
+  return useMemo(() => {
+    /** Each version's view lists all of them, so all of them are read again. */
+    const refresh = (course: CourseView, but?: string) => {
+      void queryClient.invalidateQueries({ queryKey: courseKeys.list(profileId) })
+      for (const { id } of course.versions)
+        if (id !== but)
+          void queryClient.invalidateQueries({ queryKey: courseKeys.detail(profileId, id) })
+    }
+    return {
+      async startMajorVersion(from: CourseView): Promise<CourseView> {
+        const { course } = await unwrap(
+          await scoped.courses[':id']['major-version'].$post({ param: { profileId, id: from.id } }),
+        )
+        const next = course as CourseView
+        queryClient.setQueryData(courseKeys.detail(profileId, next.id), next)
+        refresh(next, next.id)
+        return next
+      },
+      async deleteVersion(id: string, course: CourseView): Promise<void> {
+        await unwrap(await scoped.courses[':id'].$delete({ param: { profileId, id } }))
+        queryClient.removeQueries({ queryKey: courseKeys.detail(profileId, id) })
+        refresh(course, id)
+      },
+    }
+  }, [profileId, queryClient])
 }
 
 export async function createCourse(profileId: string, input: CreateCourse): Promise<CourseView> {
@@ -73,7 +137,7 @@ export function useCourseActions(courseId: string) {
     const apply = (result: { course: CourseView }) => {
       queryClient.setQueryData(courseKeys.detail(profileId, courseId), result.course)
       void queryClient.invalidateQueries({ queryKey: courseKeys.list(profileId) })
-      if (result.course.status !== 'draft') session.ended()
+      if (!isDraft(result.course)) session.ended()
       return result.course
     }
     const run = async (
@@ -120,9 +184,30 @@ export function useCourseActions(courseId: string) {
             await scoped.courses[':id'].price.$put({ param: course, json: { priceCents } }, sent()),
           )
         }),
-      publishCourse: () =>
-        run('Could not publish', async () =>
-          unwrap(await scoped.courses[':id'].publish.$post({ param: course }, sent())),
+      publishCourse: async (note?: string) => {
+        const published = await run('Could not publish', async () =>
+          unwrap(
+            await scoped.courses[':id'].publish.$post(
+              { param: course, json: note ? { note } : {} },
+              sent(),
+            ),
+          ),
+        )
+        // The version it replaces is another course record, and so is what was shown beside it.
+        for (const { id } of published.versions)
+          if (id !== courseId)
+            void queryClient.invalidateQueries({ queryKey: courseKeys.detail(profileId, id) })
+        queryClient.removeQueries({ queryKey: courseKeys.published(profileId, courseId) })
+        return published
+      },
+      /** Opens the draft of a published course, or answers the one there is. */
+      startDraft: () =>
+        run('Could not start a draft', async () =>
+          unwrap(await scoped.courses[':id'].draft.$post({ param: course }, sent())),
+        ),
+      discardDraft: () =>
+        run('Could not discard the draft', async () =>
+          unwrap(await scoped.courses[':id'].draft.$delete({ param: course }, sent())),
         ),
       unpublishCourse: () =>
         run('Could not unpublish', async () =>

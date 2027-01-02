@@ -39,8 +39,8 @@ const pane = 'lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto'
 export function CurriculumEditor({ course, locked }: { course: CourseView; locked: boolean }) {
   const actions = useCourseActions(course.id)
   const { track } = useSaveTracker()
-  // What is selected is remembered by `stableId`, not by `id`: unpublishing swaps every item for its
-  // draft copy, and the selection has to survive that.
+  // What is selected is remembered by `stableId`, not by `id`: opening a draft swaps every item for
+  // its copy, and the selection has to survive that.
   const firstLesson = course.lessons[0]
   const [lessonKey, setLessonKey] = useState<string | null>(
     firstLesson ? stableId(firstLesson) : null,
@@ -142,7 +142,8 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                         : ''}
                     </p>
                   </button>
-                  {locked ? null : (
+                  {/* What is published stays, until a new major version leaves it out (ADR 023). */}
+                  {locked || l.sourceId ? null : (
                     <Button
                       variant="ghost"
                       size="icon"
@@ -217,7 +218,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                             <Badge>{a.quiz?.questions.length ?? 0} q</Badge>
                           ) : null}
                         </button>
-                        {locked ? null : (
+                        {locked || a.sourceId ? null : (
                           <Button
                             variant="ghost"
                             size="icon"

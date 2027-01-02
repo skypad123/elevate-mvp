@@ -510,7 +510,17 @@ export type EarningsView = {
   totals: MoneyBreakdown
   /** The last `EARNINGS_MONTHS` months, oldest first, ending with this one; a quiet month is zero. */
   months: EarningsMonth[]
-  courses: Array<MoneyBreakdown & { courseId: string; title: string; slug: string; status: string }>
+  /** One line for each major version. */
+  courses: Array<
+    MoneyBreakdown & {
+      courseId: string
+      title: string
+      slug: string
+      status: string
+      /** Which major version it is; null when the course has only one. */
+      major: number | null
+    }
+  >
   recent: Array<{
     paymentId: string
     courseTitle: string
@@ -546,6 +556,8 @@ export type CourseEarningsView = {
     title: string
     slug: string
     status: string
+    /** As on `EarningsView`. */
+    major: number | null
     priceCents: number
   }
   payments: Array<{

@@ -18,6 +18,12 @@ export const courseKeys = {
   list: (profileId: string) => ['teach', profileId, 'courses'] as const,
   detail: (profileId: string, courseId: string) =>
     ['teach', profileId, 'course', courseId] as const,
+  /** What learners have, beside a draft. Under `detail`, so it goes with it. */
+  published: (profileId: string, courseId: string) =>
+    ['teach', profileId, 'course', courseId, 'published'] as const,
+  /** What publishing the draft would change. */
+  changes: (profileId: string, courseId: string) =>
+    ['teach', profileId, 'course', courseId, 'changes'] as const,
 }
 
 /** Scheduled classes. Everything under one class starts with `detail`, so it can go at once. */

@@ -1,6 +1,7 @@
 # Course Versions
 
-- **Status:** Approved. The edit lock is built ([ADR 022](../adr/022-course-edit-lock.md)); versions are not.
+- **Status:** Built. The edit lock is [ADR 022](../adr/022-course-edit-lock.md), and versions are
+  [ADR 023](../adr/023-course-versions.md).
 - **Date:** 2027-01-02
 - **Builds on:** [ADR 021](../adr/021-course-states.md) (PR #60), and changes two of its decisions.
 

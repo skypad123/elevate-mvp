@@ -5,6 +5,7 @@ import { Lock, PencilLine, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useCurrentProfile } from '../lib/profile'
 import { useEditSession, useStartEditing } from '../lib/use-edit-session'
+import { isDraft } from '../lib/versions'
 
 const at = (iso: string) => formatDate(iso, { hour: 'numeric', minute: '2-digit' })
 
@@ -35,7 +36,7 @@ export function EditBar({ course }: { course: CourseView }) {
         what you need before you go on.
       </Bar>
     )
-  if (course.status !== 'draft') return null
+  if (!isDraft(course)) return null
   if (state.phase === 'editing' || state.phase === 'stopping')
     return (
       <Bar
