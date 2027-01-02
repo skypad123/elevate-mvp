@@ -50,7 +50,8 @@ twenty.
 - After a recovery the previous owner stays as a superadmin, unless Support removes them.
 - Templates are shared by everyone who sets classes up. A template shows an admin only the courses and
   classes that are theirs.
-- The organisation terms say "the owner or a manager" in terms 24 and 28. They need a new version, which
-  every owner accepts again ([ADR 024](024-organisation-terms.md)).
+- The organisation terms said "the owner or a manager" in terms 24 and 28. Version `2027-01.2` names the
+  new roles, and every organisation is closed in Teach until its owner accepts it
+  ([ADR 024](024-organisation-terms.md)).
 - Anything new that belongs to one course or class has to take its filter from `lib/access.ts`.
   `apps/api/test/access.test.ts` and `role-routes.test.ts` ask every route for a course and a class that were not given.

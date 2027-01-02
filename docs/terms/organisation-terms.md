@@ -1,8 +1,9 @@
 # Organisation Terms
 
-- **Status:** Draft. The author approved the English on 2027-01-02. Not read
-  by a lawyer. Not in force.
-- **Version:** `2027-01`, carried in the code as `ORGANISATION_TERMS_VERSION`.
+- **Status:** Draft. The author approved the English on 2027-01-02, the new
+  wording of terms 24 and 28 included. Not read by a lawyer. Not in force.
+- **Version:** `2027-01.2`, carried in the code as `ORGANISATION_TERMS_VERSION`. The text of
+  `2027-01` stays beside it.
 - **Who sees it:** the owner of an organisation, when opening it and whenever
   the version changes. Anyone on the organisation can read it in Teach Settings.
 - **What it replaces:** the teacher agreement sentences on the organisation
@@ -13,7 +14,7 @@
 - **Chinese text:** drafted on 2027-01-02, and not signed off by the author
   where it is new or changed: the title, the introduction, the headings for
   accepting, content, account and selling, the note before term 10, terms 1 to
-  5, 8 and 9 (new), 12, 16 and 24 (reworded), and 6 and 30 (“organisation”).
+  5, 8 and 9 (new), 12, 16, 24 and 28 (reworded), and 6 and 30 (“organisation”).
   The rest keeps the wording signed off on 2026-11-27.
 
 ## The terms
@@ -109,7 +110,7 @@ Stripe keeps its processing fee when a payment is refunded.
     learner with a seat is emailed. A learner who has not attended can then
     withdraw until the class starts and is refunded in full. You bear
     Stripe’s fee on each seat refunded this way.
-24. **You move a learner to another class.** The owner or a manager can move a learner who has not attended to another class of the same course. The learner is emailed and has the same right to withdraw as in term 23.
+24. **You move a learner to another class.** The owner, a superadmin, or an admin who runs the class can move a learner who has not attended to another of your classes at the same price. The learner is emailed and has the same right to withdraw as in term 23.
 25. **You cancel a class.** Every learner who has not attended is refunded in
     full. Your share of each of those sales is taken back, and you bear
     Stripe’s fee on each.
@@ -120,9 +121,9 @@ Stripe keeps its processing fee when a payment is refunded.
     the same proportion.
 27. You cannot cancel a class after its money has been released. Write to
     Elevate.
-28. **You give a refund.** The owner or a manager can refund a learner any
-    part of what they paid, until the money for the seat is released. The
-    learner keeps the seat. Elevate returns to you the same proportion of
+28. **You give a refund.** The owner, a superadmin, or an admin who runs the
+    class can refund a learner any part of what they paid, until the money
+    for the seat is released. The learner keeps the seat. Elevate returns to you the same proportion of
     what it kept of its fee.
 29. **A learner pays but gets no seat**, because the class filled or started
     while they were paying. They are refunded in full at Elevate’s cost.
@@ -165,7 +166,14 @@ Stripe keeps its processing fee when a payment is refunded.
     remains. It sends you a statement that lists each amount. You can
     question any amount on it.
 
-## What changed from the earlier wording
+## What changed in `2027-01.2`
+
+- **Term 24:** who can move a learner, after the roles of [ADR 029](../adr/029-roles-and-access.md),
+  and where to: another class at the same price, since a class no longer belongs to a course
+  ([ADR 027](../adr/027-standalone-classes.md)).
+- **Term 28:** who can give a refund, after the same roles.
+
+## What changed from the wording before these terms
 
 Terms marked "New" rest on issue 46 and the author's decisions of 2027-01-02.
 
