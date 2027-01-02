@@ -78,7 +78,7 @@ export type PlanUsage = {
   seats: {
     used: number
     limit: number | null
-    /** The owner, and the managers and writers. */
+    /** The owner, and everyone else in the organisation. */
     people: number
     /** Invitations still open. Each holds a seat until it is used, withdrawn or expires. */
     invitations: number

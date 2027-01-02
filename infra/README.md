@@ -510,7 +510,7 @@ aws ecs run-task \
 The values come from `terraform output github_environment_variables` in `envs/<environment>`.
 
 - `["node", "dist/seed.js", "--demo"]` for staging: the super admin, a support agent, demo
-  teachers with their courses, a writer on the first demo profile, a demo company with a manager
+  teachers with their courses, a standard member on the first demo profile, a demo company with an admin
   (no courses), two promo codes and a learner.
   The demo teachers have no payout account, so their paid courses cannot be bought until someone
   connects Stripe.
@@ -520,7 +520,7 @@ Both need `SEED_SUPER_ADMIN_EMAIL` in the task's environment and write course th
 the API's own storage, so they land in the environment's S3 bucket. Running a seed twice is safe.
 
 With `classes` on, `--demo` also creates a demo class on the first demo profile: published, in
-person, on that profile's first course on sale, taught by the demo writer, with three blocks from
+person, on that profile's first course on sale, taught by that member, with three blocks from
 09:00 to 17:00 Singapore time on the day of the run and the two days after. It has 20 class
 enrollments: the demo learner and 19 made-up class learners. A later run reuses the newest demo
 class while any of its blocks has not ended, and only adds enrollments that are missing, so a
@@ -867,7 +867,7 @@ alarm a finished run to count.
 
 A published class is on sale only while at least one of its blocks has a lesson planned. Every
 class published before the release that carries class materials has an empty plan, so it goes off
-sale when that release is deployed, until its profile's owner or a manager plans a lesson in one of
+sale when that release is deployed, until whoever runs it plans a lesson in one of
 its blocks. Seats already sold are not affected. Before the deploy, list the published classes:
 
 ```sql

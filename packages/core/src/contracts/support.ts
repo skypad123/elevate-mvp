@@ -75,7 +75,7 @@ export type SupportProfileSummary = {
   liveCourseCount: number
   /** Enrolments over all its courses; a learner on two courses counts twice. */
   enrolCount: number
-  /** Its managers and writers; the owner is not among them. */
+  /** Everyone in it but the owner. */
   memberCount: number
   /** Null while it is closed. */
   openedAt: string | null
@@ -196,7 +196,7 @@ export const recoverOwnerSchema = z.union([
       newOwnerUserId: uuidSchema,
       /** The uploaded authorisation: the owner's, or for a company one of its officers'. */
       authorisationMediaId: uuidSchema,
-      /** False keeps the previous owner on the profile as a manager. */
+      /** False keeps the previous owner on the profile as a superadmin. */
       removePreviousOwner: z.boolean(),
     })
     .strict(),

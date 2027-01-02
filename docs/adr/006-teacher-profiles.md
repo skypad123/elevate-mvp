@@ -4,6 +4,8 @@
 
 > **Since [ADR 017](017-open-teaching.md):** a profile opens when its form is sent, and Support approves neither profiles nor courses.
 >
+> **Since [ADR 029](029-roles-and-access.md):** the roles are owner, superadmin, admin and standard member, and the last two reach only the courses and classes they were given.
+>
 > **Since [ADR 021](021-course-states.md):** a live course is not edited by anyone, so a writer's edits are no longer held for approval.
 
 The design, its alternatives and the step-by-step plan are in

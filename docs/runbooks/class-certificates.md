@@ -116,7 +116,7 @@ The learner's class page says what the certificate still needs. All five must ho
 5. Every lesson in the class's plan is complete.
 
 A session that was not held and is still in the schedule counts against every learner. Teach shows
-a warning for it on the class page. The profile's owner or a manager removes the block and gives a
+a warning for it on the class page. Whoever runs the class removes the block and gives a
 reason; the certificate is then issued at the learner's next visit or the task's next run.
 
 If all five hold and there is no certificate, look for errors from the certificates task or the

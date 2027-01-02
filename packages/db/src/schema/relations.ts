@@ -111,7 +111,7 @@ export const relations = defineRelations(tables, (r) => ({
     sessions: r.many.sessions({ from: r.users.id, to: r.sessions.userId }),
     roles: r.many.userRoles({ from: r.users.id, to: r.userRoles.userId }),
     ownedProfiles: r.many.profiles({ from: r.users.id, to: r.profiles.ownerUserId }),
-    /** The profiles this user is a manager or writer of. */
+    /** The profiles this user is a member of. */
     memberships: r.many.profileMemberships({
       from: r.users.id,
       to: r.profileMemberships.userId,
