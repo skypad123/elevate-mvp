@@ -1,22 +1,23 @@
 import { randomUUID } from 'node:crypto'
+import type { DraftChanges } from '@elevate/core'
 import { type AnyDb, type DraftDetails, schema as s } from '@elevate/db'
-import { and, eq, inArray, isNull, notInArray } from 'drizzle-orm'
-import { recordPlannedLessonDeleted } from './class-plan.service'
-import type { Tx as ClientTx } from './seat-refunds.service'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { errors } from '../lib/errors'
 
 /**
- * The draft copy of a course that was published before (ADR 021).
+ * The draft copy of a course that was published before (ADR 021, ADR 023).
  *
  * A course that was never published is edited in its own rows. Once a course has been published,
- * those rows are what its learners have, so they are never edited again. Unpublishing copies them
- * into draft rows, the teacher edits the copies, and publishing applies the copies to the published
- * rows, all of them or none. Learners keep the published version in between.
+ * those rows are what its learners have, so they are never edited again. Opening a draft copies
+ * them into draft rows, the teacher edits the copies, and publishing applies the copies to the
+ * published rows, all of them or none, as the next minor version. Learners keep the published
+ * version in between, and the course can stay on sale.
  *
  * A published row keeps its ID, so learners' progress and quiz attempts stay attached. A row that
  * was added to the draft keeps its own ID when it is published.
  *
- * Only a draft or archived course has a copy, and only `CoursesService` calls these functions, each
- * time inside a transaction that holds the course's row. Nothing else can therefore change the
+ * Only `CoursesService` calls these functions, each time inside a transaction that holds the
+ * course's row. Nothing else can therefore change the
  * published rows while a copy is open, and there is never anything to merge.
  */
 
@@ -62,15 +63,15 @@ async function contentOf(tx: DraftTx, courseId: string, copyId: string | null) {
   return { lessons, artefacts, quizzes, links }
 }
 
-/** Copies the published course into a new draft. Any copy that was open is thrown away first. */
+/** The course's open copy, or a new one of what is published. */
 export async function openDraft(
   tx: DraftTx,
   course: Course,
   userId: string,
   now: Date,
 ): Promise<DraftCopy> {
-  const left = await findDraft(tx, course.id)
-  if (left) await closeDraft(tx, left.id, 'discarded', userId, now)
+  const open = await findDraft(tx, course.id)
+  if (open) return open
   const { lessons, artefacts, quizzes, links } = await contentOf(tx, course.id, null)
   const [copy] = await tx
     .insert(s.courseChangeSets)
@@ -123,10 +124,120 @@ export async function openDraft(
 
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
+type Content = Awaited<ReturnType<typeof contentOf>>
+type LessonRow = Content['lessons'][number]
+type ArtefactRow = Content['artefacts'][number]
+type QuizRow = Content['quizzes'][number]
+
+const lessonDiffers = (a: LessonRow, b: LessonRow) => a.title !== b.title || a.summary !== b.summary
+const artefactDiffers = (a: ArtefactRow, b: ArtefactRow) =>
+  a.type !== b.type ||
+  a.title !== b.title ||
+  a.mediaAssetId !== b.mediaAssetId ||
+  a.durationSeconds !== b.durationSeconds ||
+  !sameJson(a.contentJson, b.contentJson)
+const quizDiffers = (a: QuizRow, b: QuizRow) =>
+  a.passMarkPercent !== b.passMarkPercent ||
+  a.maxAttempts !== b.maxAttempts ||
+  a.timeLimitMinutes !== b.timeLimitMinutes ||
+  !sameJson(a.questionsJson, b.questionsJson)
+
+/** The fields of the course that a draft can change, by the name the publish dialog gives them. */
+const DETAILS: Record<
+  Exclude<keyof DraftDetails, 'priceCents'>,
+  DraftChanges['details'][number]
+> = {
+  title: 'title',
+  summary: 'summary',
+  descriptionJson: 'description',
+  category: 'category',
+  thumbnailMediaId: 'thumbnail',
+  previewEnabled: 'preview',
+  previewMediaId: 'preview',
+  previewStartSeconds: 'preview',
+}
+
+/** What publishing the copy will change for the people who have the course. */
+export async function draftChanges(
+  tx: DraftTx,
+  course: typeof s.courses.$inferSelect,
+  copy: DraftCopy,
+): Promise<Omit<DraftChanges, 'version'>> {
+  const live = await contentOf(tx, course.id, null)
+  const draft = await contentOf(tx, course.id, copy.id)
+  const liveLesson = new Map(live.lessons.map((l) => [l.id, l]))
+  const liveArtefact = new Map(live.artefacts.map((a) => [a.id, a]))
+  const liveQuiz = new Map(live.quizzes.map((q) => [q.artefactId, q]))
+  const quizOf = new Map(draft.quizzes.map((q) => [q.artefactId, q]))
+  const added: DraftChanges['added'] = []
+  const changed: DraftChanges['changed'] = []
+  let order = false
+  for (const lesson of [...draft.lessons].sort((a, b) => a.position - b.position)) {
+    const was = lesson.sourceId ? liveLesson.get(lesson.sourceId) : undefined
+    const entry = { kind: 'lesson' as const, title: lesson.title }
+    if (!was) added.push(entry)
+    else if (lessonDiffers(was, lesson)) changed.push(entry)
+    if (was && was.position !== lesson.position) order = true
+    const items = draft.artefacts
+      .filter((a) => a.lessonId === lesson.id)
+      .sort((a, b) => a.position - b.position)
+    for (const item of items) {
+      const before = item.sourceId ? liveArtefact.get(item.sourceId) : undefined
+      const entry = { kind: item.type, title: item.title }
+      if (!before) {
+        // A new lesson stands for everything in it.
+        if (was) added.push(entry)
+        continue
+      }
+      if (before.position !== item.position) order = true
+      const quiz = quizOf.get(item.id)
+      const quizBefore = liveQuiz.get(before.id)
+      const quizChanged = quiz && (!quizBefore || quizDiffers(quizBefore, quiz))
+      if (artefactDiffers(before, item) || quizChanged) changed.push(entry)
+    }
+  }
+  const target = new Map(draft.lessons.map((l) => [l.id, l.sourceId ?? l.id]))
+  const edges = (links: Content['links'], name: (id: string) => string) =>
+    links.map((l) => `${name(l.lessonId)} ${name(l.prerequisiteLessonId)}`).sort()
+  const { priceCents, ...details } = copy.details
+  return {
+    added,
+    changed,
+    details: [
+      ...new Set(
+        (Object.keys(details) as Array<keyof typeof details>)
+          .filter((key) => !sameJson(details[key], course[key]))
+          .map((key) => DETAILS[key]),
+      ),
+    ],
+    price:
+      priceCents !== undefined && priceCents !== course.priceCents
+        ? { from: course.priceCents, to: priceCents }
+        : null,
+    order,
+    prerequisites: !sameJson(
+      edges(live.links, (id) => id),
+      edges(draft.links, (id) => target.get(id) ?? id),
+    ),
+  }
+}
+
+export const changesNothing = (changes: Omit<DraftChanges, 'version'>): boolean =>
+  changes.added.length + changes.changed.length + changes.details.length === 0 &&
+  !changes.price &&
+  !changes.order &&
+  !changes.prerequisites
+
+/** A minor version never takes away what its learners have (ADR 023). */
+export const needsMajorVersion = () =>
+  errors.conflict(
+    'needs_major_version',
+    'This is published, and the learners who have the course keep it. Start a new major version to leave it out',
+  )
+
 /**
  * Applies the copy to the published rows and closes it. Returns the copy's details, for the caller
- * to write on the course with its new status. A published lesson, item or quiz with no copy left
- * was deleted in the draft, and is deleted here, with what learners had done in it.
+ * to write on the course. Refuses a copy in which a published lesson, item or quiz is missing.
  */
 export async function applyDraft(
   tx: DraftTx,
@@ -137,6 +248,11 @@ export async function applyDraft(
 ): Promise<DraftDetails> {
   const live = await contentOf(tx, course.id, null)
   const draft = await contentOf(tx, course.id, copy.id)
+  const kept = new Set(
+    [...draft.lessons, ...draft.artefacts, ...draft.quizzes].map((row) => row.sourceId),
+  )
+  if ([...live.lessons, ...live.artefacts, ...live.quizzes].some((row) => !kept.has(row.id)))
+    throw needsMajorVersion()
   const asPublished = { changeSetId: null, sourceId: null, copiedFromLive: false, removed: false }
 
   // The published row a draft row becomes: the one it was copied from, or itself.
@@ -162,7 +278,7 @@ export async function applyDraft(
         .update(s.lessons)
         .set({ ...values, ...asPublished })
         .where(eq(s.lessons.id, d.id))
-    } else if (was.title !== d.title || was.summary !== d.summary || was.position !== d.position) {
+    } else if (lessonDiffers(was, d) || was.position !== d.position) {
       await tx.update(s.lessons).set(values).where(eq(s.lessons.id, was.id))
     }
   }
@@ -184,12 +300,8 @@ export async function applyDraft(
         .where(eq(s.artefacts.id, d.id))
     } else if (
       was.lessonId !== values.lessonId ||
-      was.type !== d.type ||
-      was.title !== d.title ||
       was.position !== d.position ||
-      was.mediaAssetId !== d.mediaAssetId ||
-      was.durationSeconds !== d.durationSeconds ||
-      !sameJson(was.contentJson, d.contentJson)
+      artefactDiffers(was, d)
     ) {
       await tx.update(s.artefacts).set(values).where(eq(s.artefacts.id, was.id))
     }
@@ -208,42 +320,12 @@ export async function applyDraft(
         .update(s.quizzes)
         .set({ ...values, ...asPublished, artefactId })
         .where(eq(s.quizzes.id, d.id))
-    } else if (
-      was.passMarkPercent !== d.passMarkPercent ||
-      was.maxAttempts !== d.maxAttempts ||
-      was.timeLimitMinutes !== d.timeLimitMinutes ||
-      !sameJson(was.questionsJson, d.questionsJson)
-    ) {
+    } else if (quizDiffers(was, d)) {
       await tx.update(s.quizzes).set(values).where(eq(s.quizzes.id, was.id))
     }
   }
 
-  // 3. What the teacher deleted. A class that plans a deleted lesson gets its audit entry, in this
-  // transaction; the database removes the plan rows.
-  const keptLessons = new Set(lessonTarget.values())
-  for (const lesson of live.lessons) {
-    if (keptLessons.has(lesson.id)) continue
-    await recordPlannedLessonDeleted(tx as unknown as ClientTx, {
-      lessonId: lesson.id,
-      title: lesson.title,
-      actorId: userId,
-      via: 'publish',
-    })
-    await tx.delete(s.lessons).where(eq(s.lessons.id, lesson.id))
-  }
-  const liveArtefactIds = live.artefacts.map((a) => a.id)
-  const keptArtefacts = [...artefactTarget.values()]
-  if (liveArtefactIds.length)
-    await tx
-      .delete(s.artefacts)
-      .where(
-        and(
-          inArray(s.artefacts.id, liveArtefactIds),
-          keptArtefacts.length ? notInArray(s.artefacts.id, keptArtefacts) : undefined,
-        ),
-      )
-
-  // 4. The prerequisites, as the draft has them.
+  // 3. The prerequisites, as the draft has them.
   const links = draft.links.flatMap((link) => {
     const lessonId = lessonTarget.get(link.lessonId)
     const prerequisiteLessonId = lessonTarget.get(link.prerequisiteLessonId)
@@ -251,13 +333,13 @@ export async function applyDraft(
   })
   if (links.length) await tx.insert(s.lessonPrerequisites).values(links)
 
-  // 5. Every row that still carries the copy's ID has done its work.
+  // 4. Every row that still carries the copy's ID has done its work.
   await closeDraft(tx, copy.id, 'approved', userId, now)
   return copy.details
 }
 
 /** Deletes the copy's rows and closes it. The published rows are not touched. */
-async function closeDraft(
+export async function closeDraft(
   tx: DraftTx,
   copyId: string,
   status: 'approved' | 'discarded',

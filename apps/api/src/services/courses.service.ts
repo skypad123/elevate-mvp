@@ -8,8 +8,10 @@ import {
   type CourseView,
   type CreateCourse,
   can,
+  type DraftChanges,
   isEmptyDoc,
   type LessonView,
+  type PublishInput,
   previewChangesLeft,
   previewIsShown,
   previewState,
@@ -33,9 +35,13 @@ import { recordAudit, trackEvent } from './audit.service'
 import { recordPlannedLessonDeleted } from './class-plan.service'
 import {
   applyDraft,
+  changesNothing,
+  closeDraft,
   type DraftCopy,
   type DraftTx,
+  draftChanges,
   findDraft,
+  needsMajorVersion,
   openDraft,
 } from './course-drafts.service'
 import { CoursePreviewService, isUsableVideo, videosOf } from './course-preview.service'
@@ -114,8 +120,8 @@ export class CoursesService {
    *
    * - `profileId`: the course must belong to that profile; another profile's course is reported
    *   as not found.
-   * - `published`: the rows that learners have, even while the course is a draft again. Without it,
-   *   the version its teachers work on.
+   * - `published`: the rows that learners have, whatever draft there is beside them. Without it, the
+   *   version its teachers work on: the draft if there is one.
    * - `tx`: the transaction to read in, when the caller holds one.
    *
    * This is the one place where a filter in code, not a view, keeps drafts out of a read: a draft
@@ -134,7 +140,7 @@ export class CoursesService {
       },
     })
     if (!row) throw errors.notFound('Course')
-    const copy = options.published || row.status === 'live' ? null : await findDraft(db, courseId)
+    const copy = options.published ? null : await findDraft(db, courseId)
     const course = withDetails(row, copy)
     const cover =
       course.thumbnailMediaId === row.thumbnailMediaId
@@ -183,7 +189,11 @@ export class CoursesService {
       })
     }
 
-    const preview = await this.previewView(course, lessonRows)
+    // The stored clip is the published version's, so a draft beside it says nothing about it.
+    const preview = await this.previewView(
+      copy && course.status === 'live' ? { ...course, status: 'draft' } : course,
+      lessonRows,
+    )
 
     const payable = isPayable(course.profile.payoutAccount)
     const thumbnail = cover ? await this.media.toView(cover) : null
@@ -223,6 +233,8 @@ export class CoursesService {
       priceCents: course.priceCents,
       currency: course.currency,
       status: course.status,
+      version: { major: course.major, minor: course.minor },
+      showing: copy || !course.publishedAt ? 'draft' : 'published',
       thumbnail,
       preview,
       profile: {
@@ -234,9 +246,9 @@ export class CoursesService {
       lessons,
       checklist,
       lock:
-        options.published || course.status !== 'draft'
-          ? null
-          : await draftLockView(db, course.profileId, courseId, this.deps.now()),
+        !options.published && canBeEdited(course, copy)
+          ? await draftLockView(db, course.profileId, courseId, this.deps.now())
+          : null,
       enrolCount: course.enrolCount,
       publishedAt: course.publishedAt?.toISOString() ?? null,
       createdAt: course.createdAt.toISOString(),
@@ -310,7 +322,7 @@ export class CoursesService {
   /**
    * Lists courses, optionally narrowed to one status and/or one profile. As with
    * `loadCourseView`, `drafts` lists an unpublished course as its teachers have it now, and without
-   * it a course is listed as its learners have it.
+   * it a course is listed as its learners have it. One that is on sale is listed as it is sold.
    */
   async listSummaries(
     filter: { status?: CourseStatus; profileId?: string } = {},
@@ -335,8 +347,10 @@ export class CoursesService {
       orderBy: { updatedAt: 'desc' },
     })
     const listed = rows.map((row) => {
-      const copy = options.drafts && row.status !== 'live' ? (row.changeSets[0] ?? null) : null
+      const offSale = row.status === 'draft' || row.status === 'archived'
+      const copy = options.drafts && offSale ? (row.changeSets[0] ?? null) : null
       return {
+        hasDraft: row.publishedAt !== null && row.changeSets.length > 0,
         course: withDetails(row, copy),
         lessons: row.lessons.filter((l) => l.changeSetId === (copy?.id ?? null)),
       }
@@ -355,7 +369,7 @@ export class CoursesService {
         : [],
     )
     const out: CourseSummary[] = []
-    for (const { course: c, lessons } of listed) {
+    for (const { course: c, lessons, hasDraft } of listed) {
       const cover = c.thumbnailMediaId ? (covers.get(c.thumbnailMediaId) ?? c.thumbnail) : null
       out.push({
         id: c.id,
@@ -363,6 +377,8 @@ export class CoursesService {
         title: c.title,
         category: c.category,
         status: c.status,
+        version: { major: c.major, minor: c.minor },
+        hasDraft,
         priceCents: c.priceCents,
         thumbnailUrl: await this.media.publicUrl(cover),
         lessonCount: lessons.length,
@@ -388,8 +404,13 @@ export class CoursesService {
     return this.listSummaries({ profileId: actor.profileId }, { drafts: true })
   }
 
-  async view(actor: ProfileActor, courseId: string): Promise<CourseView> {
-    return this.loadCourseView(courseId, { profileId: actor.profileId })
+  /** The draft if there is one, unless the published version is asked for. */
+  async view(
+    actor: ProfileActor,
+    courseId: string,
+    options: { published?: boolean } = {},
+  ): Promise<CourseView> {
+    return this.loadCourseView(courseId, { profileId: actor.profileId, ...options })
   }
 
   private async profileCourse(actor: ProfileActor, courseId: string): Promise<CourseRow> {
@@ -425,13 +446,12 @@ export class CoursesService {
     await this.deps.db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
       const course = await this.lockCourse(tx, actor, courseId)
-      assertDraft(course)
+      assertEditable(course, await findDraft(tx, course.id))
       await useDraftLock(tx, actor, course.id, this.deps.now(), true)
-      // A course that was published before always has its copy by now; if not, it gets one here
-      // rather than an edit of what its learners have.
+      // One that was taken off sale and has no copy gets it here, rather than an edit of what its
+      // learners have.
       const copy = course.publishedAt
-        ? ((await findDraft(tx, course.id)) ??
-          (await openDraft(tx, course, actor.userId, this.deps.now())))
+        ? await openDraft(tx, course, actor.userId, this.deps.now())
         : null
       await edit({ tx, course, copy, scope: copy?.id ?? null })
     })
@@ -680,7 +700,7 @@ export class CoursesService {
   ): Promise<{ token: string; course: CourseView }> {
     const token = await this.deps.db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
-      assertDraft(await this.lockCourse(tx, actor, courseId))
+      assertEditable(await this.lockCourse(tx, actor, courseId), await findDraft(tx, courseId))
       return takeDraftLock(tx, actor, courseId, {
         takeOverFrom,
         mayTakeOver: can(actor, 'course.publish'),
@@ -712,24 +732,74 @@ export class CoursesService {
   // None of them touches an enrolment: whoever has the course keeps it, as it was last published.
 
   /**
-   * Puts a draft on the course site. The checklist is the only condition. For a course that was
-   * published before, this is the moment its learners get what changed.
+   * Opens the draft of a published course, for its next minor version. The course stays on sale.
+   * Asking again answers the draft there is.
    */
-  async publish(actor: ProfileActor, courseId: string): Promise<CourseView> {
+  async startDraft(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      if (!course.publishedAt)
+        throw errors.conflict('not_published', 'This course is a draft already')
+      if (course.status === 'archived') throw archived('edit')
+      await openDraft(tx, course, actor.userId, this.deps.now())
+    })
+    return this.loadCourseView(courseId)
+  }
+
+  /** What publishing the draft will change, and the version it will be. */
+  async draftChanges(actor: ProfileActor, courseId: string): Promise<DraftChanges> {
+    return this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      const copy = await findDraft(tx, courseId)
+      if (!copy) throw noDraft()
+      return {
+        version: { major: course.major, minor: course.minor + 1 },
+        ...(await draftChanges(tx, course, copy)),
+      }
+    })
+  }
+
+  /** Throws the draft of a published course away. Nothing that was published changes. */
+  async discardDraft(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      const copy = await findDraft(tx, course.id)
+      if (!copy) throw noDraft()
+      await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
+      await closeDraft(tx, copy.id, 'discarded', actor.userId, this.deps.now())
+      await clearDraftLock(tx, courseId)
+      await recordMove(tx, actor, courseId, 'course.draft_discarded')
+    })
+    return this.loadCourseView(courseId)
+  }
+
+  /**
+   * Publishes the draft. The checklist is the only condition.
+   *
+   * - A course that was never published goes on sale, as the first release of its version.
+   * - The draft of a published course becomes its next minor version, and this is the moment its
+   *   learners get what changed. A course that is off sale goes back on sale with it; one that
+   *   comes back just as it was is no new version.
+   */
+  async publish(
+    actor: ProfileActor,
+    courseId: string,
+    input: PublishInput = {},
+  ): Promise<CourseView> {
     const { db, mailer } = this.deps
     const now = this.deps.now()
     const { first, view } = await db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
       const course = await this.lockCourse(tx, actor, courseId)
-      // Two presses at once: the second waits for the first, finds the course live, and sends
+      const copy = await findDraft(tx, courseId)
+      if (course.status === 'archived') throw archived('publish')
+      // Two presses at once: the second waits for the first, finds the draft gone, and sends
       // nothing again.
-      if (course.status === 'live')
-        throw errors.conflict('already_live', 'This course is already live')
-      if (course.status === 'archived')
-        throw errors.conflict(
-          'course_archived',
-          'This course is archived. Restore it before you publish it',
-        )
+      if (course.status !== 'draft' && !copy)
+        throw errors.conflict('already_live', 'This course is already published')
       await assertNobodyElseEdits(tx, actor, courseId, now)
       const view = await this.loadCourseView(courseId, { tx })
       if (!view.checklist.ok)
@@ -738,15 +808,37 @@ export class CoursesService {
           'Fix the checklist before publishing',
           view.checklist.problems,
         )
-      const copy = await findDraft(tx, courseId)
+      const first = course.publishedAt === null
+      const same = !first && (!copy || changesNothing(await draftChanges(tx, course, copy)))
+      // Applied before anything is refused for having no changes, since a draft that has lost
+      // something published is refused for that.
       const details = copy ? await applyDraft(tx, course, copy, actor.userId, now) : {}
+      if (same && course.status !== 'draft')
+        throw errors.conflict('nothing_changed', 'This draft changes nothing yet')
+      const minor = first || same ? course.minor : course.minor + 1
       await tx
         .update(s.courses)
-        .set({ ...details, status: 'live', publishedAt: course.publishedAt ?? now })
+        .set({
+          ...details,
+          minor,
+          status: course.status === 'draft' ? 'live' : course.status,
+          publishedAt: course.publishedAt ?? now,
+        })
         .where(eq(s.courses.id, courseId))
+      if (!same)
+        await tx.insert(s.courseReleases).values({
+          courseId,
+          major: course.major,
+          minor,
+          note: input.note || null,
+          publishedBy: actor.userId,
+          publishedAt: now,
+        })
       await clearDraftLock(tx, courseId)
-      await recordMove(tx, actor, courseId, 'course.publish')
-      return { first: course.publishedAt === null, view }
+      await recordMove(tx, actor, courseId, 'course.publish', {
+        version: `${course.major}.${minor}`,
+      })
+      return { first, view }
     })
     // After the audit row, so a crash while waiting on Mux can't leave a publication unrecorded;
     // before the emails, which are awaited without a catch. `refresh` never throws.
@@ -783,14 +875,15 @@ export class CoursesService {
   }
 
   /**
-   * Takes a live course off the course site, back to draft, so that it can be edited. Its learners
-   * keep the published version while the teacher works on a copy of it.
+   * Takes a live course off sale. Its learners keep the published version. A draft that was open
+   * beside it stays as it is; without one, it gets one.
    */
   async unpublish(actor: ProfileActor, courseId: string): Promise<CourseView> {
     await this.deps.db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
       const course = await this.lockCourse(tx, actor, courseId)
       if (course.status !== 'live') throw notLive()
+      await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
       await openDraft(tx, course, actor.userId, this.deps.now())
       await tx.update(s.courses).set({ status: 'draft' }).where(eq(s.courses.id, courseId))
       await recordMove(tx, actor, courseId, 'course.unpublish')
@@ -825,9 +918,7 @@ export class CoursesService {
       const course = await this.lockCourse(tx, actor, courseId)
       if (course.status !== 'archived')
         throw errors.conflict('not_archived', 'This course is not archived')
-      // Archived while live, it has no copy yet.
-      if (course.publishedAt && !(await findDraft(tx, courseId)))
-        await openDraft(tx, course, actor.userId, this.deps.now())
+      if (course.publishedAt) await openDraft(tx, course, actor.userId, this.deps.now())
       await tx.update(s.courses).set({ status: 'draft' }).where(eq(s.courses.id, courseId))
       await recordMove(tx, actor, courseId, 'course.restore')
     })
@@ -870,9 +961,9 @@ export class CoursesService {
 
   async removeLesson(actor: ProfileActor, lessonId: string): Promise<CourseView> {
     return this.editingLesson(actor, lessonId, async ({ tx, lesson, scope }) => {
+      if (lesson.sourceId) throw needsMajorVersion()
       // A class can plan a lesson of a course that was never published, and gets an audit entry in
-      // the same transaction (D10); the database removes the plan rows. A lesson deleted from a
-      // copy gets its entry when the copy is published (`applyDraft`).
+      // the same transaction (D10); the database removes the plan rows.
       if (scope === null) {
         await recordPlannedLessonDeleted(tx as unknown as Tx, {
           lessonId: lesson.id,
@@ -1014,6 +1105,7 @@ export class CoursesService {
 
   async removeArtefact(actor: ProfileActor, artefactId: string): Promise<CourseView> {
     return this.editingArtefact(actor, artefactId, async ({ tx, artefact }) => {
+      if (artefact.sourceId) throw needsMajorVersion()
       await tx.delete(s.artefacts).where(eq(s.artefacts.id, artefact.id))
     })
   }
@@ -1066,16 +1158,22 @@ export class CoursesService {
   }
 }
 
-function assertDraft(course: CourseRow): void {
-  if (course.status === 'live')
-    throw errors.conflict('course_live', 'This course is live. Unpublish it before you edit it')
-  if (course.status === 'archived')
-    throw errors.conflict(
-      'course_archived',
-      'This course is archived. Restore it before you edit it',
-    )
+/**
+ * Whether there is a draft to edit: the course itself until it is published, a course that is off
+ * sale, and the open copy of any other.
+ */
+const canBeEdited = (course: CourseRow, copy: DraftCopy | null): boolean =>
+  course.status === 'draft' || (copy !== null && course.status !== 'archived')
+
+function assertEditable(course: CourseRow, copy: DraftCopy | null): void {
+  if (canBeEdited(course, copy)) return
+  if (course.status === 'archived') throw archived('edit')
+  throw errors.conflict('course_live', 'This course is published. Start a draft before you edit it')
 }
 
+const archived = (what: 'edit' | 'publish') =>
+  errors.conflict('course_archived', `This course is archived. Restore it before you ${what} it`)
+const noDraft = () => errors.conflict('no_draft', 'This course has no draft')
 const notLive = () => errors.conflict('not_live', 'This course is not live')
 
 type PreviewChoice = { enabled: boolean; mediaId: string | null; startSeconds: number | null }
@@ -1092,7 +1190,12 @@ async function recordMove(
   tx: DraftTx,
   actor: ProfileActor,
   courseId: string,
-  action: 'course.publish' | 'course.unpublish' | 'course.archive' | 'course.restore',
+  action:
+    | 'course.publish'
+    | 'course.unpublish'
+    | 'course.archive'
+    | 'course.restore'
+    | 'course.draft_discarded',
   metadata?: Record<string, unknown>,
 ): Promise<void> {
   await tx.insert(s.auditLog).values({

@@ -298,6 +298,28 @@ import type { MediaAssetView } from './media'
  */
 export const COURSE_STATUSES = ['draft', 'live', 'archived', 'replaced'] as const
 export type CourseStatus = (typeof COURSE_STATUSES)[number]
+
+/** A major version is a course record of its own; a minor one updates it in place (ADR 023). */
+export type CourseVersion = { major: number; minor: number }
+
+export const courseViewQuerySchema = z.object({ version: z.literal('published').optional() })
+
+/** `note`: what changed, for the organisation's own log. Learners never see it. */
+export const publishCourseSchema = z.object({ note: z.string().trim().max(500).optional() })
+export type PublishInput = z.infer<typeof publishCourseSchema>
+
+/** What publishing a course's draft will change, for the person about to do it. */
+export type DraftChanges = {
+  /** The version it will be. */
+  version: CourseVersion
+  added: Array<{ kind: 'lesson' | ArtefactType; title: string }>
+  changed: Array<{ kind: 'lesson' | ArtefactType; title: string }>
+  details: Array<'title' | 'summary' | 'description' | 'category' | 'thumbnail' | 'preview'>
+  price: { from: number; to: number } | null
+  /** Lessons or items are in another order. */
+  order: boolean
+  prerequisites: boolean
+}
 export type ArtefactType = 'video' | 'audio' | 'text' | 'quiz'
 
 export type ArtefactView = {
@@ -364,6 +386,13 @@ export type CourseView = {
   priceCents: number
   currency: string
   status: CourseStatus
+  /** The version its learners have; 1.0 until the first publication. */
+  version: CourseVersion
+  /**
+   * Which version this view holds: the published one, or the draft. A course that was never
+   * published is all draft; a published one has a draft while a minor version is being written.
+   */
+  showing: 'draft' | 'published'
   thumbnail: MediaAssetView | null
   preview: CoursePreviewView
   /** `payable`: the profile has an active payout account that can take charges. */
@@ -388,6 +417,9 @@ export type CourseSummary = {
   title: string
   category: string
   status: CourseStatus
+  version: CourseVersion
+  /** Changes to the published version are being written. */
+  hasDraft: boolean
   priceCents: number
   thumbnailUrl: string | null
   lessonCount: number

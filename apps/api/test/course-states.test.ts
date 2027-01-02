@@ -157,11 +157,12 @@ describe('the moves between draft, live and archived', () => {
   it('publishes only what its checklist lets through, and leaves the learners version as it was', async () => {
     const c = await liveCourse()
     await states.unpublish(c.courseId)
-    for (const lesson of (await view(c.courseId)).lessons as Lesson[])
-      expect((await as(owner)('DELETE', `/lessons/${lesson.id}`)).status).toBe(200)
+    await as(owner)('POST', `/courses/${c.courseId}/lessons`, { title: 'Nothing in it' })
     const refused = await states.publish(c.courseId)
     expect(refused.status).toBe(422)
-    expect(refused.body.error.details.map((p: { code: string }) => p.code)).toContain('no_lessons')
+    expect(refused.body.error.details.map((p: { code: string }) => p.code)).toContain(
+      'empty_lesson',
+    )
     expect((await row(c.courseId))?.status).toBe('draft')
     expect(titles(await learnerView(c.enrollmentId))).toEqual(['First lesson', 'Second lesson'])
   })
@@ -280,7 +281,7 @@ describe('what a learner has while the course is a draft', () => {
     )
   })
 
-  it('applies deletions, order and prerequisites, between old and new lessons', async () => {
+  it('applies order and prerequisites, between old and new lessons', async () => {
     const c = await liveCourse()
     await states.change(c.courseId, async () => {
       const gate = await as(owner)(
@@ -342,18 +343,6 @@ describe('what a learner has while the course is a draft', () => {
       [third, [c.lessonA]],
       [fourth, [third]],
     ])
-
-    // and a lesson that is deleted goes for learners when the draft is published, not before
-    await states.unpublish(c.courseId)
-    await as(owner)('DELETE', `/lessons/${await states.copyOf(c.lessonB)}`)
-    expect(titles(await learnerView(c.enrollmentId))).toContain('Second lesson')
-    await states.publish(c.courseId)
-    expect(titles(await learnerView(c.enrollmentId))).toEqual([
-      'First lesson',
-      'Third lesson',
-      'Fourth lesson',
-    ])
-    expect(await t.db.query.quizzes.findFirst({ where: { id: c.quizId } })).toBeUndefined()
   })
 
   it('leaves no draft rows behind, and a round trip with no edits changes nothing', async () => {
@@ -519,8 +508,9 @@ describe('editing a draft', () => {
     const saved = await as(owner)('PATCH', `/courses/${c.courseId}`, { thumbnailMediaId: nextId })
     expect(saved.body.course.thumbnail.id).toBe(nextId)
     await as(owner)(
-      'DELETE',
+      'PATCH',
       `/artefacts/${await states.copyOf(c.videos[0]?.artefactId as string)}`,
+      { mediaAssetId: await t.createVideoMedia(profileId) },
     )
     // learners still have the old picture and the video; the draft has the new picture
     for (const id of [cover, nextId, c.videos[0]?.mediaId]) expect(await unused()).not.toContain(id)
@@ -552,7 +542,7 @@ describe('classes of a course that is not live', () => {
     const lesson = () => t.api('GET', `/api/me/classes/${seat.id}/lessons/${c.lessonA}`, { token })
     expect((await lesson()).status).toBe(200)
     await states.unpublish(c.courseId)
-    await as(owner)('DELETE', `/lessons/${await states.copyOf(c.lessonA)}`)
+    await as(owner)('PATCH', `/lessons/${await states.copyOf(c.lessonA)}`, { title: 'Draft' })
     expect((await lesson()).status).toBe(200)
     await states.archive(c.courseId)
     expect((await lesson()).status).toBe(200)
