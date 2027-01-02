@@ -261,7 +261,7 @@ export async function draftChanges(
         if (was) added.push(entry)
         continue
       }
-      if (before.position !== item.position) order = true
+      if (before.position !== item.position || before.lessonId !== lesson.sourceId) order = true
       const quiz = quizOf.get(item.id)
       const quizBefore = liveQuiz.get(before.id)
       const quizChanged = quiz && (!quizBefore || quizDiffers(quizBefore, quiz))

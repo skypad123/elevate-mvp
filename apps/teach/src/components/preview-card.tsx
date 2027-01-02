@@ -5,7 +5,7 @@ import {
   formatPreviewStart,
   type UpdateCourse,
 } from '@elevate/core'
-import { Button, Card, CardHeader, NativeSelect } from '@elevate/web-ui'
+import { Button, NativeSelect } from '@elevate/web-ui'
 import { useState } from 'react'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
@@ -75,10 +75,10 @@ function changesLeftLine(changesLeft: number): string {
 }
 
 /**
- * The hover preview's control on the Details tab: whether the course card plays a clip, from which
- * video and second. It saves through the course-details route on its own button. What the API
- * resolved and the state come from the course view; the card does not apply the rule itself. On a live
- * course the choice is locked, and a clip that Mux failed to make can be asked for again.
+ * The moving preview's control on the Details tab: whether the course card plays a clip, from which
+ * video and second. It saves through the course-details route by itself, and is folded to one line
+ * until it is changed. What the API resolved and the state come from the course view; the card does
+ * not apply the rule itself. A clip that Mux failed to make can be asked for again.
  */
 export function PreviewCard({ course, locked }: { course: CourseView; locked: boolean }) {
   const actions = useCourseActions(course.id)
@@ -90,7 +90,8 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
 
   const { stale, ...saved } = choiceOf(preview)
   const choice = useUnsaved<Choice>('preview', () => saved, {
-    label: 'Hover preview',
+    label: 'Moving preview',
+    ms: 0,
     save: (now) => {
       const course = actions.current()
       return {
@@ -103,17 +104,19 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
     },
   })
   const { enabled, mediaId, start } = choice.value
+  const [open, setOpen] = useState(false)
   const [making, setMaking] = useState(false)
-  const busy = making || choice.status === 'saving'
 
   // The video that supplies the starts: the one selected, or the default video.
   const startsVideo = mediaId ? videoOf(mediaId) : videos[0]
-  const changed = !locked && choiceDiffers(choice.value, saved)
   const makeClip = preview.state === 'pending' && can('course.publish')
   const resolvedVideo = preview.resolved ? videoOf(preview.resolved.mediaId) : undefined
+  const shows =
+    enabled && preview.resolved && resolvedVideo
+      ? `${COURSE_PREVIEW.lengthSeconds} seconds of ${resolvedVideo.itemTitle}, from ${formatPreviewStart(preview.resolved.startSeconds)}`
+      : STATE_SENTENCE[enabled ? preview.state : 'off']
 
-  async function onPress() {
-    if (!makeClip) return choice.flush()
+  async function make() {
     setMaking(true)
     try {
       await track(actions.makeClip())
@@ -125,62 +128,27 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
   }
 
   return (
-    <Card as="section" className="space-y-4">
-      <CardHeader
-        title="Hover preview"
-        description="Four silent seconds of your course's video, shown on the course card in Explore when a visitor rests the mouse on it. Anyone can see it."
-      />
-      <div className="space-y-1">
-        <label className="flex cursor-pointer items-center gap-2 text-small text-ink">
-          <input
-            type="checkbox"
-            className="size-4 accent-[var(--brand)]"
-            checked={enabled}
-            disabled={locked}
-            onChange={(e) => choice.set((now) => ({ ...now, enabled: e.target.checked }))}
-          />
-          Show a hover preview on the course card
-        </label>
-        <p className="text-small text-ink-tertiary">
-          Your choice takes effect when you publish. Turning the preview off deletes the clip, and
-          turning it on again makes a new one, which uses one of the video's clip changes.
-        </p>
-      </div>
-      <NativeSelect
-        label="Video"
-        value={mediaId}
-        disabled={locked || !enabled}
-        onChange={(e) => choice.set((now) => ({ ...now, mediaId: e.target.value, start: '' }))}
-      >
-        <option value="">Default: the course's first video</option>
-        {videos.map((v) => (
-          <option key={v.mediaId} value={v.mediaId}>
-            {v.lessonTitle}: {v.itemTitle}
-          </option>
-        ))}
-      </NativeSelect>
-      {stale ? (
-        <p className="text-small text-warning">
-          The video you chose is no longer on this course. The default is used.
-        </p>
-      ) : null}
-      <div className="space-y-1">
-        <NativeSelect
-          label="Start"
-          value={start}
-          disabled={locked || !enabled || startsVideo?.changesLeft === 0}
-          onChange={(e) => choice.set((now) => ({ ...now, start: e.target.value }))}
-        >
-          <option value="">Default</option>
-          {(startsVideo?.starts ?? []).map((s) => (
-            <option key={s} value={String(s)}>
-              {formatPreviewStart(s)}
-            </option>
-          ))}
-        </NativeSelect>
-        {startsVideo ? (
-          <p className="text-small text-ink-tertiary">{changesLeftLine(startsVideo.changesLeft)}</p>
-        ) : null}
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-small-strong text-ink">Moving preview</h3>
+          <p className="text-note text-ink-secondary">{shows}</p>
+          {stale ? (
+            <p className="mt-1 text-note text-warning">
+              The video you chose is no longer on this course. The default is used.
+            </p>
+          ) : null}
+        </div>
+        {locked ? null : (
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-expanded={open}
+            onClick={() => setOpen((now) => !now)}
+          >
+            {open ? 'Done' : 'Change'}
+          </Button>
+        )}
       </div>
       {preview.clipUrl ? (
         <img
@@ -189,26 +157,58 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
           className="aspect-[4/3] w-full rounded-card object-cover"
         />
       ) : null}
-      {preview.resolved && resolvedVideo ? (
-        <p className="text-small text-ink-secondary">
-          Shows {COURSE_PREVIEW.lengthSeconds} seconds of {resolvedVideo.lessonTitle}:{' '}
-          {resolvedVideo.itemTitle}, from {formatPreviewStart(preview.resolved.startSeconds)}.
-        </p>
+      {makeClip ? (
+        <Button size="sm" variant="secondary" loading={making} onClick={() => void make()}>
+          Make clip
+        </Button>
       ) : null}
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-small text-ink-secondary">{STATE_SENTENCE[preview.state]}</p>
-        {locked && !makeClip ? null : (
-          <Button
-            type="button"
-            size="sm"
-            loading={busy}
-            disabled={busy || !(changed || makeClip)}
-            onClick={onPress}
+      {open && !locked ? (
+        <div className="space-y-4">
+          <div className="space-y-1">
+            <label className="flex cursor-pointer items-center gap-2 text-small text-ink">
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--brand)]"
+                checked={enabled}
+                onChange={(e) => choice.set((now) => ({ ...now, enabled: e.target.checked }))}
+              />
+              Show a moving preview on the course card
+            </label>
+            <p className="text-note text-ink-tertiary">
+              Anyone can see it, without sound, when they rest the mouse on the card. Your choice
+              takes effect when you publish. Turning it off deletes the clip, and turning it on
+              again uses one of the video's clip changes.
+            </p>
+          </div>
+          <NativeSelect
+            label="Video"
+            value={mediaId}
+            disabled={!enabled}
+            onChange={(e) => choice.set((now) => ({ ...now, mediaId: e.target.value, start: '' }))}
           >
-            {makeClip ? 'Make clip' : 'Save preview'}
-          </Button>
-        )}
-      </div>
-    </Card>
+            <option value="">Default: the course's first video</option>
+            {videos.map((v) => (
+              <option key={v.mediaId} value={v.mediaId}>
+                {v.lessonTitle}: {v.itemTitle}
+              </option>
+            ))}
+          </NativeSelect>
+          <NativeSelect
+            label="Start"
+            value={start}
+            disabled={!enabled || startsVideo?.changesLeft === 0}
+            hint={startsVideo ? changesLeftLine(startsVideo.changesLeft) : undefined}
+            onChange={(e) => choice.set((now) => ({ ...now, start: e.target.value }))}
+          >
+            <option value="">Default</option>
+            {(startsVideo?.starts ?? []).map((s) => (
+              <option key={s} value={String(s)}>
+                {formatPreviewStart(s)}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
+      ) : null}
+    </div>
   )
 }

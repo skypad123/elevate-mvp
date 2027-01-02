@@ -87,22 +87,37 @@ export type ActionEntry = {
   danger?: boolean
   /** A page of another site, opened in a new tab. Without it the entry is an action. */
   href?: string
+  /** Shown, with `detail` to say why it cannot be done now. */
+  disabled?: boolean
   onSelect?: () => void
 }
 
-/** A "…" button with what can be done to one thing in a list, such as a course in its row. */
-export function ActionMenu({ label, entries }: { label: string; entries: ActionEntry[] }) {
+/**
+ * A "…" button with what can be done to one thing in a list, such as a course in its row. With a
+ * `trigger` of its own it is a button that asks which, such as "Add an item".
+ */
+export function ActionMenu({
+  label,
+  entries,
+  trigger,
+}: {
+  label: string
+  entries: ActionEntry[]
+  trigger?: ReactNode
+}) {
   if (entries.length === 0) return null
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          className="inline-flex size-control-sm shrink-0 items-center justify-center rounded-control border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        >
-          <Ellipsis className="size-[18px]" aria-hidden />
-        </button>
+        {trigger ?? (
+          <button
+            type="button"
+            aria-label={label}
+            className="inline-flex size-control-sm shrink-0 items-center justify-center rounded-control border border-border-strong bg-surface text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <Ellipsis className="size-[18px]" aria-hidden />
+          </button>
+        )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
@@ -111,7 +126,7 @@ export function ActionMenu({ label, entries }: { label: string; entries: ActionE
           sideOffset={6}
           className="z-50 w-[min(300px,calc(100vw-32px))] rounded-card border border-border bg-surface p-1.5 shadow-float"
         >
-          {entries.map(({ key, label: name, detail, icon: Icon, danger, href, onSelect }) => {
+          {entries.map(({ key, label: name, detail, icon: Icon, danger, href, ...entry }) => {
             const text = (
               <>
                 {Icon ? <Icon className="mt-0.5 size-[18px] shrink-0" aria-hidden /> : null}
@@ -127,9 +142,10 @@ export function ActionMenu({ label, entries }: { label: string; entries: ActionE
               <DropdownMenu.Item
                 key={key}
                 asChild={!!href}
-                onSelect={onSelect}
+                disabled={entry.disabled}
+                onSelect={entry.onSelect}
                 className={cn(
-                  'flex cursor-pointer items-start gap-3 rounded-sm px-3 py-2 text-small outline-none data-[highlighted]:bg-surface-muted',
+                  'flex cursor-pointer items-start gap-3 rounded-sm px-3 py-2 text-small outline-none data-[disabled]:cursor-default data-[disabled]:text-ink-tertiary data-[highlighted]:bg-surface-muted',
                   danger ? 'text-danger' : 'text-ink',
                 )}
               >

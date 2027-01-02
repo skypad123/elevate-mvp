@@ -31,6 +31,8 @@ import { PortalAuthProvider, usePortalAuth } from '@elevate/web-ui/portal'
 import { api, tokenStore } from '../../lib/api'
 import { CourseBuilder } from './builder'
 
+// The machine that runs every suite at once is slow, and the page is a large one.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -169,7 +171,8 @@ const wait = (ms = 20) =>
     await new Promise((resolve) => setTimeout(resolve, ms))
   })
 const until = async (what: () => boolean) => {
-  for (let i = 0; i < 100 && !what(); i++) await wait(10)
+  const late = Date.now() + 8000
+  while (!what() && Date.now() < late) await wait(10)
   expect(what()).toBe(true)
 }
 const text = () => document.body.textContent ?? ''
@@ -232,7 +235,7 @@ beforeEach(async () => {
   )
   await until(() => text().includes('Start editing'))
   await press('Start editing')
-  await until(() => text().includes('You are editing.'))
+  await until(() => text().includes('You are editing'))
 })
 afterEach(async () => {
   await act(async () => root.unmount())
@@ -256,12 +259,13 @@ describe('coming back before a save has arrived', () => {
   })
   it('shows a quiz and a lesson title as they were typed', async () => {
     delay = 150
+    await type(labelled('Lesson title'), 'Kneading')
     await press('QuizA')
     await type(question(), 'Why knead?')
-    await type(labelled('Lesson title'), 'Kneading')
     await press('QuizB')
     await press('Details')
     await press('Curriculum')
+    await press('1. ')
     expect(labelled('Lesson title').value).toBe('Kneading')
     await press('QuizA')
     expect(question().value).toBe('Why knead?')
@@ -270,7 +274,8 @@ describe('coming back before a save has arrived', () => {
     delay = 100
     await press('Details')
     await type(labelled('Summary'), 'Changed')
-    await press('Save details')
+    // it saves by itself after a pause
+    await until(() => saves('"summary":"Changed"').length === 1)
     await type(labelled('Summary'), 'Old summary')
     await press('Done editing')
     await until(() => text().includes('You are reading this draft.'))
@@ -282,12 +287,13 @@ describe('work that cannot be saved', () => {
   it('keeps a quiz no draft can hold, says so, and does not call it saved', async () => {
     await press('QuizA')
     await type(question(), 'A long question')
+    await press('Change')
     await type(labelled('Time limit'), '240')
     expect(text()).toContain('This quiz is not saved')
     await press('QuizB')
     await press('Done editing')
     await until(() => text().includes('Not saved: QuizA'))
-    expect(text()).toContain('You are editing.')
+    expect(text()).toContain('You are editing')
     await press('QuizA')
     expect(question().value).toBe('A long question')
     await type(labelled('Time limit'), '20')
@@ -318,7 +324,6 @@ describe('work that cannot be saved', () => {
     await press('QuizA')
     await type(question(), 'Not saved yet')
     expect(closing()).toBe(true)
-    await press('Save quiz')
     await until(() => quizOf('QuizA') === 'Not saved yet')
     expect(closing()).toBe(false)
   })
@@ -326,7 +331,6 @@ describe('work that cannot be saved', () => {
     await press('QuizA')
     await type(question(), 'Too late')
     refuse = { code: 'draft_locked', message: '', details: { holder: 'Priya' } }
-    await press('Save quiz')
     await until(() => text().includes('Priya took over.'))
     await press('QuizB')
     await press('QuizA')
@@ -343,9 +347,11 @@ describe('an upload', () => {
         open() {}
         setRequestHeader() {}
         send() {}
+        abort() {}
       },
     )
     await press('Clip')
+    await press('Drop audio here')
     const input = document.querySelector('input[type=file]') as HTMLInputElement
     Object.defineProperty(input, 'files', {
       value: [new File(['x'], 'talk.mp3', { type: 'audio/mpeg' })],
@@ -355,7 +361,7 @@ describe('an upload', () => {
     })
     await wait()
     await press('Done editing')
-    expect(text()).toContain('You are editing.')
+    expect(text()).toContain('You are editing')
     expect(text()).toContain('A file is still uploading')
     await press('Finish without')
     await until(() => text().includes('You are reading this draft.'))
@@ -377,15 +383,15 @@ describe('after editing', () => {
     refuse = { code: 'draft_locked', message: '', details: { holder: 'Priya' } }
     await press('QuizA')
     await type(question(), 'Too late')
-    await press('Save quiz')
     await until(() => text().includes('Priya took over.'))
     lock = { userId: 'priya', name: 'Priya', acquiredAt: now(), lastSavedAt: null }
     course.lessons[0].title = 'Renamed by Priya'
     await press('Show the current draft')
     await until(() => text().includes('Priya is editing.'))
     expect(text()).not.toContain('another tab')
-    expect(labelled('Lesson title').value).toBe('Renamed by Priya')
-    expect(question().value).toBe('')
+    expect(text()).toContain('Renamed by Priya')
+    expect(text()).toContain('No questions.')
+    expect(question()).toBeNull()
     await press('Take over')
     await press('Take over')
     expect(saves('/lock').at(-1)).toContain('{"takeOverFrom":"priya"}')

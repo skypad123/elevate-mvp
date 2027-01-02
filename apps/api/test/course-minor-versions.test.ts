@@ -297,6 +297,85 @@ describe('publishing a minor version', () => {
   })
 })
 
+describe('moving things in a draft', () => {
+  const note = { type: 'text', title: 'Extra' }
+  const doc = {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'More words.' }] }],
+  }
+
+  it('puts a published item in another lesson when it is published, with its progress', async () => {
+    const c = await liveCourse(false)
+    const read = `/api/me/enrollments/${c.enrollmentId}/artefacts/${c.textArtefactId}/progress`
+    const done = await t.api('POST', read, { token: who.learner, body: { status: 'completed' } })
+    expect(done.status).toBe(200)
+    await owner('POST', `/courses/${c.courseId}/draft`)
+    const [from, to, item] = await Promise.all(
+      [c.lessonA, c.lessonB, c.textArtefactId].map(states.copyOf),
+    )
+    const added = await owner('POST', `/lessons/${from}/artefacts`, note)
+    const extra = added.body.course.lessons[0].artefacts.at(-1).id
+    await owner('PATCH', `/artefacts/${extra}`, { contentJson: doc })
+
+    const moved = await owner('PUT', `/artefacts/${item}/lesson`, { lessonId: to })
+    expect(moved.status).toBe(200)
+    const [first, second] = moved.body.course.lessons
+    expect(titles({ lessons: first.artefacts })).toEqual(['Extra'])
+    expect(titles({ lessons: second.artefacts })).toEqual(['Check yourself', 'Read this'])
+    expect(moved.body.course.changes.order).toBe(true)
+    // learners still have it where it was
+    expect(titles({ lessons: (await learnerView(c.enrollmentId)).lessons[0].artefacts })).toEqual([
+      'Read this',
+    ])
+    expect((await publish(c.courseId)).status).toBe(200)
+    const lessons = (await learnerView(c.enrollmentId)).lessons
+    expect(lessons[1].artefacts.at(-1)).toMatchObject({
+      id: c.textArtefactId,
+      progress: { status: 'completed' },
+    })
+  })
+
+  it('stays inside the draft of one course', async () => {
+    const c = await liveCourse()
+    const other = await t.createCourse(profileId)
+    const item = await states.copyOf(c.textArtefactId)
+    for (const lessonId of [other.lessonA, c.lessonB]) {
+      const res = await owner('PUT', `/artefacts/${item}/lesson`, { lessonId })
+      expect(res.status, 'another course, and the published lesson').toBe(404)
+    }
+  })
+
+  it('does not let a new lesson take a published item with it when it is deleted', async () => {
+    const c = await liveCourse()
+    const added = await owner('POST', `/courses/${c.courseId}/lessons`, { title: 'Added' })
+    const lesson = added.body.course.lessons.at(-1).id
+    const item = await states.copyOf(c.textArtefactId)
+    await owner('PUT', `/artefacts/${item}/lesson`, { lessonId: lesson })
+    const res = await owner('DELETE', `/lessons/${lesson}`)
+    expect([res.status, res.body.error.code]).toEqual([409, 'needs_major_version'])
+    await owner('PUT', `/artefacts/${item}/lesson`, { lessonId: await states.copyOf(c.lessonA) })
+    expect((await owner('DELETE', `/lessons/${lesson}`)).status).toBe(200)
+  })
+
+  it('sets every prerequisite at once, and refuses a loop as a whole', async () => {
+    const c = await liveCourse()
+    const [a, b] = await Promise.all([c.lessonA, c.lessonB].map(states.copyOf))
+    const paths = (links: unknown) =>
+      owner('PUT', `/courses/${c.courseId}/prerequisites`, { links })
+    const waitsFor = (body: { course: { lessons: Array<{ prerequisiteIds: string[] }> } }) =>
+      body.course.lessons.map((l) => l.prerequisiteIds)
+    const link = { lessonId: b, prerequisiteId: a }
+    expect(waitsFor((await paths([link, link])).body)).toEqual([[], [a]])
+    const loop = await paths([link, { lessonId: a, prerequisiteId: b }])
+    expect([loop.status, loop.body.error.code]).toEqual([422, 'prerequisite_cycle'])
+    expect((await paths([{ lessonId: b, prerequisiteId: c.lessonA }])).status).toBe(422)
+    // The other way round in one step, which one lesson at a time would pass through a loop
+    const turned = await paths([{ lessonId: a, prerequisiteId: b }])
+    expect(waitsFor(turned.body)).toEqual([[b], []])
+    expect(waitsFor((await paths([])).body)).toEqual([[], []])
+  })
+})
+
 describe('what a minor version may not do', () => {
   it('removes nothing that is published, and may remove what the draft added', async () => {
     const c = await liveCourse()

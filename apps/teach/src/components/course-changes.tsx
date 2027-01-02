@@ -13,7 +13,7 @@ const KIND_LABEL: Record<ChangedItem['kind'], string> = {
   lesson: 'Lesson',
   video: 'Video',
   audio: 'Audio',
-  text: 'Text',
+  text: 'Reading',
   quiz: 'Quiz',
 }
 

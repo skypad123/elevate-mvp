@@ -3,6 +3,7 @@ import type {
   CourseView,
   CreateCourse,
   DraftChanges,
+  PrerequisiteEdge,
   QuizDefinition,
   RichTextDoc,
   UpdateCourse,
@@ -10,8 +11,9 @@ import type {
 import { useToast } from '@elevate/web-ui'
 import { errorMessage, unwrap } from '@elevate/web-ui/portal'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { api } from './api'
+import type { EditSession } from './edit-session'
 import { courseKeys } from './keys'
 import { useCurrentProfile } from './profile'
 import { lockHeader, lostTo, useEditSession } from './use-edit-session'
@@ -60,6 +62,39 @@ export function useCourse(id: string, enabled = true) {
     refetchInterval: (query) =>
       phase === 'reading' && query.state.data && isDraft(query.state.data) ? FOLLOW_MS : false,
   })
+}
+
+const CHECK_MS = 4000
+
+/**
+ * Asks after the files of a course that are still being processed, and reads the course again when
+ * one is ready or has failed. Nothing is lost when nobody asks: the file is on the course already.
+ */
+export function useProcessing(course: CourseView | undefined): void {
+  const { profileId } = useCurrentProfile()
+  const queryClient = useQueryClient()
+  const waiting = (course?.lessons ?? [])
+    .flatMap((l) => l.artefacts)
+    .flatMap(({ media }) =>
+      media && media.status !== 'ready' && media.status !== 'errored' ? [media.id] : [],
+    )
+    .join()
+  const courseId = course?.id ?? ''
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(async () => {
+      const found = await Promise.allSettled(
+        waiting
+          .split(',')
+          .map(async (id) => unwrap(await api.media.assets[':id'].$get({ param: { id } }))),
+      )
+      const settled = (r: (typeof found)[number]) =>
+        r.status === 'fulfilled' && ['ready', 'errored'].includes(r.value.asset.status)
+      if (found.some(settled))
+        void queryClient.invalidateQueries({ queryKey: courseKeys.detail(profileId, courseId) })
+    }, CHECK_MS)
+    return () => clearInterval(timer)
+  }, [waiting, courseId, profileId, queryClient])
 }
 
 /** A course as its learners have it, whatever draft there is beside it. */
@@ -222,6 +257,24 @@ export async function createCourse(profileId: string, input: CreateCourse): Prom
     .course as CourseView
 }
 
+/**
+ * Requests of one session that are on their way. Each answers with the course as it found it, so
+ * when two overlap, whichever arrives last may not know of the other: then the course is read again.
+ */
+const onTheirWay = new WeakMap<EditSession, { now: number; overlapped: boolean }>()
+function setOut(session: EditSession): () => boolean {
+  const all = onTheirWay.get(session) ?? { now: 0, overlapped: false }
+  onTheirWay.set(session, all)
+  all.now += 1
+  if (all.now > 1) all.overlapped = true
+  return () => {
+    all.now -= 1
+    const again = all.now === 0 && all.overlapped
+    if (again) all.overlapped = false
+    return again
+  }
+}
+
 /** Every builder mutation returns the whole CourseView; keep the cache in step and toast failures. */
 export function useCourseActions(courseId: string) {
   const { profileId } = useCurrentProfile()
@@ -233,6 +286,8 @@ export function useCourseActions(courseId: string) {
     const apply = (result: { course: CourseView }) => {
       queryClient.setQueryData(courseKeys.detail(profileId, courseId), result.course)
       void queryClient.invalidateQueries({ queryKey: courseKeys.list(profileId) })
+      // What publishing would change is not what it was.
+      void queryClient.invalidateQueries({ queryKey: courseKeys.changes(profileId, courseId) })
       if (!isDraft(result.course)) session.ended()
       return result.course
     }
@@ -240,9 +295,17 @@ export function useCourseActions(courseId: string) {
       label: string,
       fn: () => Promise<{ course: CourseView }>,
     ): Promise<CourseView> => {
+      const arrived = setOut(session)
       try {
-        return apply(await session.watch(fn()))
+        const course = apply(await session.watch(fn()))
+        if (arrived() && isDraft(course))
+          void queryClient.invalidateQueries({
+            queryKey: courseKeys.detail(profileId, courseId),
+            exact: true,
+          })
+        return course
       } catch (error) {
+        arrived()
         // The page says that someone took over, and keeps what was typed: reading the course again
         // could take the item away from under it.
         if (lostTo(error) && session.state.phase === 'lost') throw error
@@ -335,6 +398,25 @@ export function useCourseActions(courseId: string) {
                 param: on(lessonId),
                 json: { prerequisiteIds },
               },
+              sent(),
+            ),
+          ),
+        ),
+      /** Replaces every prerequisite of the course at once. */
+      setPaths: (links: PrerequisiteEdge[]) =>
+        run('Could not save the order', async () =>
+          unwrap(
+            await scoped.courses[':id'].prerequisites.$put(
+              { param: course, json: { links } },
+              sent(),
+            ),
+          ),
+        ),
+      moveArtefact: (artefactId: string, lessonId: string) =>
+        run('Could not move it', async () =>
+          unwrap(
+            await scoped.artefacts[':id'].lesson.$put(
+              { param: on(artefactId), json: { lessonId } },
               sent(),
             ),
           ),
