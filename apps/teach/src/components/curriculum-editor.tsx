@@ -1,4 +1,4 @@
-import type { ArtefactView, CourseView, LessonView } from '@elevate/core'
+import type { ArtefactView, CourseView, LessonView, RichTextDoc } from '@elevate/core'
 import {
   Badge,
   Button,
@@ -14,12 +14,12 @@ import {
   Textarea,
 } from '@elevate/web-ui'
 import { FileAudio, FileText, Film, HelpCircle, type LucideIcon, Plus, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { type CourseActions, stableId, uploadInlineImage, useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
-import { useDebounced } from '../lib/use-debounced'
+import { useEditorKey, useTextFlush, useUnsaved, useUploadHold } from '../lib/use-edit-session'
 import { QuizEditor } from './quiz-editor'
 import { SortableList } from './sortable-list'
 
@@ -61,6 +61,8 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
   }, [course.lessons, lessonKey])
   const lesson = course.lessons.find((l) => stableId(l) === lessonKey) ?? null
   const artefact = lesson?.artefacts.find((a) => stableId(a) === artefactKey) ?? null
+  const lessonFieldsKey = useEditorKey(lesson ? stableId(lesson) : 'none', lesson)
+  const artefactEditorKey = useEditorKey(artefact ? stableId(artefact) : 'none', artefact)
 
   const addLesson = async () => {
     const next = await track(actions.addLesson(`Lesson ${course.lessons.length + 1}`))
@@ -166,7 +168,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
           <>
             <div className="space-y-3 border-b border-border p-4">
               <LessonFields
-                key={stableId(lesson)}
+                key={lessonFieldsKey}
                 lesson={lesson}
                 actions={actions}
                 locked={locked}
@@ -272,7 +274,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
       <Card className="min-w-0">
         {artefact ? (
           <ArtefactEditor
-            key={stableId(artefact)}
+            key={artefactEditorKey}
             artefact={artefact}
             actions={actions}
             locked={locked}
@@ -318,6 +320,9 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
   )
 }
 
+/** How long typing may pause before it saves. */
+const TYPING_MS = 700
+
 function LessonFields({
   lesson,
   actions,
@@ -328,29 +333,39 @@ function LessonFields({
   locked: boolean
 }) {
   const { track } = useSaveTracker()
-  const [title, setTitle] = useState(lesson.title)
-  const [summary, setSummary] = useState(lesson.summary ?? '')
-  // Merge rapid edits across both fields so a title change is not dropped by a summary change.
-  const pending = useRef<{ title?: string; summary?: string | null }>({})
-  const flush = useDebounced(() => {
-    const patch = pending.current
-    pending.current = {}
-    if (Object.keys(patch).length) void track(actions.updateLesson(lesson.id, patch))
-  }, 700)
-  const queue = (patch: { title?: string; summary?: string | null }) => {
-    pending.current = { ...pending.current, ...patch }
-    flush()
-  }
+  const id = stableId(lesson)
+  // One value, so that a change to the title and one to the summary cannot overtake each other.
+  const fields = useUnsaved(
+    `lesson:${id}`,
+    () => ({ title: lesson.title, summary: lesson.summary ?? '' }),
+    {
+      label: lesson.title,
+      ms: TYPING_MS,
+      save: (now) => {
+        const saved = actions.current()?.lessons.find((l) => stableId(l) === id)
+        if (!saved) return { request: null, complete: true }
+        const title = now.title.trim()
+        const summary = now.summary.trim() || null
+        const patch = {
+          ...(title && title !== saved.title ? { title } : {}),
+          ...(summary !== saved.summary ? { summary } : {}),
+        }
+        return {
+          request:
+            Object.keys(patch).length > 0 ? track(actions.updateLesson(saved.id, patch)) : null,
+          complete: title !== '',
+        }
+      },
+    },
+  )
+  const { title, summary } = fields.value
   return (
     <>
       <Input
         label="Lesson title"
         value={title}
         disabled={locked}
-        onChange={(e) => {
-          setTitle(e.target.value)
-          if (e.target.value.trim()) queue({ title: e.target.value.trim() })
-        }}
+        onChange={(e) => fields.set((now) => ({ ...now, title: e.target.value }))}
       />
       <Textarea
         label="What learners will be able to do"
@@ -358,10 +373,7 @@ function LessonFields({
         value={summary}
         disabled={locked}
         placeholder="One or two sentences."
-        onChange={(e) => {
-          setSummary(e.target.value)
-          queue({ summary: e.target.value.trim() || null })
-        }}
+        onChange={(e) => fields.set((now) => ({ ...now, summary: e.target.value }))}
       />
     </>
   )
@@ -378,14 +390,40 @@ function ArtefactEditor({
 }) {
   const { track } = useSaveTracker()
   const { profileId } = useCurrentProfile()
-  const [title, setTitle] = useState(artefact.title)
-  const [quizSaving, setQuizSaving] = useState(false)
-  const saveTitle = useDebounced(
-    (value: string) => void track(actions.updateArtefact(artefact.id, { title: value })),
-    700,
-  )
-  const saveContent = (doc: Parameters<typeof actions.updateArtefact>[1]['contentJson']) =>
-    void track(actions.updateArtefact(artefact.id, { contentJson: doc }))
+  const id = stableId(artefact)
+  /** The item as it was last saved, or undefined once it is gone. */
+  const saved = () =>
+    actions
+      .current()
+      ?.lessons.flatMap((l) => l.artefacts)
+      .find((a) => stableId(a) === id)
+  const title = useUnsaved(`title:${id}`, () => artefact.title, {
+    label: artefact.title,
+    ms: TYPING_MS,
+    save: (value) => {
+      const now = saved()
+      const next = value.trim()
+      const changed = now && next && next !== now.title
+      return {
+        request: changed ? track(actions.updateArtefact(now.id, { title: next })) : null,
+        complete: !now || next !== '',
+      }
+    },
+  })
+  const text = useUnsaved<RichTextDoc | null>(`text:${id}`, () => artefact.contentJson, {
+    label: artefact.title,
+    // The editor waits for a pause in typing itself.
+    ms: 0,
+    save: (contentJson) => {
+      const now = saved()
+      return {
+        request: now ? track(actions.updateArtefact(now.id, { contentJson })) : null,
+        complete: true,
+      }
+    },
+  })
+  const flushText = useTextFlush(artefact.title)
+  const holdUpload = useUploadHold()
   const meta = ARTEFACT_META[artefact.type]
 
   return (
@@ -396,12 +434,9 @@ function ArtefactEditor({
       </div>
       <Input
         label="Title"
-        value={title}
+        value={title.value}
         disabled={locked}
-        onChange={(e) => {
-          setTitle(e.target.value)
-          if (e.target.value.trim()) saveTitle(e.target.value.trim())
-        }}
+        onChange={(e) => title.set(e.target.value)}
       />
       {artefact.type === 'video' || artefact.type === 'audio' ? (
         <MediaUploader
@@ -416,6 +451,7 @@ function ArtefactEditor({
               ? 'MP4, MOV or WebM. Transcoding starts automatically.'
               : 'MP3, M4A or WAV.'
           }
+          onBusy={holdUpload}
           onChange={(asset) =>
             void track(actions.updateArtefact(artefact.id, { mediaAssetId: asset?.id ?? null }))
           }
@@ -423,26 +459,24 @@ function ArtefactEditor({
       ) : null}
       {artefact.type === 'text' ? (
         <RichTextEditor
-          value={artefact.contentJson}
+          value={text.value}
           disabled={locked}
           placeholder="Write the lesson text. Headings, lists, links and images are supported."
-          onChange={saveContent}
+          onChange={text.set}
+          flushRef={flushText}
           onPickImage={() => uploadInlineImage(profileId)}
           minHeight={320}
         />
       ) : null}
       {artefact.type === 'quiz' ? (
         <QuizEditor
+          editorKey={`quiz:${id}`}
+          label={artefact.title}
           value={artefact.quiz}
           disabled={locked}
-          saving={quizSaving}
-          onSave={async (quiz) => {
-            setQuizSaving(true)
-            try {
-              await track(actions.saveQuiz(artefact.id, quiz))
-            } finally {
-              setQuizSaving(false)
-            }
+          onSave={(quiz) => {
+            const now = saved()
+            return now ? track(actions.saveQuiz(now.id, quiz)) : null
           }}
         />
       ) : null}

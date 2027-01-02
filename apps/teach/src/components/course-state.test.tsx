@@ -18,6 +18,10 @@ vi.mock('../lib/profile', () => ({
 }))
 // The real one reads the API's address from the page, and these tests have no page.
 vi.mock('../lib/courses', () => ({ useCourseActions: () => ({}) }))
+vi.mock('../lib/use-edit-session', () => ({
+  useEditSession: () => ({ session: {} }),
+  useStartEditing: () => () => {},
+}))
 
 const course = (over: Partial<CourseView>) =>
   ({

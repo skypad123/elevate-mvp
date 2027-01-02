@@ -12,6 +12,7 @@ import {
   prerequisitesSchema,
   reorderSchema,
   setPriceSchema,
+  takeDraftLockSchema,
   updateArtefactSchema,
   updateCourseSchema,
   updateLessonSchema,
@@ -351,6 +352,34 @@ export const teachRoutes = (deps: Deps) => {
         await courses.remove(ensureActor(c.get('actor')), c.req.param('id'))
         return c.json({ ok: true }, 200)
       })
+      // ── who is editing (ADR 022) ──
+      .post(
+        '/profiles/:profileId/courses/:id/lock',
+        on('course.editDraft'),
+        courseId,
+        validate('json', takeDraftLockSchema),
+        async (c) => {
+          const taken = await courses.takeLock(
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+            c.req.valid('json').takeOverFrom,
+          )
+          return c.json(taken, 200)
+        },
+      )
+      .put('/profiles/:profileId/courses/:id/lock', on('course.editDraft'), courseId, async (c) => {
+        await courses.renewLock(ensureActor(c.get('actor')), c.req.param('id'))
+        return c.json({ ok: true }, 200)
+      })
+      .delete(
+        '/profiles/:profileId/courses/:id/lock',
+        on('course.editDraft'),
+        courseId,
+        async (c) => {
+          await courses.releaseLock(ensureActor(c.get('actor')), c.req.param('id'))
+          return c.json({ ok: true }, 200)
+        },
+      )
       // ── draft, live, archived (ADR 021) ──
       .post(
         '/profiles/:profileId/courses/:id/publish',

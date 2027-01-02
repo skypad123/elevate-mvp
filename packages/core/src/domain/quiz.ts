@@ -34,6 +34,30 @@ export const quizDefinitionSchema = z
     path: ['questions'],
   })
 
+/**
+ * A quiz as a draft keeps it, which may be unfinished: an empty question, or none. It has the same
+ * shape and the same limits on size. Publishing needs `quizDefinitionSchema` to accept it.
+ */
+export const draftQuizSchema = z.object({
+  passMarkPercent: z.number().int().min(0).max(100),
+  maxAttempts: z.number().int().min(0).max(10).default(1),
+  timeLimitMinutes: z.number().int().min(0).max(180).nullable().default(null),
+  questions: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        prompt: z.string().max(2000),
+        explanation: z.string().max(2000).optional(),
+        options: z
+          .array(
+            z.object({ id: z.string().min(1), text: z.string().max(500), correct: z.boolean() }),
+          )
+          .max(8),
+      }),
+    )
+    .max(50),
+})
+
 export type QuizOption = z.infer<typeof quizOptionSchema>
 export type QuizQuestion = z.infer<typeof quizQuestionSchema>
 export type QuizDefinition = z.infer<typeof quizDefinitionSchema>

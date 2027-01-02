@@ -39,6 +39,14 @@ import {
   openDraft,
 } from './course-drafts.service'
 import { CoursePreviewService, isUsableVideo, videosOf } from './course-preview.service'
+import {
+  assertNobodyElseEdits,
+  clearDraftLock,
+  draftLockView,
+  releaseDraftLock,
+  takeDraftLock,
+  useDraftLock,
+} from './draft-lock.service'
 import { MediaService } from './media.service'
 import { ownerAndManagerEmails } from './recipients'
 import type { Tx } from './seat-refunds.service'
@@ -196,6 +204,7 @@ export class CoursesService {
           mediaStatus: a.media?.status ?? null,
           hasContent: !isEmptyDoc(a.contentJson),
           quizQuestionCount: a.quiz?.questions.length ?? 0,
+          quizComplete: quizDefinitionSchema.safeParse(a.quiz).success,
         })),
       })),
       prerequisites: lessons.flatMap((l) =>
@@ -224,6 +233,10 @@ export class CoursesService {
       },
       lessons,
       checklist,
+      lock:
+        options.published || course.status !== 'draft'
+          ? null
+          : await draftLockView(db, course.profileId, courseId, this.deps.now()),
       enrolCount: course.enrolCount,
       publishedAt: course.publishedAt?.toISOString() ?? null,
       createdAt: course.createdAt.toISOString(),
@@ -412,13 +425,8 @@ export class CoursesService {
     await this.deps.db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
       const course = await this.lockCourse(tx, actor, courseId)
-      if (course.status === 'live')
-        throw errors.conflict('course_live', 'This course is live. Unpublish it before you edit it')
-      if (course.status === 'archived')
-        throw errors.conflict(
-          'course_archived',
-          'This course is archived. Restore it before you edit it',
-        )
+      assertDraft(course)
+      await useDraftLock(tx, actor, course.id, this.deps.now(), true)
       // A course that was published before always has its copy by now; if not, it gets one here
       // rather than an edit of what its learners have.
       const copy = course.publishedAt
@@ -640,16 +648,62 @@ export class CoursesService {
   }
 
   async remove(actor: ProfileActor, courseId: string): Promise<void> {
-    const course = await this.profileCourse(actor, courseId)
-    if (course.status === 'live')
-      throw errors.conflict('course_live', 'Live courses cannot be deleted')
-    const [{ count }] = (await this.deps.db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(s.enrollments)
-      .where(eq(s.enrollments.courseId, courseId))) as [{ count: number }]
-    if (count > 0)
-      throw errors.conflict('has_enrollments', 'Courses with enrolments cannot be deleted')
-    await this.deps.db.delete(s.courses).where(eq(s.courses.id, courseId))
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const course = await this.lockCourse(tx, actor, courseId)
+      if (course.status === 'live')
+        throw errors.conflict('course_live', 'Live courses cannot be deleted')
+      await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
+      const [{ count }] = (await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(s.enrollments)
+        .where(eq(s.enrollments.courseId, courseId))) as [{ count: number }]
+      if (count > 0)
+        throw errors.conflict('has_enrollments', 'Courses with enrolments cannot be deleted')
+      await tx.delete(s.courses).where(eq(s.courses.id, courseId))
+    })
+  }
+
+  // ── who is editing (ADR 022) ─────────────────────────────────────────────
+  //
+  // Each of these holds the course's row, as every edit does, so a lock never changes hands halfway
+  // through a save.
+
+  /**
+   * Makes the caller's tab the one that edits the draft. With `takeOverFrom`, someone who may publish
+   * takes the lock from that person. Answers the course as it is now, for the tab to start from.
+   */
+  async takeLock(
+    actor: ProfileActor,
+    courseId: string,
+    takeOverFrom: string | null,
+  ): Promise<{ token: string; course: CourseView }> {
+    const token = await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      assertDraft(await this.lockCourse(tx, actor, courseId))
+      return takeDraftLock(tx, actor, courseId, {
+        takeOverFrom,
+        mayTakeOver: can(actor, 'course.publish'),
+        now: this.deps.now(),
+      })
+    })
+    return { token, course: await this.loadCourseView(courseId) }
+  }
+
+  async renewLock(actor: ProfileActor, courseId: string): Promise<void> {
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      await this.lockCourse(tx, actor, courseId)
+      await useDraftLock(tx, actor, courseId, this.deps.now(), false)
+    })
+  }
+
+  async releaseLock(actor: ProfileActor, courseId: string): Promise<void> {
+    await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      await this.lockCourse(tx, actor, courseId)
+      await releaseDraftLock(tx, actor, courseId)
+    })
   }
 
   // ── draft, live, archived ─────────────────────────────────────────────────
@@ -676,6 +730,7 @@ export class CoursesService {
           'course_archived',
           'This course is archived. Restore it before you publish it',
         )
+      await assertNobodyElseEdits(tx, actor, courseId, now)
       const view = await this.loadCourseView(courseId, { tx })
       if (!view.checklist.ok)
         throw errors.unprocessable(
@@ -689,6 +744,7 @@ export class CoursesService {
         .update(s.courses)
         .set({ ...details, status: 'live', publishedAt: course.publishedAt ?? now })
         .where(eq(s.courses.id, courseId))
+      await clearDraftLock(tx, courseId)
       await recordMove(tx, actor, courseId, 'course.publish')
       return { first: course.publishedAt === null, view }
     })
@@ -753,6 +809,8 @@ export class CoursesService {
       const course = await this.lockCourse(tx, actor, courseId)
       if (course.status === 'archived')
         throw errors.conflict('course_archived', 'This course is already archived')
+      await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
+      await clearDraftLock(tx, courseId)
       await tx.update(s.courses).set({ status: 'archived' }).where(eq(s.courses.id, courseId))
       await recordMove(tx, actor, courseId, 'course.archive', { from: course.status })
     })
@@ -1006,6 +1064,16 @@ export class CoursesService {
         .where(eq(s.artefacts.id, artefact.id))
     })
   }
+}
+
+function assertDraft(course: CourseRow): void {
+  if (course.status === 'live')
+    throw errors.conflict('course_live', 'This course is live. Unpublish it before you edit it')
+  if (course.status === 'archived')
+    throw errors.conflict(
+      'course_archived',
+      'This course is archived. Restore it before you edit it',
+    )
 }
 
 const notLive = () => errors.conflict('not_live', 'This course is not live')

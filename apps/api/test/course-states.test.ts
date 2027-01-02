@@ -472,7 +472,8 @@ describe('editing a draft', () => {
     const copy = await states.copyOf(c.lessonA)
     const [published, edited] = await Promise.all([
       states.publish(c.courseId),
-      as(writer)('PATCH', `/lessons/${copy}`, { title: 'At the last moment' }),
+      // by the same person: someone else's lock would refuse the publication (draft-lock.test.ts)
+      as(owner)('PATCH', `/lessons/${copy}`, { title: 'At the last moment' }),
     ])
     expect(published.status).toBe(200)
     const live = titles(await learnerView(c.enrollmentId))[0]

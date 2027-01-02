@@ -4,6 +4,7 @@ import {
   type AuthUser,
   type Capability,
   can,
+  DRAFT_LOCK_HEADER,
   normaliseSiteSlug,
   type Role,
   SITE_HEADER,
@@ -26,7 +27,12 @@ export type SessionUser = AuthUser & {
 }
 
 /** Who is acting on which profile. Resolved once per request by `requireProfile`. */
-export type ProfileActor = Actor & { profileId: string; userId: string }
+export type ProfileActor = Actor & {
+  profileId: string
+  userId: string
+  /** The draft lock that the request says its tab holds (ADR 022), still to be checked. */
+  draftLock?: string | null
+}
 
 export type AppEnv = {
   Variables: {
@@ -112,9 +118,11 @@ export const requireProfile = (deps: Deps, capability?: Capability) =>
     const actor = await loadActor(deps, user, profileId)
     if (!actor) throw errors.notFound('Organisation')
     if (capability && !can(actor, capability)) throw errors.forbidden()
-    c.set('actor', actor)
+    c.set('actor', { ...actor, draftLock: c.req.header(DRAFT_LOCK_HEADER) ?? null })
     await next()
-    if (actor.role === 'staff' && c.req.method !== 'GET' && !c.error && c.res.ok) {
+    // An open editor renews its lock every minute, which would bury everything else.
+    const renewal = c.req.method === 'PUT' && c.req.path.endsWith('/lock')
+    if (actor.role === 'staff' && c.req.method !== 'GET' && !renewal && !c.error && c.res.ok) {
       await recordStaffAction(deps, actor, {
         method: c.req.method,
         route: routePath(c).replace(/^\/api/, ''),

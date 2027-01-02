@@ -38,6 +38,8 @@ export type MediaUploaderProps = {
   kind: MediaKind
   value: MediaAssetView | null
   onChange: (asset: MediaAssetView | null) => void
+  /** Told when a file starts to upload, and again when it is ready, has failed or was given up. */
+  onBusy?: (busy: boolean) => void
   /**
    * The organisation the file belongs to. Set it for an organisation's own media (course content,
    * thumbnails, its picture), so everyone in it can use the file; leave it out for a
@@ -87,6 +89,7 @@ export function MediaUploader({
   kind,
   value,
   onChange,
+  onBusy,
   profileId,
   label,
   hint,
@@ -99,6 +102,19 @@ export function MediaUploader({
   const inputRef = useRef<HTMLInputElement>(null)
   const pollRef = useRef<number | null>(null)
   const Icon = KIND_ICON[kind]
+  // Mux's own uploader waits for the person before it starts.
+  const [started, setStarted] = useState(false)
+  const busy =
+    phase.kind === 'requesting' ||
+    phase.kind === 'processing' ||
+    (phase.kind === 'uploading' && (phase.instructions.mode === 'put' || started))
+  const tellBusy = useRef(onBusy)
+  tellBusy.current = onBusy
+  useEffect(() => {
+    if (!busy) return
+    tellBusy.current?.(true)
+    return () => tellBusy.current?.(false)
+  }, [busy])
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) window.clearInterval(pollRef.current)
@@ -142,6 +158,7 @@ export function MediaUploader({
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
+    setStarted(false)
     setPhase({ kind: 'requesting' })
     try {
       const instructions = await unwrap(
@@ -261,7 +278,7 @@ export function MediaUploader({
           <MuxUploader
             endpoint={phase.instructions.uploadUrl}
             noDrop
-            onUploadStart={() => {}}
+            onUploadStart={() => setStarted(true)}
             onProgress={(e) =>
               setPhase((p) =>
                 p.kind === 'uploading'

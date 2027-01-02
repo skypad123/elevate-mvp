@@ -166,7 +166,7 @@ function NewCourseDialog({
       const course = await createCourse(profileId, form)
       await queryClient.invalidateQueries({ queryKey: courseKeys.list(profileId) })
       onOpenChange(false)
-      navigate(path(`/courses/${course.id}`))
+      navigate(path(`/courses/${course.id}`), { state: { edit: true } })
     } catch (error) {
       setErrors(fieldErrors(error))
       toast({ tone: 'danger', title: 'Could not create course', description: errorMessage(error) })

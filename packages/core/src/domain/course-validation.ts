@@ -8,6 +8,8 @@ export type PublishArtefact = {
   mediaStatus?: 'pending' | 'processing' | 'ready' | 'errored' | null
   hasContent?: boolean
   quizQuestionCount?: number
+  /** Whether every question is finished. Left out, it is taken to be. */
+  quizComplete?: boolean
 }
 
 export type PublishLesson = {
@@ -42,6 +44,7 @@ export type PublishProblem = {
     | 'media_not_ready'
     | 'empty_text'
     | 'empty_quiz'
+    | 'incomplete_quiz'
     | 'prerequisites'
     | 'stripe'
   message: string
@@ -109,6 +112,13 @@ export function validateCourseForPublishing(course: PublishCourse): PublishCheck
           lessonId: lesson.id,
           artefactId: artefact.id,
           message: `"${artefact.title}" has no questions.`,
+        })
+      } else if (artefact.type === 'quiz' && artefact.quizComplete === false) {
+        problems.push({
+          code: 'incomplete_quiz',
+          lessonId: lesson.id,
+          artefactId: artefact.id,
+          message: `"${artefact.title}" has something unfinished in it.`,
         })
       }
     }

@@ -36,6 +36,14 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   and answer 409 `course_live` or `course_archived`. Unpublished means `draft` with `published_at`
   set. Its learners keep the version published last, so nothing they have may depend on
   `courses.status` being `live`: that decides only what is listed, shown to visitors and sold.
+- One browser tab edits a draft at a time (ADR 022). Those same three functions check the lock's token
+  (`X-Elevate-Draft-Lock`) and answer 409 `draft_locked`; only `draft-lock.service.ts` names
+  `courseDraftLocks` (`apps/api/test/draft-lock.test.ts`). In Teach the token is only ever in memory, in
+  `EditSession`, and so is everything typed and not saved yet: a field of the builder keeps its value
+  with `useUnsaved`, never in state of its own, since it can be closed before its save arrives. It is
+  read-only while `locked` and takes its key from `useEditorKey`; an uploader gets `useUploadHold`.
+- A draft may hold an unfinished quiz (`draftQuizSchema`). Only the publish checklist asks for a
+  finished one (`quizDefinitionSchema`).
 - What people read is "organisation"; the code, database and routes say `profile`, and both mean the
   same (ADR 018). No text says "profile" for it, except the held-payout terms, whose text is
   versioned. An organisation is not a person's or a company's: nothing reads `profiles.type`. Who is

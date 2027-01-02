@@ -124,6 +124,26 @@ export const courseChangeSets = snakeCase.table(
 )
 
 /**
+ * Who is editing a course's draft (ADR 022). One row per course, and none when nobody is. A row
+ * that has not been renewed for too long holds nothing (`draftLockIsActive` in `packages/core`), so
+ * nothing has to clear it.
+ */
+export const courseDraftLocks = snakeCase.table('course_draft_locks', {
+  courseId: uuid()
+    .primaryKey()
+    .references(() => courses.id, { onDelete: 'cascade' }),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Known only to the browser tab that took the lock, and never shown to anyone else. */
+  token: uuid().notNull(),
+  acquiredAt: ts().notNull(),
+  renewedAt: ts().notNull(),
+  /** The last edit under this lock; null when there has been none. */
+  lastSavedAt: ts(),
+})
+
+/**
  * The columns that make a row a draft. All four are empty on a published row.
  *
  * - `changeSetId`: the draft copy the row belongs to; the row goes when the copy does.
