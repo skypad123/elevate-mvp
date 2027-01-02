@@ -190,7 +190,7 @@ export const attendanceEvents = snakeCase.table(
     actorUserId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
-    /** `learner`, `owner`, `manager` or `writer`, as it was at that moment. */
+    /** One of `ATTENDANCE_ACTOR_ROLES`, as it was at that moment. */
     actorRole: text().notNull(),
     /** `qr_link` or `typed_code`, for attempts and check-ins. */
     method: text(),

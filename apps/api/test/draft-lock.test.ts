@@ -48,8 +48,8 @@ const draft = async () => {
 beforeAll(async () => {
   t = await createTestApp()
   profileId = (await t.createProfile('owner@example.com', { payable: true })).profile.id
-  await t.addMember(profileId, 'manager@example.com', 'manager')
-  await t.addMember(profileId, 'writer@example.com', 'writer')
+  await t.addMember(profileId, 'manager@example.com', 'admin')
+  await t.addMember(profileId, 'writer@example.com', 'member')
   await t.grantRole('staff@example.com', 'super_admin')
   await t.db.update(s.users).set({ name: 'Mei' }).where(eq(s.users.email, 'writer@example.com'))
   await t.db.update(s.users).set({ name: 'Priya' }).where(eq(s.users.email, 'staff@example.com'))

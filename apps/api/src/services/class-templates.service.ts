@@ -16,6 +16,7 @@ import {
 import { schema as s } from '@elevate/db'
 import { and, asc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { openClassesSql, runsClass } from '../lib/access'
 import { teachingName, teachingNameColumns } from '../lib/account-settings'
 import { errors } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
@@ -30,7 +31,9 @@ import type { Tx } from './seat-refunds.service'
  * Class templates (ADR 028): a class planned once, without dates. This is the only file under
  * `apps/api/src` that writes the `class_template*` tables (`class-materials-guards.test.ts`). Every
  * lookup for Teach goes through `load`, which filters by the actor's profile in the same query, and
- * every write runs under a lock on the template's row.
+ * every write runs under a lock on the template's row. Everyone who sets classes up shares the
+ * templates, so an admin sees them all, but of the classes made from one only those they run, and
+ * they link only courses they were given (ADR 029).
  *
  * A class made from a template is an ordinary draft that holds a copy (`material`, which
  * `ClassesService.create` asks for). So nothing here ever touches a class.
@@ -42,6 +45,7 @@ type Missing = TemplateRow['missingLessons'][number]
 
 /** What a template gives each session of a class that is made from it. Null: "before the class". */
 export type TemplateMaterial = {
+  courseIds: string[]
   lessons: { lessonId: string; courseId: string; sessionId: string | null }[]
   files: { mediaAssetId: string; title: string; position: number; sessionId: string | null }[]
 }
@@ -271,7 +275,7 @@ export class ClassTemplatesService {
     const [refs, lessons, next] = await Promise.all([
       coursesOf(db, ids).then((linked) => asRefs(db, linked)),
       this.lessonCounts(ids),
-      this.nextStarts(ids),
+      this.nextStarts(actor, ids),
     ])
     return Promise.all(
       rows.map(async (row) => ({
@@ -290,7 +294,7 @@ export class ClassTemplatesService {
         lessons: lessons.get(row.id) ?? 0,
         files: row.files.length,
         missing: row.missingLessons.length,
-        classes: row.classes.length,
+        classes: row.classes.filter((c) => runsClass(actor, c.id)).length,
         nextStartsAt: next.get(row.id)?.toISOString() ?? null,
         updatedAt: row.updatedAt.toISOString(),
       })),
@@ -312,8 +316,11 @@ export class ClassTemplatesService {
     const [linked, live, next, made, there] = await Promise.all([
       coursesOf(db, [id]),
       liveLessonsOf(db, id),
-      this.nextStarts([id]),
-      this.classes.summaries(row.classes.map((c) => c.id)),
+      this.nextStarts(actor, [id]),
+      this.classes.summaries(
+        row.classes.map((c) => c.id),
+        actor,
+      ),
       row.instructor ? this.classes.isOwnerOrMember(actor.profileId, row.instructor.id) : false,
     ])
     const refs = (await asRefs(db, linked)).get(id) ?? []
@@ -354,7 +361,7 @@ export class ClassTemplatesService {
 
   async create(actor: ProfileActor, input: CreateClassTemplate): Promise<ClassTemplateDetail> {
     const courseIds = input.courseIds ?? []
-    await assertLinkable(this.deps.db, actor.profileId, courseIds)
+    await assertLinkable(this.deps.db, actor, courseIds)
     await this.assertParts(actor, input)
     const now = this.deps.now()
     const id = await this.deps.db.transaction(async (tx) => {
@@ -541,12 +548,9 @@ export class ClassTemplatesService {
   ): Promise<ClassTemplateDetail> {
     await this.change(actor, id, async (tx, row) => {
       const linked = (await coursesOf(tx, [row.id])).get(row.id) ?? []
-      await assertLinkable(
-        tx,
-        actor.profileId,
-        input.courseIds,
-        new Set(linked.map((course) => course.id)),
-      )
+      await assertLinkable(tx, actor, input.courseIds, {
+        kept: new Set(linked.map((course) => course.id)),
+      })
       for (const course of linked)
         if (!input.courseIds.includes(course.id)) await this.unlink(tx, row.id, course)
       for (const [position, courseId] of input.courseIds.entries())
@@ -642,7 +646,7 @@ export class ClassTemplatesService {
   /** Puts one of the organisation's ready PDFs on the template, last in its session. */
   async addFile(actor: ProfileActor, id: string, input: AddClassFile): Promise<ClassPlanView> {
     await this.load(actor, id)
-    const asset = await readyPdf(this.deps, actor.profileId, input.mediaAssetId)
+    const asset = await readyPdf(this.deps, actor, input.mediaAssetId)
     await this.change(actor, id, async (tx, row) => {
       await this.assertSession(tx, row.id, input.blockId)
       const files = await this.filesOf(tx, row.id)
@@ -715,11 +719,13 @@ export class ClassTemplatesService {
   /** What a class that is being made from the template starts with (`ClassesService.create`). */
   async material(actor: ProfileActor, id: string): Promise<TemplateMaterial> {
     const row = await this.load(actor, id)
-    const [live, files] = await Promise.all([
+    const [linked, live, files] = await Promise.all([
+      coursesOf(this.deps.db, [row.id]),
       liveLessonsOf(this.deps.db, row.id),
       this.filesOf(this.deps.db, row.id),
     ])
     return {
+      courseIds: (linked.get(row.id) ?? []).map((course) => course.id),
       lessons: live
         .filter((lesson) => lesson.planned)
         .map(({ id: lessonId, courseId, sessionId }) => ({ lessonId, courseId, sessionId })),
@@ -739,7 +745,7 @@ export class ClassTemplatesService {
     input: Pick<UpdateClassTemplate, 'thumbnailMediaId' | 'instructorUserId'>,
   ): Promise<void> {
     if (input.thumbnailMediaId)
-      await this.media.getProfileAsset(actor.profileId, input.thumbnailMediaId, { kind: 'image' })
+      await this.media.getProfileAsset(actor, input.thumbnailMediaId, { kind: 'image' })
     if (
       input.instructorUserId &&
       !(await this.classes.isOwnerOrMember(actor.profileId, input.instructorUserId))
@@ -870,7 +876,10 @@ export class ClassTemplatesService {
   }
 
   /** The next start, still to come, among the published classes made from each template. */
-  private async nextStarts(templateIds: readonly string[]): Promise<Map<string, Date>> {
+  private async nextStarts(
+    actor: ProfileActor,
+    templateIds: readonly string[],
+  ): Promise<Map<string, Date>> {
     if (templateIds.length === 0) return new Map()
     const first = this.deps.db
       .select({
@@ -882,7 +891,11 @@ export class ClassTemplatesService {
       .from(s.classes)
       .innerJoin(s.classBlocks, eq(s.classBlocks.classId, s.classes.id))
       .where(
-        and(inArray(s.classes.templateId, [...templateIds]), eq(s.classes.status, 'published')),
+        and(
+          inArray(s.classes.templateId, [...templateIds]),
+          eq(s.classes.status, 'published'),
+          openClassesSql(actor),
+        ),
       )
       .groupBy(s.classes.id)
       .as('first')

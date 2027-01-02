@@ -10,6 +10,7 @@ import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { escapeHtml } from '../src/emails/templates'
+import { EVERYTHING } from '../src/lib/access'
 import { datedOnly } from '../src/lib/class-blocks'
 import { ClassSalesService } from '../src/services/class-sales.service'
 import { courseStates } from './helpers/course-states'
@@ -195,6 +196,7 @@ describe('when a class is on sale', () => {
       profileId: other.profile.id,
       userId: owner.id,
       profileStatus: 'approved',
+      access: EVERYTHING,
     })
     expect(await reason(otherClass.classId)).toBe('profile_leaving')
 
@@ -232,7 +234,7 @@ describe('when a class is on sale', () => {
 
   it('refuses the profile’s own people, a free seat, a price under the minimum and old terms', async () => {
     const { classId } = await newClass()
-    await t.addMember(profileId, 'class-writer@example.com', 'writer')
+    await t.addMember(profileId, 'class-writer@example.com', 'member')
     for (const email of [ownerEmail, 'class-writer@example.com']) {
       const res = await start(classId, await t.learnerToken(email))
       expect(res.status, email).toBe(403)

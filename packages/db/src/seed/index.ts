@@ -34,8 +34,8 @@ export type SeedOptions = {
   /**
    * `admin-only` creates the super admin and nothing else. `demo` also creates a support agent,
    * the demo teachers (as open organisations with no payout account, so their courses
-   * cannot be bought), a writer in the first of those, an open organisation that is a company,
-   * with a manager, the demo courses, two promo codes and a learner. With `classes`, `demo` also
+   * cannot be bought), a standard member in the first of those, an open organisation that is a company,
+   * with an admin, the demo courses, two promo codes and a learner. With `classes`, `demo` also
    * creates a demo class with class learners.
    */
   mode: 'demo' | 'admin-only'
@@ -171,7 +171,7 @@ const DEMO_COMPANY = {
 }
 
 /**
- * An open organisation that is a company, with one manager and no payout account: it can be shown
+ * An open organisation that is a company, with one admin and no payout account: it can be shown
  * without a real company, and checkout never sends Stripe a made-up destination. Re-seeding
  * refreshes its text.
  */
@@ -217,7 +217,14 @@ async function upsertDemoCompany(db: AnyDb): Promise<string> {
   await acceptTerms(db, profile.id, owner.id)
   await db
     .insert(s.profileMemberships)
-    .values({ profileId: profile.id, userId: manager.id, role: 'manager', addedBy: owner.id })
+    .values({
+      profileId: profile.id,
+      userId: manager.id,
+      role: 'admin',
+      allCourses: true,
+      allClasses: true,
+      addedBy: owner.id,
+    })
     .onConflictDoNothing()
   return profile.id
 }
@@ -388,7 +395,8 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
   }
   log(`${seedTeachers.length} organisations (no payout accounts: demo courses cannot be bought)`)
 
-  // A writer in the first organisation, so there is someone to try member and draft flows with.
+  // A standard member in the first organisation, to try the roles and drafts with. They are given
+  // its first course below, once there is one (ADR 029).
   const firstTeacher = seedTeachers[0]
   const firstOwner = firstTeacher ? owners.get(firstTeacher.email) : undefined
   if (firstTeacher && firstOwner) {
@@ -398,16 +406,16 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
       .values({
         profileId: firstOwner.profileId,
         userId: writer.id,
-        role: 'writer',
+        role: 'member',
         addedBy: firstOwner.userId,
       })
       .onConflictDoNothing()
-    log(`writer@example.com is a writer on ${firstTeacher.displayName}`)
+    log(`writer@example.com is a standard member of ${firstTeacher.displayName}`)
   }
 
   await upsertDemoCompany(db)
   log(
-    `${DEMO_COMPANY.displayName}: a company, owned by ${DEMO_COMPANY.owner.email}, with ${DEMO_COMPANY.manager.email} as a manager`,
+    `${DEMO_COMPANY.displayName}: a company, owned by ${DEMO_COMPANY.owner.email}, with ${DEMO_COMPANY.manager.email} as an admin`,
   )
 
   for (const course of seedCourses) {
@@ -416,6 +424,20 @@ export async function seedDatabase(db: AnyDb, options: SeedOptions) {
     courseIds.set(course.slug, await seedCourse(db, course, owner, options.storage))
   }
   log(`${seedCourses.length} courses`)
+  const given = seedCourses.find((course) => course.teacherEmail === firstTeacher?.email)
+  const givenCourse = given
+    ? await db.query.courses.findFirst({
+        where: { id: courseIds.get(given.slug) as string },
+        columns: { versionGroupId: true },
+      })
+    : undefined
+  const firstMember = await db.query.users.findFirst({ where: { email: 'writer@example.com' } })
+  if (givenCourse && firstMember && firstOwner) {
+    await db
+      .insert(s.memberCourses)
+      .values({ profileId: firstOwner.profileId, userId: firstMember.id, ...givenCourse })
+      .onConflictDoNothing()
+  }
 
   const ceramicsId = courseIds.get('wheel-thrown-ceramics-for-beginners') ?? null
   const promos = [

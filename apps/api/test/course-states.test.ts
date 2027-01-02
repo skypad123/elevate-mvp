@@ -81,7 +81,7 @@ beforeAll(async () => {
   const { profile } = await t.createProfile('owner@example.com', { payable: true })
   profileId = profile.id
   site = profile.siteSlug as string
-  await t.addMember(profileId, 'writer@example.com', 'writer')
+  await t.addMember(profileId, 'writer@example.com', 'member')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   writer = (await t.signIn('writer@example.com', 'teach')).token as string
   learner = (await t.signIn('learner@example.com')).token as string

@@ -43,7 +43,7 @@ beforeAll(async () => {
   courseId = course.courseId
   lessonA = course.lessonA
   lessonB = course.lessonB
-  await t.addMember(profileId, 'writer@example.com', 'writer')
+  await t.addMember(profileId, 'writer@example.com', 'member')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   base = `/api/teach/profiles/${profileId}/classes`
 })

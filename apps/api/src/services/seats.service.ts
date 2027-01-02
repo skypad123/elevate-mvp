@@ -29,6 +29,7 @@ import {
   seatMovedEmail,
 } from '../emails/class-sales'
 import { simpleEmail } from '../emails/templates'
+import { runClasses } from '../lib/access'
 import {
   learnerLocale,
   learnerLocaleColumns,
@@ -209,8 +210,8 @@ export class SeatsService {
   }
 
   /**
-   * `GET classes/:id/learners/:enrollmentId/move-targets`: the profile's other published
-   * classes, each with the move problems `canMove` finds; an empty list means allowed.
+   * `GET classes/:id/learners/:enrollmentId/move-targets`: the other published classes
+   * that the actor runs, each with the move problems `canMove` finds; an empty list means allowed.
    */
   async moveTargets(
     actor: ProfileActor,
@@ -229,10 +230,9 @@ export class SeatsService {
     const unfinished = await this.refunds.unfinishedFor(db, enrollment.id)
     const targets = await db.query.classes.findMany({
       where: {
-        profileId: row.profileId,
+        AND: [runClasses(actor), { id: { ne: row.id } }],
         status: 'published',
         cancelledAt: { isNull: true },
-        id: { ne: row.id },
       },
       with: { blocks: { columns: { startsAt: true, endsAt: true } } },
     })
@@ -284,7 +284,7 @@ export class SeatsService {
     if (isCancelled(row)) throw classCancelled()
     if (row.releasedAt) throw classReleased()
     const target = await db.query.classes.findFirst({
-      where: { id: input.toClassId, profileId: actor.profileId },
+      where: { AND: [{ id: input.toClassId }, runClasses(actor)] },
       columns: { id: true },
     })
     if (!target) throw errors.notFound('Class')
@@ -424,7 +424,7 @@ export class SeatsService {
     return this.seatIn(actor, row.id, enrollmentId)
   }
 
-  /** `POST classes/:id/cancel`, by the profile's owner or a manager, at any time before release. */
+  /** `POST classes/:id/cancel`, by anyone who runs the class, at any time before release. */
   async cancelClass(
     actor: ProfileActor,
     classId: string,

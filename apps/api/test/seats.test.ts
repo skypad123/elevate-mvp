@@ -348,8 +348,8 @@ describe('a discretionary refund', () => {
     const sell = await seller(true)
     const manager = `manager-${++n}@example.com`
     const writer = `writer-${n}@example.com`
-    await t.addMember(sell.profileId, manager, 'manager')
-    await t.addMember(sell.profileId, writer, 'writer')
+    await t.addMember(sell.profileId, manager, 'admin')
+    await t.addMember(sell.profileId, writer, 'member')
     const { classId } = await newClass(sell)
     const one = await seat(classId)
     const two = await seat(classId)

@@ -12,6 +12,7 @@ import {
 import { schema as s } from '@elevate/db'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { runsClass } from '../lib/access'
 import { datedOnly } from '../lib/class-blocks'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
@@ -178,9 +179,9 @@ async function firstBytes(body: ReadableStream<Uint8Array>, count: number): Prom
  * One of the profile's own files, uploaded whole and really a PDF: what a class or a class template
  * can be given. Everything else is refused.
  */
-export async function readyPdf(deps: Deps, profileId: string, assetId: string) {
+export async function readyPdf(deps: Deps, actor: ProfileActor, assetId: string) {
   const { storage } = deps
-  const asset = await new MediaService(deps).getProfileAsset(profileId, assetId, {
+  const asset = await new MediaService(deps).getProfileAsset(actor, assetId, {
     ready: true,
     kind: 'document',
   })
@@ -211,7 +212,7 @@ export class ClassPlanService {
 
   /** `GET .../plan`: every set with its lessons and files, the unplanned lessons and the counts. */
   async get(actor: ProfileActor, classId: string): Promise<ClassPlanView> {
-    const row = await this.classes.load(actor, classId)
+    const row = await this.classes.loadOpen(actor, classId)
     const { db } = this.deps
     const now = this.deps.now()
     const [blocks, live, planRows, files, activeSeat, counts, refs, taken] = await Promise.all([
@@ -268,7 +269,7 @@ export class ClassPlanService {
       courses: courseLinks(refs.get(row.id) ?? [], counts.byCourse, taken > 0),
       sets,
       unplannedLessons: live.filter((l) => !setOfLesson.has(l.id)),
-      editable: !(row.status === 'cancelled' || row.cancelledAt !== null),
+      editable: runsClass(actor, row.id) && row.status !== 'cancelled' && row.cancelledAt === null,
       filesCount: files.length,
       maxFiles: MAX_CLASS_FILES,
     }
@@ -384,7 +385,7 @@ export class ClassPlanService {
    */
   async addFile(actor: ProfileActor, classId: string, input: AddClassFile): Promise<ClassPlanView> {
     const loaded = await this.classes.load(actor, classId)
-    const asset = await readyPdf(this.deps, actor.profileId, input.mediaAssetId)
+    const asset = await readyPdf(this.deps, actor, input.mediaAssetId)
     const now = this.deps.now()
     await this.deps.db.transaction(async (t) => {
       const tx = t as unknown as Tx

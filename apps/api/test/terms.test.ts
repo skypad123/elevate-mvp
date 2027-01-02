@@ -66,11 +66,11 @@ describe('the organisation terms', () => {
     expect(await rows(f.profileId)).toEqual([])
   })
 
-  it('is the owner’s to accept: a manager and staff are refused, and kept out until then', async () => {
+  it('is the owner’s to accept: a superadmin and staff are refused, and kept out until then', async () => {
     const f = await unaccepted()
-    await t.addMember(f.profileId, 'terms-manager@example.com', 'manager')
+    await t.addMember(f.profileId, 'terms-superadmin@example.com', 'superadmin')
     await t.grantRole('terms-staff@example.com', 'super_admin')
-    for (const who of ['terms-manager@example.com', 'terms-staff@example.com']) {
+    for (const who of ['terms-superadmin@example.com', 'terms-staff@example.com']) {
       const token = await f.token(who)
       const accept = await t.api('POST', `${f.base}/terms/accept`, { token, body: TERMS })
       expect(accept.status, who).toBe(403)

@@ -164,19 +164,85 @@ export type UpdateProfile = z.infer<typeof updateProfileSchema>
 // ── Members and invitations ──────────────────────────────────────────────────
 
 /** The roles a member can hold. The owner is not a member and has no row here. */
-export const membershipRoleSchema = z.enum(['manager', 'writer'])
+export const membershipRoleSchema = z.enum(['superadmin', 'admin', 'member'])
 export type MembershipRole = z.infer<typeof membershipRoleSchema>
 
-export const inviteSchema = z.object({ email: emailSchema, role: membershipRoleSchema })
+/**
+ * The courses and classes someone is given (ADR 029). A course is its `versionGroupId`, so it means
+ * every version. `all…` is every one, and those made later. A superadmin has everything, and a
+ * standard member has only the classes they teach, so what is sent for those is left out.
+ */
+export const memberAccessSchema = z.object({
+  allCourses: z.boolean().default(false),
+  allClasses: z.boolean().default(false),
+  courseGroupIds: z.array(uuidSchema).max(1000).default([]),
+  classIds: z.array(uuidSchema).max(1000).default([]),
+})
+export type MemberAccess = z.infer<typeof memberAccessSchema>
+
+export const inviteSchema = z.object({
+  email: emailSchema,
+  role: membershipRoleSchema,
+  access: memberAccessSchema.optional(),
+})
 export type Invite = z.infer<typeof inviteSchema>
 
-export const changeRoleSchema = z.object({ role: membershipRoleSchema })
+/** Someone's role and what they can open, both as they should be from now on. */
+export const changeMemberSchema = z.object({
+  role: membershipRoleSchema,
+  access: memberAccessSchema.optional(),
+})
+export type ChangeMember = z.infer<typeof changeMemberSchema>
+
+/** An invitation that is still open: what it will give. Its role stays; a new one takes its place. */
+export const changeInvitationSchema = z.object({ access: memberAccessSchema })
+
+/** What someone was given, with the names to show. Empty for a superadmin, who has everything. */
+export type MemberAccessView = {
+  allCourses: boolean
+  allClasses: boolean
+  courses: { versionGroupId: string; title: string }[]
+  classes: { classId: string; name: string }[]
+}
+
+/** `PUT courses/:id/people`: who has the course, of the people who do not have every one. */
+export const setCoursePeopleSchema = z.object({ userIds: z.array(uuidSchema).max(1000) })
+
+/** `GET courses/:id/people`. An admin, who cannot change it, is told only of those who have it. */
+export type CoursePeopleView = {
+  /** The owner and the superadmins. */
+  everything: { userId: string; name: string; role: 'owner' | 'superadmin' }[]
+  people: {
+    userId: string
+    name: string
+    role: 'admin' | 'member'
+    has: boolean
+    /** They have every course, which is changed on their own page. */
+    every: boolean
+  }[]
+}
+
+/** `GET instructors`: who can be chosen to teach a class. */
+export type InstructorOption = { userId: string; name: string }
 
 export type MemberView = {
   userId: string
   name: string | null
   email: string
   role: MembershipRole
+  access: MemberAccessView
+  /** The classes they teach, newest first: an instructor opens those, whatever they were given. */
+  teaches: {
+    classId: string
+    name: string
+    status: ClassStatus
+    sessions: number
+    startsAt: string | null
+    endsAt: string | null
+    timeZone: string
+  }[]
+  /** The course whose draft they are editing now, if any. */
+  editing: { versionGroupId: string; title: string } | null
   addedAt: string
   /** The name or email of whoever added them; null when that account no longer exists. */
   addedBy: string | null
@@ -193,6 +259,7 @@ export type InvitationView = {
   id: string
   email: string
   role: MembershipRole
+  access: MemberAccessView
   status: InvitationStatus
   /** The name or email of whoever sent it. */
   invitedBy: string | null
@@ -203,7 +270,7 @@ export type InvitationView = {
 }
 
 /**
- * `GET members`: managers and writers, the invitations still waiting on someone, and how many of
+ * `GET members`: everyone but the owner, the invitations still waiting on someone, and how many of
  * the plan's seats are taken. The owner takes one, and so does an open invitation.
  */
 export type MembersView = {
@@ -226,7 +293,7 @@ export type InvitationAccepted = {
   profileId: string
   profileName: string
   role: MembershipRole
-  /** `awaiting_confirmation`: a manager invitation used from another address waits for the owner. */
+  /** `awaiting_confirmation`: a superadmin or admin invitation used from another address waits for the owner. */
   status: 'accepted' | 'awaiting_confirmation'
 }
 
@@ -293,10 +360,14 @@ export type ProfileView = {
   logoMediaId: string | null
   logoUrl: string | null
   reviewNote: string | null
-  commissionBps: number
-  /** Null until the profile starts Stripe onboarding. */
+  /** Elevate's fee. Null for a standard member, who sees no money. */
+  commissionBps: number | null
+  /** Null until the profile starts Stripe onboarding, and for anyone without `payouts.read`. */
   payout: PayoutView | null
-  /** The company it is paid as; null when a person is paid, or nobody has said yet. */
+  /**
+   * The company it is paid as; null when a person is paid, or nobody has said yet, and for anyone
+   * without `payouts.read`.
+   */
   legalEntity: LegalEntityView | null
   owner: { id: string; email: string; name: string | null }
   /** True when the caller is platform staff acting on this profile, not its owner or a member. */
@@ -453,6 +524,8 @@ export type CoursePreviewView = {
 
 export type CourseView = {
   id: string
+  /** As on `CourseSummary`. */
+  versionGroupId: string
   slug: string
   title: string
   summary: string | null
@@ -503,6 +576,8 @@ export type CourseDraftSummary = DraftStart & {
 
 export type CourseSummary = {
   id: string
+  /** The course, whatever its version: what someone is given (`memberAccessSchema`). */
+  versionGroupId: string
   slug: string
   title: string
   category: string
@@ -560,6 +635,11 @@ export type EarningsMonth = {
 }
 
 export type EarningsView = {
+  /**
+   * `given`: only the courses and classes the viewer was given (ADR 029). Then everything from
+   * `stripe` on but the fee rate belongs to the organisation and is left empty.
+   */
+  scope: 'organisation' | 'given'
   totals: MoneyBreakdown
   /** The last `EARNINGS_MONTHS` months, oldest first, ending with this one; a quiet month is zero. */
   months: EarningsMonth[]

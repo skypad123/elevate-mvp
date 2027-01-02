@@ -21,7 +21,7 @@ beforeAll(async () => {
   t = await createTestApp()
   const created = await t.createProfile('owner@example.com', { payable: true })
   profileId = created.profile.id
-  await t.addMember(profileId, 'writer@example.com', 'writer')
+  await t.addMember(profileId, 'writer@example.com', 'member')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   writer = (await t.signIn('writer@example.com', 'teach')).token as string
   states = courseStates(t, profileId, owner)

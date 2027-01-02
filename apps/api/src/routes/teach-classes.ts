@@ -40,8 +40,8 @@ import { SeatsService } from '../services/seats.service'
  * `/teach` beside `teach.ts`. Every route is under `/profiles/:profileId` and names its
  * capability; all of them answer 404 while the `CLASSES` setting is off.
  *
- * The capability is not the whole rule. A writer reaches only the classes they instruct (any
- * other is not found), and the code, venue-location, overturn and manual-mark routes also need
+ * The capability is not the whole rule. Someone reaches the classes they were given and, to read
+ * them and take attendance, the ones they instruct (ADR 029); any other is not found. The code, venue-location, overturn and manual-mark routes also need
  * the actor to be the class's assigned instructor (else 403). The roster asks only `class.read`
  * here; `AttendanceService` then lets in anyone with `attendance.read` and the instructor.
  *
@@ -54,7 +54,7 @@ import { SeatsService } from '../services/seats.service'
  * routes calls Stripe: they write refund rows, which the release job sends.
  *
  * The plan, file and joining-details routes are in docs/designs/scheduled-classes-materials.md.
- * The joining-details read asks `class.read`, so the instructor who is a writer gets in; the
+ * The joining-details read asks `class.read`, so the instructor who is a standard member gets in; the
  * service then refuses staff.
  */
 export const teachClassRoutes = (deps: Deps) => {
@@ -79,7 +79,7 @@ export const teachClassRoutes = (deps: Deps) => {
 
   return (
     new Hono<AppEnv>()
-      .get(sales, enabled, on('profile.read', { beforeTerms: true }), async (c) => {
+      .get(sales, enabled, on('payouts.read', { beforeTerms: true }), async (c) => {
         const status = await classSales.status(ensureActor(c.get('actor')).profileId)
         return c.json({ classSales: status }, 200)
       })
@@ -105,6 +105,11 @@ export const teachClassRoutes = (deps: Deps) => {
       .post(base, enabled, on('class.manage'), validate('json', createClassSchema), async (c) => {
         const created = await classes.create(ensureActor(c.get('actor')), c.req.valid('json'))
         return c.json({ class: created }, 200)
+      })
+      // Who can be chosen to teach a class. An admin sets classes up and does not see the members.
+      .get('/profiles/:profileId/instructors', enabled, on('class.manage'), async (c) => {
+        const items = await classes.instructors(ensureActor(c.get('actor')).profileId)
+        return c.json({ items }, 200)
       })
       .get(`${base}/:id`, enabled, on('class.read'), classId, async (c) => {
         const detail = await classes.get(ensureActor(c.get('actor')), c.req.param('id'))

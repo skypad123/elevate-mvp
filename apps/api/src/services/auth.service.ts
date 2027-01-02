@@ -4,6 +4,7 @@ import {
   type AuthUser,
   changeInForce,
   type MagicLinkRequest,
+  type MembershipRole,
   type ProfileSummary,
   settingScopeOf,
   siteUrl,
@@ -14,6 +15,7 @@ import { schema as s } from '@elevate/db'
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { magicLinkEmail } from '../emails/templates'
+import { type Access, EVERYTHING } from '../lib/access'
 import { settingsOf } from '../lib/account-settings'
 import { hmacHex, randomCode, randomToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
@@ -301,7 +303,7 @@ export class AuthService {
       name: user.name,
       avatarUrl: user.avatarUrl,
       roles: user.roles.map((r) => r.role),
-      // Owned profiles first, then the ones the user is a manager or writer of.
+      // Owned profiles first, then the ones the user is a member of.
       profiles: [
         ...user.ownedProfiles.map((p) => profileSummary(p, 'owner')),
         ...user.memberships.map((m) => profileSummary(m.profile, m.role)),
@@ -332,6 +334,26 @@ export function profileSummary(
  * user has no access, and callers answer 404 for both, so a profile's ID is never confirmed to
  * someone outside it.
  */
+/** A superadmin has everything, and a standard member runs no class: they have those they teach. */
+function accessOf(member: {
+  role: MembershipRole
+  allCourses: boolean
+  allClasses: boolean
+  courses: { versionGroupId: string }[]
+  classes: { classId: string }[]
+}): Access {
+  if (member.role === 'superadmin') return EVERYTHING
+  return {
+    courses: member.allCourses ? 'all' : new Set(member.courses.map((c) => c.versionGroupId)),
+    classes:
+      member.role === 'member'
+        ? new Set()
+        : member.allClasses
+          ? 'all'
+          : new Set(member.classes.map((c) => c.classId)),
+  }
+}
+
 export async function loadActor(
   deps: Deps,
   user: Pick<AuthUser, 'id' | 'roles'>,
@@ -347,12 +369,16 @@ export async function loadActor(
     profileStatus: profile.status,
     userId: user.id,
   }
-  if (profile.ownerUserId === user.id) return { ...on, role: 'owner' }
+  if (profile.ownerUserId === user.id) return { ...on, role: 'owner', access: EVERYTHING }
   const membership = await deps.db.query.profileMemberships.findFirst({
     where: { profileId: profile.id, userId: user.id },
-    columns: { role: true },
+    columns: { role: true, allCourses: true, allClasses: true },
+    with: {
+      courses: { columns: { versionGroupId: true } },
+      classes: { columns: { classId: true } },
+    },
   })
-  if (membership) return { ...on, role: membership.role }
-  if (user.roles.includes('super_admin')) return { ...on, role: 'staff' }
+  if (membership) return { ...on, role: membership.role, access: accessOf(membership) }
+  if (user.roles.includes('super_admin')) return { ...on, role: 'staff', access: EVERYTHING }
   return null
 }

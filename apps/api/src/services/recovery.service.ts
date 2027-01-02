@@ -126,7 +126,7 @@ export class RecoveryService {
       throw errors.conflict('asset_not_ready', 'That file has not finished uploading')
     }
 
-    const keepAsManager = !input.removePreviousOwner
+    const keepAsMember = !input.removePreviousOwner
     await db.transaction(async (tx) => {
       await tx.update(s.profiles).set({ ownerUserId: next.id }).where(eq(s.profiles.id, profile.id))
       // The owner is a column on the profile and never a member as well.
@@ -138,13 +138,13 @@ export class RecoveryService {
             eq(s.profileMemberships.userId, next.id),
           ),
         )
-      if (keepAsManager) {
+      if (keepAsMember) {
         await tx
           .insert(s.profileMemberships)
           .values({
             profileId: profile.id,
             userId: previous.id,
-            role: 'manager',
+            role: 'superadmin',
             addedBy: staff.id,
             createdAt: this.deps.now(),
           })
@@ -166,7 +166,7 @@ export class RecoveryService {
         toUserId: next.id,
         toEmail: next.email,
         authorisationMediaId: authorisation.id,
-        previousOwnerKeptAsManager: keepAsManager,
+        previousOwnerKept: keepAsMember,
       },
     })
     await mailer.send(
@@ -175,8 +175,8 @@ export class RecoveryService {
         title: `You are no longer the owner of ${profile.displayName}`,
         paragraphs: [
           `On a written authorisation, Elevate Support made ${next.email} the owner of "${profile.displayName}". You have been signed out.`,
-          keepAsManager
-            ? 'You are still in the organisation, as a manager.'
+          keepAsMember
+            ? 'You are still in the organisation, as a superadmin.'
             : 'You have been removed from the organisation.',
           'If you think this is a mistake, reply to this email.',
         ],

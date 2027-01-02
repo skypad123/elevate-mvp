@@ -132,7 +132,16 @@ export const ATTENDANCE_EVENT_TYPES = [
 export type AttendanceEventType = (typeof ATTENDANCE_EVENT_TYPES)[number]
 
 /** Who wrote an attendance row, as it was at that moment. */
-export const ATTENDANCE_ACTOR_ROLES = ['learner', 'owner', 'manager', 'writer'] as const
+export const ATTENDANCE_ACTOR_ROLES = [
+  'learner',
+  'owner',
+  'superadmin',
+  'admin',
+  'member',
+  // What the roles were called before ADR 029. Events are never changed, so older ones say so.
+  'manager',
+  'writer',
+] as const
 export type AttendanceActorRole = (typeof ATTENDANCE_ACTOR_ROLES)[number]
 
 export const CLASS_AUDIT_ACTIONS = [

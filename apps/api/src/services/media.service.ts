@@ -7,13 +7,14 @@ import {
   type UploadInstructions,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
-import { hasRole, type SessionUser } from '../middleware/auth'
+import { hasRole, type ProfileActor, type SessionUser } from '../middleware/auth'
 import { extensionFor, isPublicKey } from '../providers/storage'
 import { patchForVideoEvent, type VideoWebhookEvent, videoEventRef } from '../providers/video'
 import { loadActor } from './auth.service'
+import { openFiles } from './media-use'
 import { PlansService } from './plans.service'
 import { TermsService } from './terms.service'
 
@@ -230,8 +231,8 @@ export class MediaService {
   }
 
   /**
-   * An asset the user may read. A profile's course media belongs to the profile: everyone on the
-   * profile may read it, and someone who has left it may not, even if they uploaded the file. An
+   * An asset the user may read. A profile's course media belongs to the profile: someone on it may
+   * read what is on the courses and classes they were given (`openFiles`, ADR 029), and someone who has left it may not, even if they uploaded the file. An
    * asset with no profile (an avatar, a teaching sample) belongs to whoever uploaded it. Staff
    * may read any asset, because support agents look into course media and old teaching samples.
    *
@@ -246,7 +247,8 @@ export class MediaService {
     if (hasRole(user, 'support_agent')) return asset
     let allowed: boolean
     if (asset.profileId !== null) {
-      allowed = (await loadActor(this.deps, user, asset.profileId)) !== null
+      const actor = await loadActor(this.deps, user, asset.profileId)
+      allowed = actor !== null && (await this.mayOpen(actor, asset.id))
     } else {
       allowed = asset.uploaderId === user.id
       if (allowed && asset.kind === 'document') {
@@ -264,22 +266,34 @@ export class MediaService {
   /**
    * An asset to put on a profile's course: it must be that profile's own. Another profile's
    * asset is reported as not found, even to someone who belongs to both profiles, so one
-   * profile's media cannot be attached to another profile's course.
+   * profile's media cannot be attached to another profile's course. Neither can a file the actor
+   * may not open, which would open it to them.
    */
   async getProfileAsset(
-    profileId: string,
+    actor: ProfileActor,
     assetId: string,
     options: { ready?: boolean; kind?: MediaAssetRow['kind'] } = {},
   ): Promise<MediaAssetRow> {
     const asset = await this.deps.db.query.mediaAssets.findFirst({
-      where: { id: assetId, profileId },
+      where: { id: assetId, profileId: actor.profileId },
     })
-    if (!asset) throw errors.notFound('Asset')
+    if (!asset || !(await this.mayOpen(actor, asset.id))) throw errors.notFound('Asset')
     if (options.ready && asset.status !== 'ready')
       throw errors.conflict('asset_not_ready', 'That file has not finished uploading')
     if (options.kind && asset.kind !== options.kind)
       throw errors.badRequest('wrong_kind', `Expected a ${options.kind}`)
     return asset
+  }
+
+  /** Whether someone on the asset's profile may open it. */
+  private async mayOpen(actor: ProfileActor, assetId: string): Promise<boolean> {
+    const open = openFiles(this.deps.db, actor)
+    if (!open) return true
+    const [row] = await this.deps.db
+      .select({ id: s.mediaAssets.id })
+      .from(s.mediaAssets)
+      .where(and(eq(s.mediaAssets.id, assetId), open))
+    return !!row
   }
 
   async getOwnedReadyAsset(

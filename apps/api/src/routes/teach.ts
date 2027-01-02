@@ -1,7 +1,8 @@
 import {
   acceptTermsSchema,
   type Capability,
-  changeRoleSchema,
+  changeInvitationSchema,
+  changeMemberSchema,
   choosePlanSchema,
   coursePathsSchema,
   courseViewQuerySchema,
@@ -16,6 +17,7 @@ import {
   prerequisitesSchema,
   publishCourseSchema,
   reorderSchema,
+  setCoursePeopleSchema,
   setPriceSchema,
   takeDraftLockSchema,
   updateArtefactSchema,
@@ -56,8 +58,11 @@ import { TermsService } from '../services/terms.service'
  * leave the rest to `CoursesService`, which asks for `course.editDraft` and answers 409 on a course
  * that is not a draft (ADR 021).
  *
- * Member routes ask for `members.manageWriters` here, and `MembersService` asks for
- * `members.manageManagers` when the invitation or member in question is a manager.
+ * Member routes ask for `members.manage` here, and `MembersService` asks for
+ * `members.manageSuperadmins` when the invitation or member in question is a superadmin's.
+ *
+ * Which courses someone reaches is no capability: `lib/access.ts` filters every lookup by what they
+ * were given, and any other course is not found (ADR 029).
  */
 export const teachRoutes = (deps: Deps) => {
   const profiles = new ProfilesService(deps)
@@ -146,11 +151,11 @@ export const teachRoutes = (deps: Deps) => {
       )
       // ── Stripe ──
       // Not read-only: it asks Stripe for the account's state and stores it, which can activate
-      // the account. The result is the state the webhook would set. Anyone on the profile can
-      // trigger it, so it is limited per user.
+      // the account. The result is the state the webhook would set. Anyone who sees the
+      // organisation's money can trigger it, so it is limited per user.
       .get(
         '/profiles/:profileId/stripe/status',
-        on('profile.read'),
+        on('payouts.read'),
         rateLimit({ name: 'stripe-status', limit: 30, windowMs: 60_000 }),
         async (c) => {
           const stripe = await connect.syncStatus(ensureActor(c.get('actor')).profileId)
@@ -220,7 +225,7 @@ export const teachRoutes = (deps: Deps) => {
       )
       .post(
         '/profiles/:profileId/invitations',
-        on('members.manageWriters'),
+        on('members.manage'),
         validate('json', inviteSchema),
         async (c) => {
           const sent = await members.invite(
@@ -233,7 +238,7 @@ export const teachRoutes = (deps: Deps) => {
       )
       .post(
         '/profiles/:profileId/invitations/:id/resend',
-        on('members.manageWriters'),
+        on('members.manage'),
         invitationId,
         async (c) => {
           const sent = await members.resend(
@@ -244,9 +249,25 @@ export const teachRoutes = (deps: Deps) => {
           return c.json(sent, 200)
         },
       )
+      .patch(
+        '/profiles/:profileId/invitations/:id',
+        on('members.manage'),
+        invitationId,
+        validate('json', changeInvitationSchema),
+        async (c) =>
+          c.json(
+            await members.changeInvitation(
+              ensureUser(c.get('user')),
+              ensureActor(c.get('actor')),
+              c.req.param('id'),
+              c.req.valid('json').access,
+            ),
+            200,
+          ),
+      )
       .delete(
         '/profiles/:profileId/invitations/:id',
-        on('members.manageWriters'),
+        on('members.manage'),
         invitationId,
         async (c) =>
           c.json(
@@ -260,7 +281,7 @@ export const teachRoutes = (deps: Deps) => {
       )
       .post(
         '/profiles/:profileId/invitations/:id/confirm',
-        on('members.manageManagers'),
+        on('members.manage'),
         invitationId,
         async (c) =>
           c.json(
@@ -278,32 +299,28 @@ export const teachRoutes = (deps: Deps) => {
         await members.leave(ensureActor(c.get('actor')))
         return c.json({ ok: true }, 200)
       })
-      .delete(
-        '/profiles/:profileId/members/:userId',
-        on('members.manageWriters'),
-        memberId,
-        async (c) =>
-          c.json(
-            await members.remove(
-              ensureUser(c.get('user')),
-              ensureActor(c.get('actor')),
-              c.req.param('userId'),
-            ),
-            200,
+      .delete('/profiles/:profileId/members/:userId', on('members.manage'), memberId, async (c) =>
+        c.json(
+          await members.remove(
+            ensureUser(c.get('user')),
+            ensureActor(c.get('actor')),
+            c.req.param('userId'),
           ),
+          200,
+        ),
       )
       .patch(
         '/profiles/:profileId/members/:userId',
-        on('members.manageManagers'),
+        on('members.manage'),
         memberId,
-        validate('json', changeRoleSchema),
+        validate('json', changeMemberSchema),
         async (c) =>
           c.json(
-            await members.changeRole(
+            await members.change(
               ensureUser(c.get('user')),
               ensureActor(c.get('actor')),
               c.req.param('userId'),
-              c.req.valid('json').role,
+              c.req.valid('json'),
             ),
             200,
           ),
@@ -312,7 +329,7 @@ export const teachRoutes = (deps: Deps) => {
       .get('/profiles/:profileId/earnings', on('earnings.read'), async (c) =>
         c.json({ earnings: await earnings.forProfile(ensureActor(c.get('actor'))) }, 200),
       )
-      .get('/profiles/:profileId/earnings/reconcile', on('earnings.read'), async (c) =>
+      .get('/profiles/:profileId/earnings/reconcile', on('payouts.read'), async (c) =>
         c.json({ reconciliation: await earnings.reconcile(ensureActor(c.get('actor'))) }, 200),
       )
       .get('/profiles/:profileId/earnings/courses/:id', on('earnings.read'), courseId, async (c) =>
@@ -379,6 +396,28 @@ export const teachRoutes = (deps: Deps) => {
         await courses.remove(ensureActor(c.get('actor')), c.req.param('id'))
         return c.json({ ok: true }, 200)
       })
+      // ── who can open it (ADR 029) ──
+      .get('/profiles/:profileId/courses/:id/people', on('course.people'), courseId, async (c) =>
+        c.json(
+          { people: await members.coursePeople(ensureActor(c.get('actor')), c.req.param('id')) },
+          200,
+        ),
+      )
+      .put(
+        '/profiles/:profileId/courses/:id/people',
+        on('members.manage'),
+        courseId,
+        validate('json', setCoursePeopleSchema),
+        async (c) => {
+          const people = await members.setCoursePeople(
+            ensureUser(c.get('user')),
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+            c.req.valid('json').userIds,
+          )
+          return c.json({ people }, 200)
+        },
+      )
       // ── who is editing (ADR 022) ──
       .post(
         '/profiles/:profileId/courses/:id/lock',

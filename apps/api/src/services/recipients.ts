@@ -1,17 +1,28 @@
 import type { Deps } from '../deps'
 
 /**
- * The people who run a profile's courses: its owner and its managers.
- * They hear when a course goes live. Money notices go to the owner alone and do not use this.
+ * The people who run a course: the organisation's owner, its superadmins, and the admins who were
+ * given the course (ADR 029). They hear when it goes live. Money notices go to the owner alone and
+ * do not use this.
  */
-export async function ownerAndManagerEmails(deps: Deps, profileId: string): Promise<string[]> {
+export async function courseRunnerEmails(
+  deps: Deps,
+  profileId: string,
+  versionGroupId: string,
+): Promise<string[]> {
   const profile = await deps.db.query.profiles.findFirst({
     where: { id: profileId },
     columns: { id: true },
     with: {
       owner: { columns: { email: true } },
       memberships: {
-        where: { role: 'manager' },
+        where: {
+          OR: [
+            { role: 'superadmin' },
+            { role: 'admin', allCourses: true },
+            { role: 'admin', courses: { versionGroupId } },
+          ],
+        },
         columns: { userId: true },
         with: { user: { columns: { email: true } } },
       },

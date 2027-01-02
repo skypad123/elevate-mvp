@@ -12,6 +12,7 @@ import {
 import { createMiddleware } from 'hono/factory'
 import { routePath } from 'hono/route'
 import type { Deps } from '../deps'
+import type { Access } from '../lib/access'
 import { errors } from '../lib/errors'
 import { recordStaffAction } from '../services/audit.service'
 import { AuthService, loadActor } from '../services/auth.service'
@@ -31,6 +32,8 @@ export type SessionUser = AuthUser & {
 export type ProfileActor = Actor & {
   profileId: string
   userId: string
+  /** The courses and classes the actor reaches (ADR 029); filters come from `lib/access.ts`. */
+  access: Access
   /** The draft lock that the request says its tab holds (ADR 022), still to be checked. */
   draftLock?: string | null
 }

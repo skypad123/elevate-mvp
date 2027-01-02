@@ -23,7 +23,7 @@ async function invite(
   profileId: string,
   as: string,
   email: string,
-  role: 'writer' | 'manager' = 'writer',
+  role: 'member' | 'admin' | 'superadmin' = 'member',
 ) {
   const res = await t.api('POST', profile(profileId, '/invitations'), {
     token: as,
@@ -67,7 +67,7 @@ afterAll(async () => {
   await t.close()
 })
 
-describe('inviting a writer', () => {
+describe('inviting a standard member', () => {
   it('lets someone with no account accept, edit a draft course, and nothing more', async () => {
     expect(await t.db.query.users.findFirst({ where: { email: 'helper@example.com' } })).toBe(
       undefined,
@@ -76,7 +76,7 @@ describe('inviting a writer', () => {
     expect(sent.status).toBe(200)
     expect(sent.body.invitation).toMatchObject({
       email: 'helper@example.com',
-      role: 'writer',
+      role: 'member',
       status: 'pending',
     })
     // the email carries the link, and the link opens the Teach invitation page
@@ -92,21 +92,21 @@ describe('inviting a writer', () => {
     expect(preview.status).toBe(200)
     expect(preview.body.invitation).toMatchObject({
       profileName: 'Mei Lin Bakes',
-      role: 'writer',
+      role: 'member',
       status: 'pending',
       invitedByName: 'owner@example.com',
     })
     // accepting does
     expect((await t.api('POST', `/api/teach/invitations/${sent.token}/accept`)).status).toBe(401)
 
-    // signing in creates the account; accepting makes them a writer
+    // signing in creates the account; accepting makes them a standard member
     const helper = await signIn('helper@example.com')
     const accepted = await accept(sent.token, helper)
     expect(accepted.status).toBe(200)
     expect(accepted.body.accepted).toEqual({
       profileId: personal,
       profileName: 'Mei Lin Bakes',
-      role: 'writer',
+      role: 'member',
       status: 'accepted',
     })
     const me = await t.api('GET', '/api/auth/me', { token: helper })
@@ -115,25 +115,37 @@ describe('inviting a writer', () => {
         id: personal,
         displayName: 'Mei Lin Bakes',
         status: 'approved',
-        role: 'writer',
+        role: 'member',
       },
     ])
     // the owner is told
     expect(mailTo('owner@example.com').at(-1)?.subject).toBe(
-      'helper@example.com joined Mei Lin Bakes as a writer',
+      'helper@example.com joined Mei Lin Bakes as a standard member',
     )
     const list = await membersOf(personal, owner)
     expect(list.members).toMatchObject([
-      { email: 'helper@example.com', role: 'writer', addedBy: 'owner@example.com' },
+      { email: 'helper@example.com', role: 'member', addedBy: 'owner@example.com' },
     ])
     expect(list.invitations).toEqual([])
 
-    // the writer creates and edits a draft course
-    const created = await t.api('POST', profile(personal, '/courses'), {
-      token: helper,
-      body: { title: 'Helper writes a course', category: 'craft-making' },
-    })
+    // they create none, and edit the draft they are given
+    const body = { title: 'Helper writes a course', category: 'craft-making' }
+    const alone = await t.api('POST', profile(personal, '/courses'), { token: helper, body })
+    expect(alone.status).toBe(403)
+    const created = await t.api('POST', profile(personal, '/courses'), { token: owner, body })
     expect(created.status).toBe(200)
+    const given = await t.api(
+      'PATCH',
+      profile(personal, `/members/${list.members[0]?.userId as string}`),
+      {
+        token: owner,
+        body: {
+          role: 'member',
+          access: { courseGroupIds: [created.body.course.versionGroupId] },
+        },
+      },
+    )
+    expect(given.status).toBe(200)
     const courseId = created.body.course.id as string
     const lesson = await t.api('POST', profile(personal, `/courses/${courseId}/lessons`), {
       token: helper,
@@ -142,7 +154,7 @@ describe('inviting a writer', () => {
     expect(lesson.status).toBe(200)
     const details = await t.api('PATCH', profile(personal, `/courses/${courseId}`), {
       token: helper,
-      body: { summary: 'A draft course can have its details edited by a writer.' },
+      body: { summary: 'A draft course can have its details edited by a member.' },
     })
     expect(details.status).toBe(200)
 
@@ -153,7 +165,7 @@ describe('inviting a writer', () => {
       ['DELETE', `/courses/${courseId}`],
       ['GET', '/earnings'],
       ['GET', '/members'],
-      ['POST', '/invitations', { email: 'friend@example.com', role: 'writer' }],
+      ['POST', '/invitations', { email: 'friend@example.com', role: 'member' }],
       ['POST', '/stripe/onboarding-link'],
       ['POST', '/stripe/login-link'],
       ['PATCH', '/profile', { headline: 'A headline that is long enough' }],
@@ -169,13 +181,13 @@ describe('inviting a writer', () => {
     const regular = await signIn('regular@example.com')
     const sent = await invite(personal, owner, 'regular@example.com')
     const accepted = await accept(sent.token, regular)
-    expect(accepted.body.accepted).toMatchObject({ role: 'writer', status: 'accepted' })
+    expect(accepted.body.accepted).toMatchObject({ role: 'member', status: 'accepted' })
     expect(mailTo('owner@example.com').at(-1)?.subject).toBe(
-      'Reggie joined Mei Lin Bakes as a writer',
+      'Reggie joined Mei Lin Bakes as a standard member',
     )
   })
 
-  it('lets a writer invitation be accepted from another address, and says so to the owner', async () => {
+  it('lets a standard member’s invitation be accepted from another address, and says so to the owner', async () => {
     const sent = await invite(personal, owner, 'work@example.com')
     const other = await signIn('home@example.com')
     const accepted = await accept(sent.token, other)
@@ -230,29 +242,31 @@ describe('the invitation email', () => {
   })
 })
 
-describe('managers', () => {
+describe('admins and superadmins', () => {
   it('can be invited to any organisation, a company or not', async () => {
-    const sent = await invite(personal, owner, 'deputy@example.com', 'manager')
+    const sent = await invite(personal, owner, 'deputy@example.com', 'admin')
     expect(sent.status).toBe(200)
-    expect(sent.body.invitation).toMatchObject({ role: 'manager', status: 'pending' })
+    expect(sent.body.invitation).toMatchObject({ role: 'admin', status: 'pending' })
     await t.api('DELETE', profile(personal, `/invitations/${sent.id}`), { token: owner })
   })
 
   it('join at once when they accept from the invited address', async () => {
-    const sent = await invite(company, boss, 'ops@example.com', 'manager')
+    const sent = await invite(company, boss, 'ops@example.com', 'admin')
     expect(sent.status).toBe(200)
     const ops = await signIn('ops@example.com')
     expect((await accept(sent.token, ops)).body.accepted).toMatchObject({
-      role: 'manager',
+      role: 'admin',
       status: 'accepted',
     })
-    expect((await membersOf(company, ops)).members).toMatchObject([
-      { email: 'ops@example.com', role: 'manager' },
+    // an admin does not see the people of the organisation
+    expect((await t.api('GET', profile(company, '/members'), { token: ops })).status).toBe(403)
+    expect((await membersOf(company, boss)).members).toMatchObject([
+      { email: 'ops@example.com', role: 'admin' },
     ])
   })
 
   it('wait for the owner to confirm when they accept from another address', async () => {
-    const sent = await invite(company, boss, 'finance@example.com', 'manager')
+    const sent = await invite(company, boss, 'finance@example.com', 'admin')
     const personalAddress = await signIn('finance.personal@example.com')
     const accepted = await accept(sent.token, personalAddress)
     expect(accepted.status).toBe(200)
@@ -263,24 +277,24 @@ describe('managers', () => {
       (await t.api('GET', profile(company, '/profile'), { token: personalAddress })).status,
     ).toBe(404)
     const ask = mailTo('boss@example.com').at(-1)
-    expect(ask?.subject).toBe('Confirm finance.personal@example.com as a manager of Dough Co')
+    expect(ask?.subject).toBe('Confirm finance.personal@example.com as an admin of Dough Co')
     const waiting = (await membersOf(company, boss)).invitations
     expect(waiting).toMatchObject([
       {
         id: sent.id,
         email: 'finance@example.com',
-        role: 'manager',
+        role: 'admin',
         status: 'awaiting_confirmation',
         acceptedByEmail: 'finance.personal@example.com',
       },
     ])
 
-    // a manager cannot confirm another manager; the owner can
+    // an admin cannot confirm anyone; the owner can
     const ops = await signIn('ops@example.com')
-    const byManager = await t.api('POST', profile(company, `/invitations/${sent.id}/confirm`), {
+    const byAdmin = await t.api('POST', profile(company, `/invitations/${sent.id}/confirm`), {
       token: ops,
     })
-    expect(byManager.status).toBe(403)
+    expect(byAdmin.status).toBe(403)
     const confirmed = await t.api('POST', profile(company, `/invitations/${sent.id}/confirm`), {
       token: boss,
     })
@@ -293,7 +307,7 @@ describe('managers', () => {
       (await t.api('GET', profile(company, '/profile'), { token: personalAddress })).status,
     ).toBe(200)
     expect(mailTo('finance.personal@example.com').at(-1)?.subject).toBe(
-      'You are now a manager of Dough Co',
+      'You are now an admin of Dough Co',
     )
     // confirming twice is refused
     const twice = await t.api('POST', profile(company, `/invitations/${sent.id}/confirm`), {
@@ -302,99 +316,115 @@ describe('managers', () => {
     expect(twice.body.error.code).toBe('invitation_not_awaiting')
   })
 
-  it('invite and remove writers, but not managers', async () => {
-    const ops = await signIn('ops@example.com')
+  it('a superadmin runs the members, but the owner alone chooses superadmins', async () => {
+    await t.addMember(company, 'chief@example.com', 'superadmin')
+    await t.addMember(company, 'second-chief@example.com', 'superadmin')
+    const ops = await signIn('chief@example.com')
     const writer = await invite(company, ops, 'pen@example.com')
     expect(writer.status).toBe(200)
-    expect((await invite(company, ops, 'second@example.com', 'manager')).status).toBe(403)
+    expect((await invite(company, ops, 'second@example.com', 'superadmin')).status).toBe(403)
     const pen = await signIn('pen@example.com')
     await accept(writer.token, pen)
-    // sent by a manager, so the owner hears about it as well as the manager
-    expect(mailTo('ops@example.com').at(-1)?.subject).toContain('joined Dough Co as a writer')
-    expect(mailTo('boss@example.com').at(-1)?.subject).toContain('joined Dough Co as a writer')
+    // sent by a superadmin, so the owner hears about it as well
+    expect(mailTo('chief@example.com').at(-1)?.subject).toContain(
+      'joined Dough Co as a standard member',
+    )
+    expect(mailTo('boss@example.com').at(-1)?.subject).toContain(
+      'joined Dough Co as a standard member',
+    )
 
     const list = await membersOf(company, boss)
     const idOf = (email: string) => list.members.find((m) => m.email === email)?.userId
-    // a manager cannot remove another manager
+    // one superadmin cannot remove another
     const other = await t.api(
       'DELETE',
-      profile(company, `/members/${idOf('finance.personal@example.com')}`),
+      profile(company, `/members/${idOf('second-chief@example.com')}`),
       {
         token: ops,
       },
     )
     expect(other.status).toBe(403)
-    // a manager cannot revoke or resend a manager invitation either
-    const pendingManager = await invite(company, boss, 'third@example.com', 'manager')
+    // nor revoke, resend or change a superadmin's invitation
+    const pending = await invite(company, boss, 'third@example.com', 'superadmin')
     for (const [method, path] of [
-      ['DELETE', `/invitations/${pendingManager.id}`],
-      ['POST', `/invitations/${pendingManager.id}/resend`],
+      ['DELETE', `/invitations/${pending.id}`],
+      ['POST', `/invitations/${pending.id}/resend`],
+      ['PATCH', `/invitations/${pending.id}`],
     ] as const) {
-      expect((await t.api(method, profile(company, path), { token: ops })).status).toBe(403)
+      const res = await t.api(method, profile(company, path), { token: ops, body: { access: {} } })
+      expect(res.status, `${method} ${path}`).toBe(403)
     }
-    // a manager removes a writer
+    // a superadmin removes a standard member
     const removed = await t.api('DELETE', profile(company, `/members/${idOf('pen@example.com')}`), {
       token: ops,
     })
     expect(removed.status).toBe(200)
     expect((await t.api('GET', profile(company, '/profile'), { token: pen })).status).toBe(404)
-    // the owner removes a manager
+    // the owner removes a superadmin
     const gone = await t.api(
       'DELETE',
-      profile(company, `/members/${idOf('finance.personal@example.com')}`),
+      profile(company, `/members/${idOf('second-chief@example.com')}`),
       {
         token: boss,
       },
     )
     expect(gone.status).toBe(200)
-    expect(gone.body.members.map((m: { email: string }) => m.email)).toEqual(['ops@example.com'])
+    expect(gone.body.members.map((m: { email: string }) => m.email)).toEqual([
+      'ops@example.com',
+      'finance.personal@example.com',
+      'chief@example.com',
+    ])
   })
 
-  it('are made from writers, and back, by the owner alone', async () => {
-    const quill = await t.addMember(company, 'quill@example.com', 'writer')
+  it('are made from standard members, and back, but never by an admin', async () => {
+    const quill = await t.addMember(company, 'quill@example.com', 'member')
     const ops = await signIn('ops@example.com')
     const path = profile(company, `/members/${quill.id}`)
-    expect((await t.api('PATCH', path, { token: ops, body: { role: 'manager' } })).status).toBe(403)
+    expect((await t.api('PATCH', path, { token: ops, body: { role: 'admin' } })).status).toBe(403)
 
-    const up = await t.api('PATCH', path, { token: boss, body: { role: 'manager' } })
+    // a superadmin may, but makes nobody a superadmin
+    const chief = await signIn('chief@example.com')
+    const crown = await t.api('PATCH', path, { token: chief, body: { role: 'superadmin' } })
+    expect(crown.status).toBe(403)
+    const up = await t.api('PATCH', path, { token: chief, body: { role: 'admin' } })
     expect(up.status).toBe(200)
     expect(
       up.body.members.find((m: { email: string }) => m.email === 'quill@example.com'),
     ).toMatchObject({
-      role: 'manager',
+      role: 'admin',
     })
-    expect(mailTo('quill@example.com').at(-1)?.subject).toBe('You are now a manager of Dough Co')
-    const down = await t.api('PATCH', path, { token: boss, body: { role: 'writer' } })
+    expect(mailTo('quill@example.com').at(-1)?.subject).toBe('You are now an admin of Dough Co')
+    const down = await t.api('PATCH', path, { token: boss, body: { role: 'member' } })
     expect(
       down.body.members.find((m: { email: string }) => m.email === 'quill@example.com'),
     ).toMatchObject({
-      role: 'writer',
+      role: 'member',
     })
     const audit = await t.db.query.auditLog.findMany({
       where: { action: 'member.role', profileId: company },
       orderBy: { createdAt: 'asc' },
     })
     expect(audit.map((a) => a.metadata)).toMatchObject([
-      { from: 'writer', to: 'manager' },
-      { from: 'manager', to: 'writer' },
+      { from: 'member', to: 'admin' },
+      { from: 'admin', to: 'member' },
     ])
 
-    // any organisation has the manager role to change to
+    // any organisation has the admin role to change to
     const helper = await t.db.query.users.findFirst({ where: { email: 'helper@example.com' } })
     const onPersonal = await t.api('PATCH', profile(personal, `/members/${helper?.id}`), {
       token: owner,
-      body: { role: 'manager' },
+      body: { role: 'admin' },
     })
     expect(onPersonal.status).toBe(200)
     await t.api('PATCH', profile(personal, `/members/${helper?.id}`), {
       token: owner,
-      body: { role: 'writer' },
+      body: { role: 'member' },
     })
     // and someone who is not a member is not found
     const stranger = await t.ensureUser('nobody@example.com')
     const missing = await t.api('PATCH', profile(company, `/members/${stranger.id}`), {
       token: boss,
-      body: { role: 'manager' },
+      body: { role: 'admin' },
     })
     expect(missing.status).toBe(404)
   })
@@ -435,11 +465,11 @@ describe('an invitation link', () => {
 
     // a different role is not a resend: the pending one has to be revoked first
     const pendingWriter = await invite(company, boss, 'either@example.com')
-    const asManager = await invite(company, boss, 'either@example.com', 'manager')
+    const asManager = await invite(company, boss, 'either@example.com', 'admin')
     expect(asManager.status).toBe(409)
     expect(asManager.body.error.code).toBe('invitation_pending')
     await t.api('DELETE', profile(company, `/invitations/${pendingWriter.id}`), { token: boss })
-    expect((await invite(company, boss, 'either@example.com', 'manager')).status).toBe(200)
+    expect((await invite(company, boss, 'either@example.com', 'admin')).status).toBe(200)
   })
 
   it('stops working when it is revoked', async () => {
@@ -513,7 +543,7 @@ describe('the sending limit', () => {
 
 describe('leaving and profiles that are not approved', () => {
   it('lets a writer leave; the owner cannot', async () => {
-    await t.addMember(personal, 'leaver@example.com', 'writer')
+    await t.addMember(personal, 'leaver@example.com', 'member')
     const leaver = await signIn('leaver@example.com')
     expect((await t.api('GET', profile(personal, '/profile'), { token: leaver })).status).toBe(200)
     const left = await t.api('DELETE', profile(personal, '/members/me'), { token: leaver })
@@ -540,9 +570,9 @@ describe('leaving and profiles that are not approved', () => {
     const stranger = await t.ensureUser('someone@example.com')
     const calls: Array<[string, string, unknown?]> = [
       ['GET', '/members'],
-      ['POST', '/invitations', { email: 'helper2@example.com', role: 'writer' }],
+      ['POST', '/invitations', { email: 'helper2@example.com', role: 'member' }],
       ['DELETE', `/members/${stranger.id}`],
-      ['PATCH', `/members/${stranger.id}`, { role: 'writer' }],
+      ['PATCH', `/members/${stranger.id}`, { role: 'member' }],
     ]
     for (const [method, path, body] of calls) {
       const res = await t.api(method, profile(closed.id, path), { token: owner, body })
@@ -556,13 +586,13 @@ describe('leaving and profiles that are not approved', () => {
 
 describe('a member of two profiles (CUJ 6)', () => {
   it('acts on the profile named in the URL, with the role they hold there', async () => {
-    // owner@example.com owns `personal` and writes for `company`
-    await t.addMember(company, 'owner@example.com', 'writer')
+    // owner@example.com owns `personal` and is an admin of `company`, with nothing given yet
+    await t.addMember(company, 'owner@example.com', 'admin', {})
     const both = await signIn('owner@example.com')
     const me = await t.api('GET', '/api/auth/me', { token: both })
     expect(me.body.user.profiles.map((p: { id: string; role: string }) => [p.id, p.role])).toEqual([
       [personal, 'owner'],
-      [company, 'writer'],
+      [company, 'admin'],
     ])
 
     // the same request lands on whichever profile the URL names
@@ -580,7 +610,7 @@ describe('a member of two profiles (CUJ 6)', () => {
     // owner rights on one profile give nothing on the other
     expect((await t.api('GET', profile(personal, '/earnings'), { token: both })).status).toBe(200)
     expect((await t.api('GET', profile(personal, '/members'), { token: both })).status).toBe(200)
-    expect((await t.api('GET', profile(company, '/earnings'), { token: both })).status).toBe(403)
+    expect((await t.api('GET', profile(company, '/plan'), { token: both })).status).toBe(403)
     expect((await t.api('GET', profile(company, '/members'), { token: both })).status).toBe(403)
     // a course of one profile is not found through the other's URL
     const crossed = await t.api('GET', profile(company, `/courses/${mine.body.course.id}`), {

@@ -34,8 +34,8 @@ beforeAll(async () => {
   profileId = (await t.createProfile('owner@example.com', { payable: true })).profile.id
   await t.optIn(profileId)
   course = await t.createCourse(profileId, { status: 'live' })
-  writerId = (await t.addMember(profileId, 'writer@example.com', 'writer')).id
-  await t.addMember(profileId, 'other-writer@example.com', 'writer')
+  writerId = (await t.addMember(profileId, 'writer@example.com', 'member')).id
+  await t.addMember(profileId, 'other-writer@example.com', 'member')
   await t.grantRole('root@example.com', 'super_admin')
   await t.grantRole('agent@example.com', 'support_agent')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
@@ -136,7 +136,7 @@ describe('saving and reading', () => {
     expect((await putJoining(c.classId, { url: LINK }, writer)).status).toBe(403)
 
     const company = (await t.createProfile('boss@example.com', { company: true })).profile.id
-    await t.addMember(company, 'manager@example.com', 'manager')
+    await t.addMember(company, 'manager@example.com', 'admin')
     const manager = (await t.signIn('manager@example.com', 'teach')).token as string
     const theirCourse = await t.createCourse(company, { status: 'live' })
     const theirs = await t.createClass(company, theirCourse.courseId, {

@@ -13,7 +13,7 @@ import type { Tx } from './seat-refunds.service'
  * A remote class's joining details (docs/designs/scheduled-classes-materials.md, "Joining details
  * and change emails"). This is the only file under `apps/api/src` that names
  * `class_joining_details`. The link and the note never go into an email, a log line or an audit
- * row. Three kinds of reader: the profile's managers and the assigned instructor (`get`), the
+ * row. Three kinds of reader: whoever runs the class and the assigned instructor (`get`), the
  * Teach class answer (`isSet`) and an active seat (`forLearner`). No method clears the row (S34).
  */
 export class ClassJoiningService {
@@ -25,11 +25,11 @@ export class ClassJoiningService {
   }
 
   /**
-   * `GET .../joining-details`: for a manager or the assigned instructor; staff get 403. Null when
+   * `GET .../joining-details`: for whoever runs the class or the assigned instructor; staff get 403. Null when
    * there is no row. It does not test the delivery or the status.
    */
   async get(actor: ProfileActor, classId: string): Promise<JoiningDetailsView | null> {
-    const row = await this.classes.load(actor, classId)
+    const row = await this.classes.loadOpen(actor, classId)
     if (!(can(actor, 'class.manage') || isAssignedInstructor(actor, row))) {
       throw errors.forbidden()
     }

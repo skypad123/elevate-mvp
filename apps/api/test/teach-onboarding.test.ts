@@ -82,7 +82,7 @@ describe('teacher onboarding', () => {
   })
 
   it('lists the organisation for Support, with what it holds, and refuses learners', async () => {
-    const helper = await t.addMember(profileId, 'helper@example.com', 'writer')
+    const helper = await t.addMember(profileId, 'helper@example.com', 'member')
     const live = await t.createCourse(profileId, { status: 'live' })
     await t.db.update(s.courses).set({ enrolCount: 3 }).where(eq(s.courses.id, live.courseId))
     const list = await t.api('GET', '/api/support/profiles', { token: agent })
@@ -101,7 +101,7 @@ describe('teacher onboarding', () => {
     ])
     const detail = await t.api('GET', `/api/support/profiles/${profileId}`, { token: agent })
     expect(detail.body.members.members).toEqual([
-      expect.objectContaining({ userId: helper.id, role: 'writer' }),
+      expect.objectContaining({ userId: helper.id, role: 'member' }),
     ])
     // found by profile name from the profiles list and from the people list
     const byName = await t.api('GET', '/api/support/profiles?q=mei%20lin', { token: agent })

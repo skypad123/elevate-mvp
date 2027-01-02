@@ -40,7 +40,7 @@ beforeAll(async () => {
   liveLessonA = live.lessonA
   liveLessonB = live.lessonB
   draftCourseId = (await t.createCourse(profileId)).courseId
-  writerId = (await t.addMember(profileId, 'writer@example.com', 'writer')).id
+  writerId = (await t.addMember(profileId, 'writer@example.com', 'member')).id
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   writer = (await t.signIn('writer@example.com', 'teach')).token as string
   base = `/api/teach/profiles/${profileId}/classes`
@@ -424,7 +424,7 @@ describe('the instructor', () => {
   async function member(name?: string) {
     const email = `instructor-${++memberCounter}@example.com`
     await t.ensureUser(email, name)
-    return t.addMember(profileId, email, 'writer')
+    return t.addMember(profileId, email, 'member')
   }
 
   it('emails nobody when a draft’s instructor changes', async () => {

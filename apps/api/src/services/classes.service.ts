@@ -19,6 +19,7 @@ import {
   classEnded,
   DEFAULT_MINIMUM_CHARGE_CENTS,
   type DisputeDecision,
+  type InstructorOption,
   type Locale,
   type LocationStatus,
   type RefusalReason,
@@ -34,6 +35,7 @@ import { schema as s } from '@elevate/db'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { classTimesChangedEmail } from '../emails/class-sales'
+import { openClasses, runClasses, runsClass } from '../lib/access'
 import {
   learnerLocale,
   learnerLocaleColumns,
@@ -55,6 +57,7 @@ import { type ClassDetailsChange, ClassNoticesService } from './class-notices.se
 import { ClassPlanService } from './class-plan.service'
 import { ClassTemplatesService } from './class-templates.service'
 import { MediaService } from './media.service'
+import { giveMadeClass } from './member-access.service'
 import type { Tx } from './seat-refunds.service'
 import { profileSiteUrl } from './sites.service'
 
@@ -240,9 +243,8 @@ function assertNotCancelled(row: ClassRow): void {
 
 /**
  * Classes and their blocks (docs/designs/scheduled-classes-attendance.md). Every lookup goes
- * through `load`, which filters by the actor's profile in the same query, and for a writer also
- * by the class's instructor: a class of another profile, or one a writer does not instruct, is
- * not found.
+ * through `load` or `loadOpen`, which filter by the actor's profile and by the classes they were
+ * given in the same query (ADR 029): any other class is not found.
  *
  * It reads `attendance_events` to decide whether a block is frozen and to count the check-in
  * mix; it never writes them.
@@ -298,46 +300,55 @@ export class ClassesService {
           firstBlockStartsAt: starts.length ? new Date(Math.min(...starts)).toISOString() : null,
           lastBlockEndsAt: ends.length ? new Date(Math.max(...ends)).toISOString() : null,
           enrolledCount: row.enrollments.length,
+          viewerRuns: true,
         }
       }),
     )
   }
 
-  /** The one class lookup every method here and `AttendanceService` use. */
+  /** A class the actor runs (ADR 029): the lookup for everything that changes one or shows money. */
   async load(actor: ProfileActor, id: string): Promise<ClassRow> {
-    const row = await this.deps.db.query.classes.findFirst({
-      where: {
-        id,
-        profileId: actor.profileId,
-        ...(actor.role === 'writer' ? { instructorUserId: actor.userId } : {}),
-      },
-    })
+    return this.found({ AND: [{ id }, runClasses(actor)] })
+  }
+
+  /** The same, or one the actor teaches: for what an instructor reads and does. */
+  async loadOpen(actor: ProfileActor, id: string): Promise<ClassRow> {
+    return this.found({ AND: [{ id }, openClasses(actor)] })
+  }
+
+  private async found(
+    where: NonNullable<Parameters<Deps['db']['query']['classes']['findFirst']>[0]>['where'],
+  ): Promise<ClassRow> {
+    const row = await this.deps.db.query.classes.findFirst({ where })
     if (!row) throw errors.notFound('Class')
     return row
   }
 
   async list(actor: ProfileActor): Promise<ClassSummary[]> {
     const rows = await this.deps.db.query.classes.findMany({
-      where: {
-        profileId: actor.profileId,
-        ...(actor.role === 'writer' ? { instructorUserId: actor.userId } : {}),
-      },
+      where: openClasses(actor),
       orderBy: { createdAt: 'desc' },
       with: SUMMARY_RELATIONS,
     })
-    return this.summariesOf(rows)
+    return (await this.summariesOf(rows)).map((summary) => ({
+      ...summary,
+      viewerRuns: runsClass(actor, summary.id),
+    }))
   }
 
   async get(actor: ProfileActor, id: string): Promise<ClassDetail> {
-    const row = await this.load(actor, id)
-    return this.detail(row.id, isAssignedInstructor(actor, row))
+    const row = await this.loadOpen(actor, id)
+    return this.detail(row.id, isAssignedInstructor(actor, row), runsClass(actor, row.id))
   }
 
   /** Summaries for Support's search, by id, in the order given. */
-  async summaries(ids: readonly string[]): Promise<Map<string, ClassSummary>> {
+  async summaries(
+    ids: readonly string[],
+    actor?: ProfileActor,
+  ): Promise<Map<string, ClassSummary>> {
     if (ids.length === 0) return new Map()
     const rows = await this.deps.db.query.classes.findMany({
-      where: { id: { in: [...ids] } },
+      where: { AND: [{ id: { in: [...ids] } }, actor ? runClasses(actor) : {}] },
       with: SUMMARY_RELATIONS,
     })
     return new Map((await this.summariesOf(rows)).map((summary) => [summary.id, summary]))
@@ -348,7 +359,7 @@ export class ClassesService {
    * enrollment once by state. The class's mix adds up the blocks whose check-in has opened, so a
    * block still to come does not count its learners as not arrived.
    */
-  async detail(id: string, viewerIsInstructor: boolean): Promise<ClassDetail> {
+  async detail(id: string, viewerIsInstructor: boolean, viewerRuns = true): Promise<ClassDetail> {
     const { db } = this.deps
     const now = this.deps.now()
     const row = await db.query.classes.findFirst({ where: { id }, with: SUMMARY_RELATIONS })
@@ -402,6 +413,7 @@ export class ClassesService {
       venue,
       publishedAt: row.publishedAt?.toISOString() ?? null,
       viewerIsInstructor,
+      viewerRuns,
       blocks,
       mix,
       cancelReason: row.cancelReason,
@@ -425,9 +437,12 @@ export class ClassesService {
   async create(actor: ProfileActor, input: CreateClass): Promise<ClassDetail> {
     const { db } = this.deps
     const courseIds = input.courseIds ?? []
-    await assertLinkable(db, actor.profileId, courseIds)
+    const material = input.templateId
+      ? await new ClassTemplatesService(this.deps).material(actor, input.templateId)
+      : null
+    await assertLinkable(db, actor, courseIds, { offered: new Set(material?.courseIds) })
     await this.assertInstructor(actor.profileId, input.instructorUserId)
-    await this.assertPicture(actor.profileId, input.thumbnailMediaId)
+    await this.assertPicture(actor, input.thumbnailMediaId)
     const planned = this.planned(input.blocks, CLASS_TIME_ZONE, new Map())
     // Each session has its ID from here on, so that it can be given what its template's one has.
     const blocks = this.ordered(
@@ -437,9 +452,6 @@ export class ClassesService {
         templateSessionId: input.blocks[index]?.templateSessionId,
       })),
     )
-    const material = input.templateId
-      ? await new ClassTemplatesService(this.deps).material(actor, input.templateId)
-      : null
     const now = this.deps.now()
     const id = await db.transaction(async (tx) => {
       const [created] = await tx
@@ -464,6 +476,7 @@ export class ClassesService {
         })
         .returning()
       if (!created) throw new Error('failed to create the class')
+      await giveMadeClass(tx, actor, created.id)
       await tx.insert(s.classBlocks).values(
         blocks.map(({ templateSessionId: _t, ...block }) => ({
           ...block,
@@ -549,7 +562,7 @@ export class ClassesService {
       })
     }
     if (input.thumbnailMediaId !== row.thumbnailMediaId)
-      await this.assertPicture(actor.profileId, input.thumbnailMediaId)
+      await this.assertPicture(actor, input.thumbnailMediaId)
     // A draft may clear its address; a published in-person class keeps one (S33).
     if (
       published &&
@@ -839,7 +852,7 @@ export class ClassesService {
           .from(s.classCourses)
           .where(eq(s.classCourses.classId, row.id))
       ).map((link) => link.courseId)
-      await assertLinkable(tx, actor.profileId, input.courseIds, new Set(linked))
+      await assertLinkable(tx, actor, input.courseIds, { kept: new Set(linked) })
       const added = input.courseIds.filter((courseId) => !linked.includes(courseId))
       const removed = linked.filter((courseId) => !input.courseIds.includes(courseId))
       if (removed.length) {
@@ -924,7 +937,7 @@ export class ClassesService {
     id: string,
     input: SetVenueLocation,
   ): Promise<ClassDetail> {
-    const row = await this.load(actor, id)
+    const row = await this.loadOpen(actor, id)
     if (!isAssignedInstructor(actor, row)) throw errors.forbidden()
     if (row.delivery === 'remote') {
       throw errors.conflict('class_is_remote', 'A remote class has no venue position')
@@ -956,7 +969,7 @@ export class ClassesService {
       profileId: actor.profileId,
       metadata: { accuracyM: input.accuracyM },
     })
-    return this.detail(row.id, true)
+    return this.detail(row.id, true, runsClass(actor, row.id))
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
@@ -1109,8 +1122,26 @@ export class ClassesService {
   }
 
   /** A class's picture is one of the profile's own, as a course's is. */
-  private async assertPicture(profileId: string, assetId: string | null | undefined) {
-    if (assetId) await this.media.getProfileAsset(profileId, assetId, { kind: 'image' })
+  private async assertPicture(actor: ProfileActor, assetId: string | null | undefined) {
+    if (assetId) await this.media.getProfileAsset(actor, assetId, { kind: 'image' })
+  }
+
+  /** Who can be chosen to teach: the owner and every member, whatever they can open (ADR 029). */
+  async instructors(profileId: string): Promise<InstructorOption[]> {
+    const person = { columns: { id: true, ...teachingNameColumns } } as const
+    const profile = await this.deps.db.query.profiles.findFirst({
+      where: { id: profileId },
+      columns: {},
+      with: {
+        owner: person,
+        memberships: { columns: {}, with: { user: person }, orderBy: { createdAt: 'asc' } },
+      },
+    })
+    if (!profile) return []
+    return [profile.owner, ...profile.memberships.map((m) => m.user)].map((user) => ({
+      userId: user.id,
+      name: teachingName(user),
+    }))
   }
 
   /** Whether the user owns the profile or is a current member of it. */

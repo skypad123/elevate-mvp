@@ -51,7 +51,7 @@ const assign = (o: Organisation, planId: string, token = root) =>
     body: { planId, billingInterval: 'monthly' },
   })
 const invite = (o: Organisation, email: string) =>
-  t.api('POST', teach(o.id, '/invitations'), { token: o.token, body: { email, role: 'writer' } })
+  t.api('POST', teach(o.id, '/invitations'), { token: o.token, body: { email, role: 'member' } })
 const upload = (o: Organisation, sizeBytes: number, filename = 'voice.mp3') =>
   t.api('POST', '/api/media/uploads', {
     token: o.token,
@@ -271,17 +271,20 @@ describe('a custom plan', () => {
 })
 
 describe('changing the plan', () => {
-  it('is the owner’s, asks how they would pay, and charges nobody', async () => {
+  it('is the owner’s and the superadmins’, asks how they would pay, and charges nobody', async () => {
     const o = await organisation('mover')
-    await t.addMember(o.id, 'mover-manager@example.com', 'manager')
-    const manager = await signIn('mover-manager@example.com')
+    await t.addMember(o.id, 'mover-admin@example.com', 'admin')
+    await t.addMember(o.id, 'mover-superadmin@example.com', 'superadmin')
+    const admin = await signIn('mover-admin@example.com')
+    const superadmin = await signIn('mover-superadmin@example.com')
     const planId = await published({ name: 'Mover', yearlyPriceCents: 50000 })
-    const asManager = await t.api('PUT', teach(o.id, '/plan'), {
-      token: manager,
+    const asAdmin = await t.api('PUT', teach(o.id, '/plan'), {
+      token: admin,
       body: { planId, billingInterval: 'monthly' },
     })
-    expect(asManager.status).toBe(403)
-    expect((await t.api('GET', teach(o.id, '/plan'), { token: manager })).status).toBe(200)
+    expect(asAdmin.status).toBe(403)
+    expect((await t.api('GET', teach(o.id, '/plan'), { token: admin })).status).toBe(403)
+    expect((await t.api('GET', teach(o.id, '/plan'), { token: superadmin })).status).toBe(200)
 
     expect((await choose(o, planId, null)).body.error.code).toBe('billing_interval')
     const moved = await choose(o, planId, 'yearly')
@@ -318,7 +321,7 @@ describe('changing the plan', () => {
 describe('seats', () => {
   it('counts the owner, members and open invitations, and stops the next invitation', async () => {
     const o = await organisation('seated')
-    await t.addMember(o.id, 'seated-writer@example.com', 'writer')
+    await t.addMember(o.id, 'seated-writer@example.com', 'member')
     await choose(o, await published({ name: 'Three seats', seats: 3 }))
     const first = await invite(o, 'third@example.com')
     expect(first.status).toBe(200)
@@ -343,14 +346,14 @@ describe('seats', () => {
 
   it('takes nobody away from an organisation that is over, and lets its people work', async () => {
     const o = await organisation('crowded')
-    await t.addMember(o.id, 'crowded-one@example.com', 'writer')
-    await t.addMember(o.id, 'crowded-two@example.com', 'writer')
+    await t.addMember(o.id, 'crowded-one@example.com', 'admin')
+    await t.addMember(o.id, 'crowded-two@example.com', 'member')
     const sent = await invite(o, 'crowded-three@example.com')
     expect((await choose(o, await published({ name: 'One seat', seats: 1 }))).status).toBe(200)
     expect((await view(o)).usage.seats).toMatchObject({ used: 4, limit: 1 })
-    const writer = await signIn('crowded-one@example.com')
+    const admin = await signIn('crowded-one@example.com')
     const course = await t.api('POST', teach(o.id, '/courses'), {
-      token: writer,
+      token: admin,
       body: { title: 'Still working', category: 'craft-making' },
     })
     expect(course.status).toBe(200)

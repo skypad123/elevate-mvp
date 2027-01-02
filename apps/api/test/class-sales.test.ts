@@ -121,11 +121,11 @@ describe('starting to sell classes', () => {
     expect(await notOnSale(f.classId)).toBeNull()
   })
 
-  it('is the owner’s alone: a manager and a writer are refused', async () => {
+  it('is the owner’s alone: a superadmin and a standard member are refused', async () => {
     const f = await seller({ company: true })
-    await t.addMember(f.profileId, `sales-manager-${n}@example.com`, 'manager')
-    await t.addMember(f.profileId, `sales-writer-${n}@example.com`, 'writer')
-    for (const email of [`sales-manager-${n}@example.com`, `sales-writer-${n}@example.com`]) {
+    await t.addMember(f.profileId, `sales-superadmin-${n}@example.com`, 'superadmin')
+    await t.addMember(f.profileId, `sales-writer-${n}@example.com`, 'member')
+    for (const email of [`sales-superadmin-${n}@example.com`, `sales-writer-${n}@example.com`]) {
       const token = await teach(email)
       for (const path of [`${f.base}/start`, `${f.base}/leave`]) {
         const res = await t.api('POST', path, {
@@ -133,8 +133,10 @@ describe('starting to sell classes', () => {
         })
         expect(res.status, `${email} ${path}`).toBe(403)
       }
-      // both can read where it stands
-      expect((await t.api('GET', f.base, { token })).status).toBe(200)
+      // a superadmin can read where it stands
+      expect((await t.api('GET', f.base, { token })).status).toBe(
+        email.includes('writer') ? 403 : 200,
+      )
     }
     expect((await account(f.payoutAccountId))?.payoutMode).toBe('automatic')
   })
@@ -221,7 +223,7 @@ describe('leaving', () => {
   it('takes the classes off sale at notice, is the owner’s alone, and ends only when nothing is held', async () => {
     const f = await seller({ company: true })
     const manager = `leave-manager-${n}@example.com`
-    await t.addMember(f.profileId, manager, 'manager')
+    await t.addMember(f.profileId, manager, 'admin')
     await t.optIn(f.profileId)
     const sold = await t.buySeat(`leave-learner-${n}@example.com`, f.classId)
     expect(sold.payment?.classId).toBe(f.classId)
