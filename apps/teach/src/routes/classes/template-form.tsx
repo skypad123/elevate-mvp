@@ -145,7 +145,8 @@ function TemplateForm({ initial }: { initial: ClassTemplateDetail | null }) {
       </Button>
     </>
   )
-  const linked = (allCourses.data ?? []).filter((c) => courseIds.includes(c.id))
+  // In the order they were linked, which is the order they are shown in.
+  const linked = courseIds.flatMap((id) => allCourses.data?.find((c) => c.id === id) ?? [])
 
   return (
     <>

@@ -382,7 +382,8 @@ function ClassForm({
       </Button>
     </>
   )
-  const linked = (allCourses.data ?? []).filter((c) => courseIds.includes(c.id))
+  // In the order they were linked, which is the order they are shown in.
+  const linked = courseIds.flatMap((id) => allCourses.data?.find((c) => c.id === id) ?? [])
   const showDated = rows.some((r) => r.material !== undefined || isUndated(r)) && rows.length > 1
 
   return (
