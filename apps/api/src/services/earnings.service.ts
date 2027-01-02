@@ -8,7 +8,8 @@ import {
   type MoneyBreakdown,
   type ReconciliationView,
 } from '@elevate/core'
-import type { schema as s } from '@elevate/db'
+import { schema as s } from '@elevate/db'
+import { inArray, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
 import { disputeLost, feeReturned, type LedgerAmounts, paymentShare } from '../lib/share'
@@ -78,6 +79,15 @@ export function byMonth(rows: PaymentRow[], now: Date): EarningsMonth[] {
  * Every query here selects payments by payout account, not by profile or by course ownership:
  * earnings follow the account that was paid.
  */
+const LISTED = {
+  id: true,
+  title: true,
+  slug: true,
+  status: true,
+  major: true,
+  versionGroupId: true,
+} as const
+
 export class EarningsService {
   constructor(private readonly deps: Deps) {}
 
@@ -112,7 +122,7 @@ export class EarningsService {
           orderBy: { paidAt: 'desc', createdAt: 'desc' },
           with: {
             ...LEDGER,
-            course: { columns: { id: true, title: true, slug: true, status: true } },
+            course: { columns: LISTED },
             user: { columns: { email: true } },
           },
         })
@@ -125,10 +135,11 @@ export class EarningsService {
     const listed = new Map(rows.map((row) => [row.courseId, row.course]))
     const ownCourses = await db.query.courses.findMany({
       where: { profileId: actor.profileId },
-      columns: { id: true, title: true, slug: true, status: true },
+      columns: LISTED,
     })
     for (const course of ownCourses) if (!listed.has(course.id)) listed.set(course.id, course)
 
+    const several = await this.withVersions([...listed.values()].map((c) => c.versionGroupId))
     const courses = [...listed.values()]
       .map((c) => ({
         ...breakdown(byCourse.get(c.id) ?? []),
@@ -136,6 +147,7 @@ export class EarningsService {
         title: c.title,
         slug: c.slug,
         status: c.status,
+        major: several.has(c.versionGroupId) ? c.major : null,
       }))
       .sort((a, b) => b.netCents - a.netCents || a.title.localeCompare(b.title))
     return {
@@ -162,6 +174,18 @@ export class EarningsService {
     }
   }
 
+  /** Those of the courses that have more than one major version (ADR 023). */
+  private async withVersions(groupIds: string[]): Promise<Set<string>> {
+    if (groupIds.length === 0) return new Set()
+    const rows = await this.deps.db
+      .select({ id: s.courses.versionGroupId })
+      .from(s.courses)
+      .where(inArray(s.courses.versionGroupId, groupIds))
+      .groupBy(s.courses.versionGroupId)
+      .having(sql`count(*) > 1`)
+    return new Set(rows.map((r) => r.id))
+  }
+
   async forCourse(actor: ProfileActor, courseId: string): Promise<CourseEarningsView> {
     const { db } = this.deps
     const { payoutAccount } = await this.profileWithAccount(actor.profileId)
@@ -174,6 +198,8 @@ export class EarningsService {
         status: true,
         priceCents: true,
         profileId: true,
+        major: true,
+        versionGroupId: true,
       },
     })
     const rows = payoutAccount
@@ -197,6 +223,7 @@ export class EarningsService {
         title: course.title,
         slug: course.slug,
         status: course.status,
+        major: (await this.withVersions([course.versionGroupId])).size ? course.major : null,
         priceCents: course.priceCents,
       },
       payments: rows.map((p) => ({

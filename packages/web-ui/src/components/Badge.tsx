@@ -39,6 +39,7 @@ export const statusTone: Record<string, StatusTone> = {
   draft: 'neutral',
   live: 'success',
   archived: 'neutral',
+  replaced: 'neutral',
   rejected: 'danger',
   applied: 'warning',
   approved: 'success',

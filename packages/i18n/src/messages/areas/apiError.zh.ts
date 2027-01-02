@@ -24,6 +24,7 @@ export const apiErrorZh = {
   'apiError.promo_expired': '此优惠码已过期。',
   'apiError.promo_exhausted': '此优惠码已达使用次数上限。',
   'apiError.already_enrolled': '您已报名这门课程。',
+  'apiError.earlier_payment_open': '无法关闭您之前打开的付款页面，请稍后再试。',
   'apiError.teacher_not_payable': '这位教师暂时无法收款，请稍后再试。',
   'apiError.below_minimum': '使用此优惠码后，价格低于最低收费金额（{amount}）。',
 

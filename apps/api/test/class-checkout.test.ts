@@ -875,7 +875,7 @@ describe('the Teach class page and edits once seats are sold', () => {
     ).toBeDefined()
   })
 
-  it('takes a class off sale when a draft without the one lesson it plans in a block is published', async () => {
+  it('keeps the lessons a class plans, and its seats on sale, through a minor version', async () => {
     const own = await t.createCourse(profileId, { status: 'live', priceCents: 50000 })
     await t.makePublishable(own)
     const states = courseStates(t, profileId, token)
@@ -883,13 +883,14 @@ describe('the Teach class page and edits once seats are sold', () => {
     const reason = async () =>
       (await t.api('GET', classPath(classId), { token })).body.class.notOnSaleReason
     expect(await reason()).toBeNull()
-    // while the course is a draft nobody can buy a seat, and the plan is as it was
+    // while the course is off sale nobody can buy a seat, and the plan is as it was
     await states.unpublish(own.courseId)
     expect(await reason()).toBe('course_not_on_sale')
     const copy = await states.copyOf(own.lessonA)
-    expect((await t.api('DELETE', states.teach(`/lessons/${copy}`), { token })).status).toBe(200)
+    const gone = await t.api('DELETE', states.teach(`/lessons/${copy}`), { token })
+    expect(gone.body.error.code).toBe('needs_major_version')
     expect(await reason()).toBe('course_not_on_sale')
     expect((await states.publish(own.courseId)).status).toBe(200)
-    expect(await reason()).toBe('plan_below_minimum')
+    expect(await reason()).toBeNull()
   })
 })

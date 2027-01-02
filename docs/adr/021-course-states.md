@@ -7,6 +7,9 @@ Amends [ADR 006](006-teacher-profiles.md) (a writer's edits to a live course),
 [ADR 014](014-class-materials-and-certificates.md) (a deleted lesson) and
 [ADR 017](017-open-teaching.md) (nothing took a live course down).
 
+> **Since [ADR 023](023-course-versions.md):** a live course is changed from a draft beside it and stays on
+> sale, a published lesson or item is never deleted, and there is a fourth state, `replaced`.
+
 ## Context
 
 An owner's edit to a live course reached its learners as it was typed, half-finished lessons

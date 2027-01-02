@@ -3,6 +3,7 @@ import { ToastProvider } from '@elevate/web-ui'
 import { PreferencesProvider } from '@elevate/web-ui/preferences'
 import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SaveTrackerProvider } from '../lib/save-tracker'
 import { CourseMoves, CourseStateNote } from './course-state'
@@ -17,7 +18,10 @@ vi.mock('../lib/profile', () => ({
   }),
 }))
 // The real one reads the API's address from the page, and these tests have no page.
-vi.mock('../lib/courses', () => ({ useCourseActions: () => ({}) }))
+vi.mock('../lib/courses', () => ({
+  useCourseActions: () => ({}),
+  useVersionActions: () => ({}),
+}))
 vi.mock('../lib/use-edit-session', () => ({
   useEditSession: () => ({ session: {} }),
   useStartEditing: () => () => {},
@@ -28,22 +32,33 @@ const course = (over: Partial<CourseView>) =>
     id: 'c1',
     slug: 'sourdough',
     status: 'draft',
+    version: { major: 1, minor: 2 },
+    showing: over.publishedAt && over.status === 'live' ? 'published' : 'draft',
+    versions: [],
     publishedAt: null,
     enrolCount: 0,
     ...over,
   }) as CourseView
 const text = (node: ReactNode) =>
   renderToStaticMarkup(
-    <PreferencesProvider>
-      <ToastProvider>
-        <SaveTrackerProvider>{node}</SaveTrackerProvider>
-      </ToastProvider>
-    </PreferencesProvider>,
+    <MemoryRouter>
+      <PreferencesProvider>
+        <ToastProvider>
+          <SaveTrackerProvider>{node}</SaveTrackerProvider>
+        </ToastProvider>
+      </PreferencesProvider>
+    </MemoryRouter>,
   ).replace(/<[^>]*>/g, ' ')
 const moves = (over: Partial<CourseView>) =>
-  ['View course page', 'Archive', 'Unpublish to edit', 'Restore to draft'].filter((label) =>
-    text(<CourseMoves course={course(over)} />).includes(label),
-  )
+  [
+    'View course page',
+    'Archive',
+    'Take off sale',
+    'New major version',
+    'Discard draft',
+    'Edit',
+    'Restore to draft',
+  ].filter((label) => text(<CourseMoves course={course(over)} />).includes(label))
 const PUBLISHED = '2026-12-01T00:00:00.000Z'
 
 beforeEach(() => {
@@ -56,15 +71,33 @@ describe('the moves of a course', () => {
     expect(moves({ status: 'live', publishedAt: PUBLISHED })).toEqual([
       'View course page',
       'Archive',
-      'Unpublish to edit',
+      'Take off sale',
+      'New major version',
+      'Edit',
+    ])
+    expect(moves({ status: 'live', showing: 'draft', publishedAt: PUBLISHED })).toEqual([
+      'View course page',
+      'Archive',
+      'Take off sale',
+      'New major version',
+      'Discard draft',
+    ])
+    // off sale: its draft is there already
+    expect(moves({ status: 'draft', publishedAt: PUBLISHED })).toEqual([
+      'Archive',
+      'New major version',
+      'Discard draft',
+    ])
+    expect(moves({ status: 'replaced', showing: 'published', publishedAt: PUBLISHED })).toEqual([
+      'Edit',
     ])
     expect(moves({ status: 'archived', publishedAt: PUBLISHED })).toEqual(['Restore to draft'])
   })
 
-  it('offers none to someone who may not publish', () => {
+  it('offers someone who may not publish to edit, and no more', () => {
     access.publish = false
     expect(moves({ status: 'draft' })).toEqual([])
-    expect(moves({ status: 'live', publishedAt: PUBLISHED })).toEqual(['View course page'])
+    expect(moves({ status: 'live', publishedAt: PUBLISHED })).toEqual(['View course page', 'Edit'])
     expect(moves({ status: 'archived' })).toEqual([])
   })
 })
@@ -87,8 +120,15 @@ describe('the note above the builder', () => {
 
   it('tells a writer whom to ask', () => {
     access.publish = false
-    expect(note({ status: 'live', publishedAt: PUBLISHED })).toContain(
-      'Ask the owner or a manager to unpublish it.',
+    expect(note({ status: 'archived', publishedAt: PUBLISHED })).toContain(
+      'The owner or a manager can restore it',
     )
+  })
+
+  it('says what a draft beside a live course is, and what it cannot do', () => {
+    const draft = note({ status: 'live', showing: 'draft', publishedAt: PUBLISHED })
+    expect(draft).toContain('draft of v1.3')
+    expect(draft).toContain('stays on sale as v1.2')
+    expect(draft).toContain('can be changed but not deleted')
   })
 })

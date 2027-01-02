@@ -2,6 +2,7 @@ import {
   type Capability,
   changeRoleSchema,
   choosePlanSchema,
+  courseViewQuerySchema,
   createArtefactSchema,
   createCourseSchema,
   createLessonSchema,
@@ -10,6 +11,7 @@ import {
   onboardingLinkSchema,
   openOrganisationSchema,
   prerequisitesSchema,
+  publishCourseSchema,
   reorderSchema,
   setPriceSchema,
   takeDraftLockSchema,
@@ -316,10 +318,18 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ course }, 200)
         },
       )
-      .get('/profiles/:profileId/courses/:id', on('profile.read'), courseId, async (c) => {
-        const course = await courses.view(ensureActor(c.get('actor')), c.req.param('id'))
-        return c.json({ course }, 200)
-      })
+      .get(
+        '/profiles/:profileId/courses/:id',
+        on('profile.read'),
+        courseId,
+        validate('query', courseViewQuerySchema),
+        async (c) => {
+          const course = await courses.view(ensureActor(c.get('actor')), c.req.param('id'), {
+            published: c.req.valid('query').version === 'published',
+          })
+          return c.json({ course }, 200)
+        },
+      )
       .patch(
         '/profiles/:profileId/courses/:id',
         on('profile.read'),
@@ -385,8 +395,48 @@ export const teachRoutes = (deps: Deps) => {
         '/profiles/:profileId/courses/:id/publish',
         on('course.publish'),
         courseId,
+        validate('json', publishCourseSchema),
         async (c) => {
-          const course = await courses.publish(ensureActor(c.get('actor')), c.req.param('id'))
+          const course = await courses.publish(
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+            c.req.valid('json'),
+          )
+          return c.json({ course }, 200)
+        },
+      )
+      // ── versions of a published course (ADR 023) ──
+      .post(
+        '/profiles/:profileId/courses/:id/major-version',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.startMajorVersion(
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+          )
+          return c.json({ course }, 200)
+        },
+      )
+      .post(
+        '/profiles/:profileId/courses/:id/draft',
+        on('course.editDraft'),
+        courseId,
+        async (c) => {
+          const course = await courses.startDraft(ensureActor(c.get('actor')), c.req.param('id'))
+          return c.json({ course }, 200)
+        },
+      )
+      .get('/profiles/:profileId/courses/:id/draft', on('profile.read'), courseId, async (c) => {
+        const changes = await courses.draftChanges(ensureActor(c.get('actor')), c.req.param('id'))
+        return c.json({ changes }, 200)
+      })
+      .delete(
+        '/profiles/:profileId/courses/:id/draft',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.discardDraft(ensureActor(c.get('actor')), c.req.param('id'))
           return c.json({ course }, 200)
         },
       )

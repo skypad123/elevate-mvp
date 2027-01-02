@@ -1,13 +1,15 @@
 import type { CourseView } from '@elevate/core'
 import { Button, Dialog, useToast } from '@elevate/web-ui'
-import { Archive, ArchiveRestore, ExternalLink, PencilLine } from 'lucide-react'
+import { Archive, ArchiveRestore, ExternalLink, EyeOff, PencilLine, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
 import { useEditSession, useStartEditing } from '../lib/use-edit-session'
+import { nextVersion, publishedSince, versionLabel } from '../lib/versions'
+import { NewMajorVersion } from './versions-panel'
 
-type Move = 'unpublish' | 'archive' | 'restore'
+type Move = 'unpublish' | 'archive' | 'restore' | 'edit' | 'discard'
 
 const count = (n: number) => `${n} enrolled learner${n === 1 ? '' : 's'}`
 
@@ -16,22 +18,47 @@ export const wasPublished = (course: Pick<CourseView, 'status' | 'publishedAt'>)
   course.status === 'draft' && course.publishedAt !== null
 
 /**
- * The moves a course can make from where it is, for the page header: unpublish or archive a live
- * course, archive a draft, restore an archived one. Publishing has its own tab, with the checklist.
- * Someone who may not publish sees only the link to the course page.
+ * The moves a course can make from where it is, for the page header: open or discard the draft of a
+ * published course, start its next major version, take a live one off sale, archive it, restore an
+ * archived one. Publishing has its own tab, with the checklist. Someone who may not publish can open
+ * a draft, and no more.
+ *
+ * `published` switches the page between the draft and what learners have; it is null when there is
+ * only one of them.
  */
-export function CourseMoves({ course }: { course: CourseView }) {
+export function CourseMoves({
+  course,
+  published,
+}: {
+  course: CourseView
+  published?: { shown: boolean; show: (published: boolean) => void } | null
+}) {
   const { can, profile } = useCurrentProfile()
   const actions = useCourseActions(course.id)
   const { track, pending } = useSaveTracker()
   const { toast } = useToast()
   const { session } = useEditSession()
   const start = useStartEditing(course.id)
-  const [asked, setAsked] = useState<Exclude<Move, 'restore'> | null>(null)
+  const [asked, setAsked] = useState<'unpublish' | 'archive' | 'discard' | null>(null)
   const [busy, setBusy] = useState<Move | null>(null)
   const mayMove = can('course.publish')
+  // A published course that is on sale or replaced, which gets changes from a draft beside it.
+  const beside = course.status === 'live' || course.status === 'replaced'
+  const draft = beside && course.showing === 'draft'
 
-  async function move(to: Move, done: { title: string; description: string }) {
+  async function edit() {
+    setBusy('edit')
+    try {
+      await track(actions.startDraft())
+      await start()
+    } catch {
+      // toasted by actions
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function move(to: Exclude<Move, 'edit'>, done: { title: string; description: string }) {
     setBusy(to)
     try {
       const left = to === 'archive' ? await session.saveAll() : []
@@ -48,11 +75,11 @@ export function CourseMoves({ course }: { course: CourseView }) {
           ? actions.unpublishCourse()
           : to === 'archive'
             ? actions.archiveCourse()
-            : actions.restoreCourse(),
+            : to === 'discard'
+              ? actions.discardDraft()
+              : actions.restoreCourse(),
       )
       toast({ tone: 'success', ...done })
-      // They unpublished it to edit it.
-      if (to === 'unpublish') await start()
     } catch {
       // toasted by actions
     } finally {
@@ -74,7 +101,12 @@ export function CourseMoves({ course }: { course: CourseView }) {
           </a>
         </Button>
       ) : null}
-      {mayMove && course.status !== 'archived' ? (
+      {published ? (
+        <Button variant="ghost" onClick={() => published.show(!published.shown)}>
+          {published.shown ? 'Back to the draft' : `Show ${versionLabel(course.version)}`}
+        </Button>
+      ) : null}
+      {mayMove && course.status !== 'archived' && course.status !== 'replaced' ? (
         <Button
           variant={course.status === 'live' ? 'ghost' : 'secondary'}
           icon={Archive}
@@ -85,8 +117,24 @@ export function CourseMoves({ course }: { course: CourseView }) {
         </Button>
       ) : null}
       {mayMove && course.status === 'live' ? (
-        <Button icon={PencilLine} onClick={() => setAsked('unpublish')}>
-          Unpublish to edit
+        <Button variant="ghost" icon={EyeOff} onClick={() => setAsked('unpublish')}>
+          Take off sale
+        </Button>
+      ) : null}
+      {published?.shown ? null : <NewMajorVersion course={course} />}
+      {mayMove && (draft || (course.status === 'draft' && course.publishedAt)) ? (
+        <Button
+          variant="ghost"
+          icon={Trash2}
+          disabled={pending > 0}
+          onClick={() => setAsked('discard')}
+        >
+          Discard draft
+        </Button>
+      ) : null}
+      {can('course.editDraft') && beside && !draft && !published?.shown ? (
+        <Button icon={PencilLine} loading={busy === 'edit'} onClick={() => void edit()}>
+          Edit
         </Button>
       ) : null}
       {mayMove && course.status === 'archived' ? (
@@ -107,8 +155,8 @@ export function CourseMoves({ course }: { course: CourseView }) {
       <Dialog
         open={asked === 'unpublish'}
         onOpenChange={(open) => !open && setAsked(null)}
-        title="Unpublish this course?"
-        description="It goes back to draft, so you can change it and publish it again."
+        title="Take this course off sale?"
+        description="You do not need this to change the course: press Edit, and it stays on sale."
         footer={
           <>
             <Button variant="ghost" onClick={() => setAsked(null)}>
@@ -118,20 +166,47 @@ export function CourseMoves({ course }: { course: CourseView }) {
               loading={busy === 'unpublish'}
               onClick={() =>
                 void move('unpublish', {
-                  title: 'The course is a draft again',
-                  description: 'Publish it when your changes are ready.',
+                  title: 'The course is off sale',
+                  description: 'Publish it to put it back.',
                 })
               }
             >
-              Unpublish
+              Take off sale
             </Button>
           </>
         }
       >
         <Consequences course={course}>
           <li>It leaves your course site, and nobody new can enrol until you publish it again.</li>
+          <li>A draft you are working on stays as it is.</li>
         </Consequences>
       </Dialog>
+
+      <Dialog
+        open={asked === 'discard'}
+        onOpenChange={(open) => !open && setAsked(null)}
+        title="Discard this draft?"
+        description={`Every change since ${versionLabel(course.version)} is deleted. This cannot be undone. What learners have stays as it is.`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAsked(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              loading={busy === 'discard'}
+              onClick={() =>
+                void move('discard', {
+                  title: 'The draft is discarded',
+                  description: `The course is as it was in ${versionLabel(course.version)}.`,
+                })
+              }
+            >
+              Discard draft
+            </Button>
+          </>
+        }
+      />
 
       <Dialog
         open={asked === 'archive'}
@@ -190,6 +265,10 @@ function Consequences({ course, children }: { course: CourseView; children: Reac
   )
 }
 
+/** Why a published lesson has no delete button (ADR 023). */
+const STAYS =
+  'Lessons and items that are published can be changed but not deleted. To leave one out, start a new major version.'
+
 /** Above the builder's tabs: why the course can or cannot be edited, and who sees what. */
 export function CourseStateNote({ course }: { course: CourseView }) {
   const { can } = useCurrentProfile()
@@ -197,33 +276,59 @@ export function CourseStateNote({ course }: { course: CourseView }) {
   const learners = course.enrolCount > 0 ? count(course.enrolCount) : null
   const one = course.enrolCount === 1
   const has = one ? 'has' : 'have'
-  const note =
-    course.status === 'live'
-      ? {
-          title: 'This course is live, so it cannot be edited.',
-          body: mayMove
-            ? 'Unpublish it to make changes.'
-            : 'Ask the owner or a manager to unpublish it.',
-        }
-      : course.status === 'archived'
-        ? {
-            title: 'This course is archived.',
-            body: `${
-              mayMove
-                ? 'Restore it to draft to edit or publish it.'
-                : 'The owner or a manager can restore it to draft.'
-            }${learners ? ` Your ${learners} still ${has} it.` : ''}`,
-          }
-        : wasPublished(course)
-          ? {
-              title: 'This course is unpublished.',
-              body: `${
-                learners
-                  ? `Your ${learners} still ${has} the version published last, and ${one ? 'gets' : 'get'} the changes when you publish again.`
-                  : 'It comes back to your course site when you publish it again.'
-              }`,
-            }
-          : null
+  const now = versionLabel(course.version)
+  const since = publishedSince(course)
+
+  function noteOf(): { title: string; body: string } | null {
+    if (course.status === 'archived')
+      return {
+        title: 'This course is archived.',
+        body: `${
+          mayMove
+            ? 'Restore it to draft to edit or publish it.'
+            : 'The owner or a manager can restore it to draft.'
+        }${learners ? ` Your ${learners} still ${has} it.` : ''}`,
+      }
+    if (!course.publishedAt) {
+      const from = course.versions.find((v) => v.id === course.id)?.copiedFrom
+      if (!from) return null
+      return {
+        title: `This is the next major version, copied from ${versionLabel(from)}.`,
+        body: `Nobody sees it until you publish it, and everyone who has v${from.major} keeps v${from.major}.${
+          since
+            ? ` ${versionLabel(since)} was published after this copy was made, so its changes are not in here.`
+            : ''
+        }`,
+      }
+    }
+    if (course.status === 'draft')
+      return {
+        title: 'This course is off sale.',
+        body: `${
+          learners
+            ? `Your ${learners} still ${has} the version published last, and ${one ? 'gets' : 'get'} the changes when you publish again.`
+            : 'It comes back to your course site when you publish it again.'
+        } ${STAYS}`,
+      }
+    if (course.showing === 'draft')
+      return {
+        title: `This is the draft of ${versionLabel(nextVersion(course))}.`,
+        body: `${
+          course.status === 'live' ? `The course stays on sale as ${now}` : `Learners have ${now}`
+        } until you publish the draft. ${STAYS}`,
+      }
+    if (course.status === 'replaced')
+      return {
+        title: 'A newer version replaced this one.',
+        body: `${learners ? `Your ${learners} ${one ? 'keeps' : 'keep'} it.` : 'Nobody is enrolled in it.'} It is not on sale, and you can still correct it.`,
+      }
+    return {
+      title: `This is ${now}, as learners have it.`,
+      body: 'Press Edit to change it. They see nothing of your changes until they are published.',
+    }
+  }
+
+  const note = noteOf()
   if (!note) return null
   return (
     <div

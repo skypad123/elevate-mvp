@@ -33,6 +33,7 @@ export const USER_ERROR_CODES = [
   'promo_expired',
   'promo_exhausted',
   'already_enrolled',
+  'earlier_payment_open', // the payment page of an earlier version could not be closed
   'teacher_not_payable',
   'below_minimum', // details.minimumCents
 

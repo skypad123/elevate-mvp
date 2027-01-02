@@ -17,6 +17,7 @@ export const domainZh = {
   'status.course.draft': '草稿',
   'status.course.live': '已上线',
   'status.course.archived': '已归档',
+  'status.course.replaced': '已被新版本取代',
   'status.payout.onboarding': '开通中',
   'status.payout.active': '已启用',
 

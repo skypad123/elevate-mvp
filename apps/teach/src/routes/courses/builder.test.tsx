@@ -93,6 +93,9 @@ beforeEach(() => {
     priceCents: 0,
     currency: 'sgd',
     status: 'draft',
+    version: { major: 1, minor: 0 },
+    showing: 'draft',
+    versions: [],
     thumbnail: null,
     preview: {
       enabled: true,

@@ -651,7 +651,7 @@ export async function recordPlannedLessonDeleted(
     lessonId: string
     title: string
     actorId: string
-    via: 'course_edit' | 'publish'
+    via: 'course_edit'
   },
 ): Promise<number> {
   const rows = await tx

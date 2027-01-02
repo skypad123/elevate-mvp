@@ -327,6 +327,10 @@ export async function writeProgress(
   return row
 }
 
+/** The quiz an attempt is answered and graded on: as it was when the attempt started. */
+const quizOfAttempt = (attempt: QuizAttemptRow | undefined, quizRow: GraphQuiz) =>
+  attempt?.quizJson ?? quizFromRow(quizRow)
+
 export async function startQuizAttempt(
   deps: Deps,
   graph: LearnerGraph,
@@ -338,7 +342,11 @@ export async function startQuizAttempt(
   if (!quiz.questions.length) throw errors.conflict('quiz_empty', 'This quiz has no questions yet')
   const summary = attemptSummary(graph, quizRow.id, quiz.maxAttempts, deps.now())
   if (summary.passed) throw errors.conflict('already_passed', 'You have already passed this quiz')
-  if (summary.open) return { attempt: summary.open, quiz: stripAnswers(quiz) }
+  const { open } = summary
+  if (open) {
+    const attempt = graph.attempts.find((x) => x.id === open.id)
+    return { attempt: open, quiz: stripAnswers(quizOfAttempt(attempt, quizRow)) }
+  }
   if (summary.used >= quiz.maxAttempts)
     throw errors.conflict('no_attempts_left', 'You have used all attempts for this quiz')
   const now = deps.now()
@@ -347,7 +355,13 @@ export async function startQuizAttempt(
     : null
   const [attempt] = await deps.db
     .insert(s.quizAttempts)
-    .values({ enrollmentId: graph.id, quizId: quizRow.id, startedAt: now, expiresAt })
+    .values({
+      enrollmentId: graph.id,
+      quizId: quizRow.id,
+      quizJson: quiz,
+      startedAt: now,
+      expiresAt,
+    })
     .returning()
   if (!attempt) throw new Error('failed to start attempt')
   if (!graph.progress.some((p) => p.artefactId === artefact.id))
@@ -382,7 +396,7 @@ export async function scoreQuizAttempt(
   if (attempt.submittedAt)
     throw errors.conflict('already_submitted', 'This attempt was already submitted')
   const now = deps.now()
-  const quiz = quizFromRow(quizRow)
+  const quiz = quizOfAttempt(attempt, quizRow)
   const expired = !!attempt.expiresAt && attempt.expiresAt.getTime() + 15_000 < now.getTime()
   const grade = expired
     ? { ...gradeQuiz(quiz, {}), scorePercent: 0, passed: false, correctCount: 0 }
@@ -437,7 +451,8 @@ export async function scoreQuizAttempt(
     },
   })
   const used = graph.attempts.filter((x) => x.quizId === quizId && x.submittedAt).length + 1
-  return { grade, expired, attemptsRemaining: Math.max(0, quiz.maxAttempts - used) }
+  // How many more there are is the quiz's own rule, as it is now.
+  return { grade, expired, attemptsRemaining: Math.max(0, quizRow.maxAttempts - used) }
 }
 
 /** The answer to a submitted attempt; an expired one answers 409 `attempt_expired`. */

@@ -296,8 +296,65 @@ import type { MediaAssetView } from './media'
  * unpublishing a live course makes it a draft again; an archived course is put away, and comes back
  * as a draft. Nobody reviews a course in between (ADR 017).
  */
-export const COURSE_STATUSES = ['draft', 'live', 'archived'] as const
+export const COURSE_STATUSES = ['draft', 'live', 'archived', 'replaced'] as const
 export type CourseStatus = (typeof COURSE_STATUSES)[number]
+
+/** A major version is a course record of its own; a minor one updates it in place (ADR 023). */
+export type CourseVersion = { major: number; minor: number }
+
+export const courseViewQuerySchema = z.object({ version: z.literal('published').optional() })
+
+/** `note`: what changed, for the organisation's own log. Learners never see it. */
+export const publishCourseSchema = z.object({ note: z.string().trim().max(500).optional() })
+export type PublishInput = z.infer<typeof publishCourseSchema>
+
+/** What publishing a course's draft will change, for the person about to do it. */
+export type DraftChanges = {
+  /** The version it will be. */
+  version: CourseVersion
+  added: Array<{ kind: 'lesson' | ArtefactType; title: string }>
+  changed: Array<{ kind: 'lesson' | ArtefactType; title: string }>
+  details: Array<'title' | 'summary' | 'description' | 'category' | 'thumbnail' | 'preview'>
+  price: { from: number; to: number } | null
+  /** Lessons or items are in another order. */
+  order: boolean
+  prerequisites: boolean
+  /** On the first publication of a major version: the version that it takes over from. */
+  replaces: {
+    id: string
+    version: CourseVersion
+    /** The learners who keep it. */
+    enrolCount: number
+    /** Its published classes that have not ended: their unsold seats stop selling. */
+    classes: Array<{ id: string; name: string | null; startsAt: string | null }>
+  } | null
+}
+
+/** One publication of a major version. */
+export type CourseReleaseView = {
+  minor: number
+  note: string | null
+  publishedAt: string
+  /** Null for one from before releases were logged, and for someone whose account is gone. */
+  publishedBy: string | null
+}
+
+/** One major version of a course, for the switcher and the log in Teach. */
+export type CourseVersionView = {
+  id: string
+  version: CourseVersion
+  status: CourseStatus
+  /** Null while it has not been published. */
+  publishedAt: string | null
+  /** A draft of its next minor version is open. */
+  hasDraft: boolean
+  /** Who has this version. */
+  enrolCount: number
+  /** The version it was copied from; null for the first. */
+  copiedFrom: CourseVersion | null
+  /** Newest first. */
+  releases: CourseReleaseView[]
+}
 export type ArtefactType = 'video' | 'audio' | 'text' | 'quiz'
 
 export type ArtefactView = {
@@ -364,12 +421,21 @@ export type CourseView = {
   priceCents: number
   currency: string
   status: CourseStatus
+  /** The version its learners have; 1.0 until the first publication. */
+  version: CourseVersion
+  /**
+   * Which version this view holds: the published one, or the draft. A course that was never
+   * published is all draft; a published one has a draft while a minor version is being written.
+   */
+  showing: 'draft' | 'published'
   thumbnail: MediaAssetView | null
   preview: CoursePreviewView
   /** `payable`: the profile has an active payout account that can take charges. */
   profile: { id: string; displayName: string; ownerEmail: string; payable: boolean }
   lessons: LessonView[]
   checklist: PublishCheck
+  /** Every major version of the course, this one included, newest first. */
+  versions: CourseVersionView[]
   /** Who is editing the course now, if anyone (ADR 022). Always null in Support. */
   lock: DraftLockView | null
   enrolCount: number
@@ -388,6 +454,11 @@ export type CourseSummary = {
   title: string
   category: string
   status: CourseStatus
+  version: CourseVersion
+  /** Changes to the published version are being written. */
+  hasDraft: boolean
+  /** The next major version, while it is being written. Only in Teach's list. */
+  nextVersionId: string | null
   priceCents: number
   thumbnailUrl: string | null
   lessonCount: number
@@ -439,7 +510,17 @@ export type EarningsView = {
   totals: MoneyBreakdown
   /** The last `EARNINGS_MONTHS` months, oldest first, ending with this one; a quiet month is zero. */
   months: EarningsMonth[]
-  courses: Array<MoneyBreakdown & { courseId: string; title: string; slug: string; status: string }>
+  /** One line for each major version. */
+  courses: Array<
+    MoneyBreakdown & {
+      courseId: string
+      title: string
+      slug: string
+      status: string
+      /** Which major version it is; null when the course has only one. */
+      major: number | null
+    }
+  >
   recent: Array<{
     paymentId: string
     courseTitle: string
@@ -475,6 +556,8 @@ export type CourseEarningsView = {
     title: string
     slug: string
     status: string
+    /** As on `EarningsView`. */
+    major: number | null
     priceCents: number
   }
   payments: Array<{

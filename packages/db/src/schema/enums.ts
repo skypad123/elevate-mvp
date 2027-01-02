@@ -54,6 +54,7 @@ export const courseStatusEnum = pgEnum('course_status', [
   'live',
   'rejected',
   'archived',
+  'replaced',
 ])
 export const artefactTypeEnum = pgEnum('artefact_type', ['video', 'audio', 'text', 'quiz'])
 export const mediaKindEnum = pgEnum('media_kind', ['video', 'audio', 'image', 'document'])

@@ -36,7 +36,16 @@ const bar = (lock: DraftLockView | null, state: Partial<EditState> = {}, status 
   return renderToStaticMarkup(
     <PreferencesProvider>
       <ToastProvider>
-        <EditBar course={{ id: 'c1', status, lock } as CourseView} />
+        <EditBar
+          course={
+            {
+              id: 'c1',
+              status,
+              showing: status === 'live' ? 'published' : 'draft',
+              lock,
+            } as CourseView
+          }
+        />
       </ToastProvider>
     </PreferencesProvider>,
   ).replace(/<[^>]*>/g, ' ')

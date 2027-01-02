@@ -22,6 +22,7 @@ export const domainEn = {
   'status.course.draft': 'Draft',
   'status.course.live': 'Live',
   'status.course.archived': 'Archived',
+  'status.course.replaced': 'Replaced',
   'status.payout.onboarding': 'Onboarding',
   'status.payout.active': 'Active',
 

@@ -160,9 +160,17 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
   }
 
   // Courses on sale, and the class's own course when it is no longer on sale.
-  const courseOptions = (courses.data ?? []).filter(
+  // A version that a newer one replaced is not in the list of courses at all.
+  const onSaleOrOwn = (courses.data ?? []).filter(
     (c) => c.status === 'live' || c.id === initial?.courseId,
   )
+  const courseOptions =
+    initial && courses.isSuccess && !onSaleOrOwn.some((c) => c.id === initial.courseId)
+      ? [
+          { id: initial.courseId, title: initial.courseTitle, status: 'replaced' as const },
+          ...onSaleOrOwn,
+        ]
+      : onSaleOrOwn
   // The owner and the profile's current members.
   const owner = profile?.owner
   const instructorOptions = [

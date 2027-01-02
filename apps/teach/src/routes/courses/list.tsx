@@ -25,6 +25,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { wasPublished } from '../../components/course-state'
 import { courseKeys, createCourse, useCourses } from '../../lib/courses'
 import { useCurrentProfile } from '../../lib/profile'
+import { versionLabel } from '../../lib/versions'
 
 export function CoursesPage() {
   const courses = useCourses()
@@ -43,7 +44,7 @@ export function CoursesPage() {
       <PageHeader
         eyebrow="Courses"
         title="Your courses"
-        description="Drafts stay private. Publish a course when it is ready, and unpublish it to change it."
+        description="Drafts stay private. Publish a course when it is ready, and change it while it stays on sale."
         actions={
           canCreate ? (
             <Button icon={Plus} onClick={() => setOpen(true)}>
@@ -129,8 +130,15 @@ export function CoursesPage() {
                     {formatSgd(c.priceCents, { showFree: true })}
                   </p>
                   <p className="flex flex-wrap items-center gap-2 text-note text-ink-tertiary">
-                    {c.enrolCount} enrolled
-                    {wasPublished(c) ? ' · unpublished' : null}
+                    {[
+                      c.publishedAt ? versionLabel(c.version) : null,
+                      `${c.enrolCount} enrolled`,
+                      wasPublished(c) ? 'off sale' : null,
+                      c.status === 'live' && c.hasDraft ? 'changes in a draft' : null,
+                      c.nextVersionId ? `v${c.version.major + 1} being written` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </p>
                 </div>
               </Card>

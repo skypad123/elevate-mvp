@@ -190,6 +190,7 @@ export function toClassForSale(
     seatsLeft: left,
     plannedLessons: coverage.planned,
     courseLessons: coverage.course,
+    priceCents: row.course.priceCents,
     instructorName: teachingName(row.instructor),
   }
 }

@@ -36,6 +36,7 @@ const forSale: ClassForSale = {
   instructorName: 'Mei Lin',
   plannedLessons: 13,
   courseLessons: 16,
+  priceCents: 50000,
 }
 
 const quote = {
@@ -335,9 +336,11 @@ const renderChoice = (value: CoursePublicView, chosen?: string) =>
 
 describe('the class choice on the course page', () => {
   it('lists a class with its seats and books it on the web', async () => {
-    await renderChoice({ ...course, classes: [forSale] })
+    await renderChoice({ ...course, classes: [{ ...forSale, priceCents: 65_000 }] })
     expect(await screen.findByText('Take it as a class')).toBeTruthy()
     expect(screen.getByText('4 seats left')).toBeTruthy()
+    // the price of the class, which may be of a newer version than the course on the page
+    expect(screen.getByText('Book this class · S$650.00')).toBeTruthy()
     expect(screen.getByTestId(`class-covers-${CLASS_ID}`).props.children).toBe(
       'Covers 13 of 16 lessons',
     )

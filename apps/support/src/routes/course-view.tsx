@@ -74,6 +74,9 @@ function CourseBody({ course }: { course: Course }) {
               by {course.profile.displayName} · {formatSgd(course.priceCents, { showFree: true })}
             </span>
             <Badge tone={statusTone[course.status]}>{statusLabel(course.status)}</Badge>
+            <span className="tabular-nums">
+              v{course.version.major}.{course.version.minor}
+            </span>
             {course.publishedAt ? (
               <span className="text-ink-tertiary">published {formatDate(course.publishedAt)}</span>
             ) : null}
@@ -87,8 +90,9 @@ function CourseBody({ course }: { course: Course }) {
           role="status"
           className="mb-6 rounded-card border border-border-strong bg-surface-muted px-4 py-3 text-small text-ink"
         >
-          This is the version published last, which enrolled learners still have. The course is off
-          its course site, and any changes its teacher is making are not shown here.
+          {course.status === 'replaced'
+            ? 'A newer version replaced this one. The learners enrolled in it keep it, and it is never on sale again.'
+            : 'This is the version published last, which enrolled learners still have. The course is off its course site, and any changes its teacher is making are not shown here.'}
         </p>
       ) : null}
 
