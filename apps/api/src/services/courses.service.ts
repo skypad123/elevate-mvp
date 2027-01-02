@@ -905,14 +905,11 @@ export class CoursesService {
       const course = await this.lockCourse(tx, actor, courseId)
       const copy = await findDraft(tx, course.id)
       if (!copy) throw noDraft()
-      // Off sale the draft is the only thing to edit, and without it the course could not go back.
-      if (course.status !== 'live' && course.status !== 'replaced')
-        throw errors.conflict(
-          'course_off_sale',
-          'This course was taken off sale or archived, so its draft cannot be discarded',
-        )
+      if (course.status === 'archived') throw archived('edit')
       await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
       await closeDraft(tx, copy.id, 'discarded', actor.userId, this.deps.now())
+      // Off sale a course always has a draft to edit, so this starts over from what was published.
+      if (course.status === 'draft') await openDraft(tx, course, actor.userId, this.deps.now())
       await clearDraftLock(tx, courseId)
       await recordMove(tx, actor, courseId, 'course.draft_discarded')
     })

@@ -86,6 +86,7 @@ describe('the moves of a course', () => {
     expect(moves({ status: 'draft', publishedAt: PUBLISHED })).toEqual([
       'Archive',
       'New major version',
+      'Discard draft',
     ])
     expect(moves({ status: 'replaced', showing: 'published', publishedAt: PUBLISHED })).toEqual([
       'Edit',

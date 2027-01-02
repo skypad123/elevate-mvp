@@ -307,14 +307,21 @@ describe('discarding a draft', () => {
     expect(audit).toHaveLength(1)
   })
 
-  it('is refused once the course is off sale, where the draft is all there is to edit', async () => {
+  it('starts over from the published version once the course is off sale, so there is still a draft', async () => {
     const c = await liveCourse()
-    await owner('PATCH', `/lessons/${await states.copyOf(c.lessonA)}`, { title: 'Kept' })
+    await owner('PATCH', `/lessons/${await states.copyOf(c.lessonA)}`, { title: 'Dropped' })
     expect((await states.unpublish(c.courseId)).status).toBe(200)
     const res = await owner('DELETE', `/courses/${c.courseId}/draft`)
-    expect([res.status, res.body.error?.code]).toEqual([409, 'course_off_sale'])
-    const { course } = (await owner('GET', `/courses/${c.courseId}`)).body
-    expect(course.showing).toBe('draft')
-    expect(titles(course)[0]).toBe('Kept')
+    expect(res.body.course).toMatchObject({ status: 'draft', showing: 'draft' })
+    expect(titles(res.body.course)[0]).toBe('First lesson')
+    expect((await states.publish(c.courseId)).body.course).toMatchObject({
+      status: 'live',
+      version: { major: 1, minor: 0 },
+    })
+    // an archived course is restored first
+    await states.unpublish(c.courseId)
+    await states.archive(c.courseId)
+    const archived = await owner('DELETE', `/courses/${c.courseId}/draft`)
+    expect([archived.status, archived.body.error.code]).toEqual([409, 'course_archived'])
   })
 })

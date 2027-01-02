@@ -122,7 +122,7 @@ export function CourseMoves({
         </Button>
       ) : null}
       {published?.shown ? null : <NewMajorVersion course={course} />}
-      {mayMove && draft ? (
+      {mayMove && (draft || (course.status === 'draft' && course.publishedAt)) ? (
         <Button
           variant="ghost"
           icon={Trash2}

@@ -58,7 +58,8 @@ The first publication is v1.0. There is no third number: a patch is a minor vers
   `needs_major_version`, and Teach offers to start a major version. Something added in the same
   draft can be deleted. The rule holds even when nobody has enrolled **(call)**: it is simpler, and it
   cannot race with an enrolment. Publishing checks it again.
-- A draft beside a course on sale, or a replaced one, can be discarded **(call)**. This reverts nothing published.
+- A draft that has not been published can be discarded **(call)**. Off sale, a fresh copy of what was
+  published takes its place. This reverts nothing published.
 - v1 can still get minor versions after v2 is out **(call)**, because people are still learning on it.
 
 ### Major versions
