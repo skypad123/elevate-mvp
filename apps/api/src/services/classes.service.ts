@@ -6,17 +6,23 @@ import {
   CLASS_TIME_ZONE,
   type ClassBlockInput,
   type ClassBlockView,
+  type ClassCourseLink,
+  type ClassCourseRef,
   type ClassDetail,
+  type ClassPublishProblem,
+  type ClassSessionView,
   type ClassSummary,
   type CreateClass,
   checkInMix,
   checkInWindow,
   classEnded,
+  DEFAULT_MINIMUM_CHARGE_CENTS,
   type DisputeDecision,
   type Locale,
   type LocationStatus,
   type RefusalReason,
   SEAT_HORIZON_MS,
+  type SetClassCourses,
   type SetVenueLocation,
   type UpdateClass,
   VENUE_ACCURACY_CONFIRM_M,
@@ -35,15 +41,18 @@ import {
   teachingNameColumns,
   teachingNameOnly,
 } from '../lib/account-settings'
+import { type Dated, datedOnly, isDated } from '../lib/class-blocks'
 import { newBlockSecret } from '../lib/class-code'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
 import { AttendanceService } from './attendance.service'
 import { recordAudit } from './audit.service'
 import { onSale, seatsTaken } from './class-checkout.service'
+import { assertLinkable, courseRefs } from './class-courses'
 import { ClassJoiningService } from './class-joining.service'
 import { type ClassDetailsChange, ClassNoticesService } from './class-notices.service'
 import { ClassPlanService } from './class-plan.service'
+import { MediaService } from './media.service'
 import type { Tx } from './seat-refunds.service'
 import { profileSiteUrl } from './sites.service'
 
@@ -64,9 +73,9 @@ export function toFacts(event: AttendanceEventRow): AttendanceEventFacts {
   }
 }
 
-/** A block as every answer shows it, with its check-in window. Never its code secret. */
+/** A session with its date as every answer shows it, with its check-in window. Never its code secret. */
 export function blockView(
-  block: ClassBlockRow,
+  block: Pick<ClassBlockRow, 'id' | 'position' | 'name'> & Dated,
   frozen: boolean,
   removable: boolean,
 ): ClassBlockView {
@@ -74,12 +83,31 @@ export function blockView(
   return {
     id: block.id,
     position: block.position,
+    name: block.name,
     startsAt: block.startsAt.toISOString(),
     endsAt: block.endsAt.toISOString(),
     frozen,
     removable,
     checkInOpensAt: opensAt.toISOString(),
     checkInClosesAt: closesAt.toISOString(),
+  }
+}
+
+/** A session on the class's own page, where a draft's may have no date yet. */
+function sessionView(block: ClassBlockRow, frozen: boolean, removable: boolean): ClassSessionView {
+  const { id, position, name, durationMinutes } = block
+  if (isDated(block)) return { ...blockView(block, frozen, removable), durationMinutes }
+  return {
+    id,
+    position,
+    name,
+    durationMinutes,
+    startsAt: null,
+    endsAt: null,
+    frozen,
+    removable,
+    checkInOpensAt: null,
+    checkInClosesAt: null,
   }
 }
 
@@ -119,46 +147,41 @@ function addMixes(a: CheckInMix, b: CheckInMix): CheckInMix {
 }
 
 const SUMMARY_RELATIONS = {
-  course: { columns: { title: true } },
+  thumbnail: { columns: { storageKey: true, status: true } },
   instructor: { columns: { id: true, ...teachingNameColumns } },
-  blocks: { columns: { startsAt: true, endsAt: true } },
+  blocks: { orderBy: { position: 'asc' } },
   enrollments: { columns: { id: true }, where: { status: 'active' } },
+  // What `onSale` asks of the profile.
+  profile: { columns: { classSalesAcceptedAt: true }, with: { payoutAccount: true } },
 } as const
 
 type SummaryRow = ClassRow & {
-  course: { title: string }
+  thumbnail: Pick<typeof s.mediaAssets.$inferSelect, 'storageKey' | 'status'> | null
   instructor: TeachingNamed & { id: string }
-  blocks: { startsAt: Date; endsAt: Date }[]
+  blocks: ClassBlockRow[]
   enrollments: { id: string }[]
-}
-
-function summaryOf(row: SummaryRow): ClassSummary {
-  const starts = row.blocks.map((b) => b.startsAt.getTime())
-  const ends = row.blocks.map((b) => b.endsAt.getTime())
-  return {
-    id: row.id,
-    name: row.name,
-    courseId: row.courseId,
-    courseTitle: row.course.title,
-    delivery: row.delivery,
-    status: row.status,
-    seats: row.seats,
-    timeZone: row.timeZone,
-    instructor: { userId: row.instructor.id, displayName: teachingName(row.instructor) },
-    firstBlockStartsAt: starts.length ? new Date(Math.min(...starts)).toISOString() : null,
-    lastBlockEndsAt: ends.length ? new Date(Math.max(...ends)).toISOString() : null,
-    enrolledCount: row.enrollments.length,
+  profile: Pick<typeof s.profiles.$inferSelect, 'classSalesAcceptedAt'> & {
+    payoutAccount: typeof s.payoutAccounts.$inferSelect | null
   }
 }
 
-type Span = { startsAt: Date; endsAt: Date }
+type Span = Dated
+
+/** A session as an edit leaves it. Only a draft's has no date. */
+type PlannedBlock = {
+  position: number
+  name: string | null
+  durationMinutes: number | null
+  startsAt: Date | null
+  endsAt: Date | null
+}
 
 type BlockPlan = {
-  /** The blocks as they are now. */
+  /** The sessions that have a date now. */
   before: (Span & { id: string })[]
   removed: string[]
-  kept: { id: string; startsAt: Date; endsAt: Date; position: number }[]
-  added: { startsAt: Date; endsAt: Date; position: number }[]
+  kept: (PlannedBlock & { id: string })[]
+  added: PlannedBlock[]
 }
 
 /** A seat holder told of a time change; `canWithdraw` when the edit gave them the right. */
@@ -172,7 +195,9 @@ type TimesChangedSeat = {
 /** The old and the new times, when an edit moves, adds or removes a block; else null. */
 function timesChange(plan: BlockPlan): { before: Span[]; after: Span[] } | null {
   const was = new Map(plan.before.map((b) => [b.id, b]))
-  const moved = plan.kept.some((block) => {
+  const kept = datedOnly(plan.kept)
+  const added = datedOnly(plan.added)
+  const moved = kept.some((block) => {
     const old = was.get(block.id)
     return (
       !old ||
@@ -180,14 +205,28 @@ function timesChange(plan: BlockPlan): { before: Span[]; after: Span[] } | null 
       old.endsAt.getTime() !== block.endsAt.getTime()
     )
   })
-  if (!moved && plan.removed.length === 0 && plan.added.length === 0) return null
+  if (!moved && plan.removed.length === 0 && added.length === 0) return null
   const byStart = (a: Span, b: Span) => a.startsAt.getTime() - b.startsAt.getTime()
   return {
     before: plan.before.map(({ startsAt, endsAt }) => ({ startsAt, endsAt })).sort(byStart),
-    after: [...plan.kept, ...plan.added]
-      .map(({ startsAt, endsAt }) => ({ startsAt, endsAt }))
-      .sort(byStart),
+    after: [...kept, ...added].map(({ startsAt, endsAt }) => ({ startsAt, endsAt })).sort(byStart),
   }
+}
+
+/**
+ * The linked courses with how much of each the class uses. Once someone has a seat, or is paying for
+ * one, a course whose lessons are in the sessions stays linked: those lessons are part of what was
+ * bought.
+ */
+export function courseLinks(
+  refs: readonly ClassCourseRef[],
+  byCourse: ReadonlyMap<string, { lessons: number; planned: number }>,
+  seatTaken: boolean,
+): ClassCourseLink[] {
+  return refs.map((ref) => {
+    const { lessons, planned } = byCourse.get(ref.id) ?? { lessons: 0, planned: 0 }
+    return { ...ref, lessons, planned, locked: seatTaken && planned > 0 }
+  })
 }
 
 /** A class that was cancelled is closed: nothing about it can change any more. */
@@ -208,14 +247,58 @@ function assertNotCancelled(row: ClassRow): void {
  *
  * It reads the plan and the joining details through `ClassPlanService` and `ClassJoiningService`
  * and never writes their tables (docs/designs/scheduled-classes-materials.md). The two writes it
- * asks `ClassPlanService` for are `moveBlockRows`, when a block is removed, and `clearLessons`,
- * when a draft's course changes. Both of those services hold a `ClassesService`, so they are built
+ * asks `ClassPlanService` for are `moveBlockRows`, when a block is removed, and `clearCourses`,
+ * when a course is unlinked. Both of those services hold a `ClassesService`, so they are built
  * where they are used.
  */
 export class ClassesService {
   private readonly notices: ClassNoticesService
+  private readonly media: MediaService
   constructor(private readonly deps: Deps) {
     this.notices = new ClassNoticesService(deps)
+    this.media = new MediaService(deps)
+  }
+
+  /** The summaries of rows loaded with `SUMMARY_RELATIONS`, in the same order. */
+  private async summariesOf(rows: readonly SummaryRow[]): Promise<ClassSummary[]> {
+    const now = this.deps.now()
+    const courses = await courseRefs(
+      this.deps.db,
+      rows.map((row) => row.id),
+    )
+    return Promise.all(
+      rows.map(async (row) => {
+        const dated = datedOnly(row.blocks)
+        const starts = dated.map((b) => b.startsAt.getTime())
+        const ends = dated.map((b) => b.endsAt.getTime())
+        const sale = onSale(this.deps, { ...row, blocks: dated }, now)
+        return {
+          id: row.id,
+          name: row.name,
+          category: row.category,
+          thumbnailUrl: await this.media.publicUrl(row.thumbnail),
+          priceCents: row.priceCents,
+          courses: courses.get(row.id) ?? [],
+          delivery: row.delivery,
+          venueAddress: row.venueAddress,
+          status: row.status,
+          onHold: row.onHoldAt !== null,
+          notOnSaleReason: sale === true ? null : sale,
+          sessions: row.blocks.map((b) => ({
+            id: b.id,
+            name: b.name,
+            startsAt: b.startsAt?.toISOString() ?? null,
+            endsAt: b.endsAt?.toISOString() ?? null,
+          })),
+          seats: row.seats,
+          timeZone: row.timeZone,
+          instructor: { userId: row.instructor.id, displayName: teachingName(row.instructor) },
+          firstBlockStartsAt: starts.length ? new Date(Math.min(...starts)).toISOString() : null,
+          lastBlockEndsAt: ends.length ? new Date(Math.max(...ends)).toISOString() : null,
+          enrolledCount: row.enrollments.length,
+        }
+      }),
+    )
   }
 
   /** The one class lookup every method here and `AttendanceService` use. */
@@ -240,7 +323,7 @@ export class ClassesService {
       orderBy: { createdAt: 'desc' },
       with: SUMMARY_RELATIONS,
     })
-    return rows.map(summaryOf)
+    return this.summariesOf(rows)
   }
 
   async get(actor: ProfileActor, id: string): Promise<ClassDetail> {
@@ -255,7 +338,7 @@ export class ClassesService {
       where: { id: { in: [...ids] } },
       with: SUMMARY_RELATIONS,
     })
-    return new Map(rows.map((row) => [row.id, summaryOf(row)]))
+    return new Map((await this.summariesOf(rows)).map((summary) => [summary.id, summary]))
   }
 
   /**
@@ -266,22 +349,16 @@ export class ClassesService {
   async detail(id: string, viewerIsInstructor: boolean): Promise<ClassDetail> {
     const { db } = this.deps
     const now = this.deps.now()
-    const row = await db.query.classes.findFirst({
-      where: { id },
-      with: {
-        ...SUMMARY_RELATIONS,
-        course: { columns: { title: true, status: true } },
-        profile: { columns: { classSalesAcceptedAt: true }, with: { payoutAccount: true } },
-        blocks: { orderBy: { position: 'asc' } },
-      },
-    })
+    const row = await db.query.classes.findFirst({ where: { id }, with: SUMMARY_RELATIONS })
     if (!row) throw errors.notFound('Class')
-    const counts = await new ClassPlanService(this.deps).counts(db, row)
+    const [summary] = await this.summariesOf([row])
+    if (!summary) throw errors.notFound('Class')
+    const counts = await new ClassPlanService(this.deps).counts(db, row.id)
+    const taken = await seatsTaken(db, id, now)
     const joiningDetailsSet =
       row.delivery === 'remote' && (await new ClassJoiningService(this.deps).isSet(db, id))
     const events = await db.query.attendanceEvents.findMany({ where: { classId: id } })
-    const onSaleNow = onSale(this.deps, row, now, counts.meetsMinimum)
-    const started = row.blocks.some((b) => b.startsAt.getTime() <= now.getTime())
+    const started = datedOnly(row.blocks).some((b) => b.startsAt.getTime() <= now.getTime())
     const attendance = started
       ? null
       : await new AttendanceService(this.deps).moneyAttendanceByEnrollment(db, id)
@@ -297,10 +374,10 @@ export class ClassesService {
           attendanceState(ofBlock.filter((e) => e.enrollmentId === enrollmentId).map(toFacts), now),
         ),
       )
-      return { ...blockView(block, frozen, ofBlock.length === 0), mix }
+      return { ...sessionView(block, frozen, ofBlock.length === 0), mix }
     })
     const mix = blocks
-      .filter((b) => new Date(b.checkInOpensAt).getTime() <= now.getTime())
+      .filter((b) => b.checkInOpensAt && new Date(b.checkInOpensAt).getTime() <= now.getTime())
       .reduce((total, b) => addMixes(total, b.mix), EMPTY_MIX)
     const venue =
       row.venueLat !== null &&
@@ -316,37 +393,47 @@ export class ClassesService {
           }
         : null
     return {
-      ...summaryOf(row),
-      venueAddress: row.venueAddress,
+      ...summary,
+      description: row.description,
+      thumbnailMediaId: row.thumbnailMediaId,
+      courses: courseLinks(summary.courses, counts.byCourse, taken > 0),
       venue,
       publishedAt: row.publishedAt?.toISOString() ?? null,
       viewerIsInstructor,
       blocks,
       mix,
-      notOnSaleReason: onSaleNow === true ? null : onSaleNow,
       cancelReason: row.cancelReason,
       cancelledAt: row.cancelledAt?.toISOString() ?? null,
       releasedAt: row.releasedAt?.toISOString() ?? null,
-      seatsTaken: await seatsTaken(db, id, now),
+      seatsTaken: taken,
       seatsWithChangeRight,
-      plan: { lessons: counts.lessons, courseLessons: counts.courseLessons, files: counts.files },
+      plan: {
+        lessons: counts.lessons,
+        courseLessons: [...counts.byCourse.values()].reduce((n, c) => n + c.lessons, 0),
+        files: counts.files,
+      },
       joiningDetailsSet,
     }
   }
 
   async create(actor: ProfileActor, input: CreateClass): Promise<ClassDetail> {
     const { db } = this.deps
-    await this.courseOf(actor, input.courseId)
+    const courseIds = input.courseIds ?? []
+    await assertLinkable(db, actor.profileId, courseIds)
     await this.assertInstructor(actor.profileId, input.instructorUserId)
-    const spans = this.toInstants(input.blocks, CLASS_TIME_ZONE)
+    await this.assertPicture(actor.profileId, input.thumbnailMediaId)
+    const blocks = this.ordered(this.planned(input.blocks, CLASS_TIME_ZONE, new Map()))
     const now = this.deps.now()
     const id = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(s.classes)
         .values({
           profileId: actor.profileId,
-          courseId: input.courseId,
           name: input.name,
+          description: input.description || null,
+          category: input.category,
+          thumbnailMediaId: input.thumbnailMediaId ?? null,
+          priceCents: input.priceCents,
           delivery: input.delivery,
           venueAddress: input.venueAddress || null,
           instructorUserId: input.instructorUserId,
@@ -360,14 +447,22 @@ export class ClassesService {
         .returning()
       if (!created) throw new Error('failed to create the class')
       await tx.insert(s.classBlocks).values(
-        this.ordered(spans).map((span) => ({
+        blocks.map(({ id: _id, ...block }) => ({
+          ...block,
           classId: created.id,
-          position: span.position,
-          startsAt: span.startsAt,
-          endsAt: span.endsAt,
           codeSecret: newBlockSecret(),
         })),
       )
+      if (courseIds.length)
+        await tx.insert(s.classCourses).values(
+          courseIds.map((courseId, position) => ({
+            classId: created.id,
+            courseId,
+            position,
+            addedBy: actor.userId,
+            createdAt: now,
+          })),
+        )
       return created.id
     })
     await recordAudit(this.deps, {
@@ -376,7 +471,7 @@ export class ClassesService {
       entityType: 'class',
       entityId: id,
       profileId: actor.profileId,
-      metadata: { courseId: input.courseId, blocks: spans.length },
+      metadata: { courseIds, blocks: blocks.length },
     })
     return this.detail(id, isAssignedInstructor(actor, input))
   }
@@ -384,22 +479,30 @@ export class ClassesService {
   /**
    * Edits fields and replaces the blocks. A block sent with its `id` keeps it; one sent without is
    * new; one left out is removed. A frozen block can be neither moved nor removed, and a block
-   * with only refused attempts can be moved but not removed. Once published, the course and the
-   * delivery cannot change. Every check runs before anything is written.
+   * with only refused attempts can be moved but not removed. Once published, the delivery cannot
+   * change and every session keeps a date. Every check runs before anything is written. Courses are
+   * linked and unlinked with `setCourses`.
    */
   async update(actor: ProfileActor, id: string, input: UpdateClass): Promise<ClassDetail> {
     const { db } = this.deps
     const row = await this.load(actor, id)
     assertNotCancelled(row)
     const published = row.status === 'published'
-    const courseChanges = input.courseId !== undefined && input.courseId !== row.courseId
     const deliveryChanges = input.delivery !== undefined && input.delivery !== row.delivery
-    if (published && (courseChanges || deliveryChanges)) {
-      throw errors.conflict(
-        'class_published',
-        'The course and delivery of a published class cannot change',
-      )
+    if (published && deliveryChanges) {
+      throw errors.conflict('class_published', 'The delivery of a published class cannot change')
     }
+    if (
+      published &&
+      input.priceCents !== undefined &&
+      input.priceCents < DEFAULT_MINIMUM_CHARGE_CENTS
+    ) {
+      throw errors.unprocessable('price_missing', 'A published class needs a price.', {
+        minimumCents: DEFAULT_MINIMUM_CHARGE_CENTS,
+      })
+    }
+    if (input.thumbnailMediaId !== row.thumbnailMediaId)
+      await this.assertPicture(actor.profileId, input.thumbnailMediaId)
     // A draft may clear its address; a published in-person class keeps one (S33).
     if (
       published &&
@@ -418,7 +521,6 @@ export class ClassesService {
       row.delivery === 'in_person' &&
       input.venueAddress !== undefined &&
       input.venueAddress.trim() !== (row.venueAddress ?? '').trim()
-    if (courseChanges && input.courseId) await this.courseOf(actor, input.courseId)
     const instructorChanges =
       input.instructorUserId !== undefined && input.instructorUserId !== row.instructorUserId
     if (instructorChanges && input.instructorUserId) {
@@ -429,10 +531,13 @@ export class ClassesService {
 
     const fields = {
       ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.description !== undefined ? { description: input.description || null } : {}),
+      ...(input.category !== undefined ? { category: input.category } : {}),
+      ...(input.thumbnailMediaId !== undefined ? { thumbnailMediaId: input.thumbnailMediaId } : {}),
+      ...(input.priceCents !== undefined ? { priceCents: input.priceCents } : {}),
       ...(input.delivery !== undefined ? { delivery: input.delivery } : {}),
       ...(input.venueAddress !== undefined ? { venueAddress: input.venueAddress || null } : {}),
       ...(input.seats !== undefined ? { seats: input.seats } : {}),
-      ...(input.courseId !== undefined ? { courseId: input.courseId } : {}),
       ...(input.instructorUserId !== undefined ? { instructorUserId: input.instructorUserId } : {}),
     }
     const now = this.deps.now()
@@ -463,8 +568,6 @@ export class ClassesService {
         .update(s.classes)
         .set({ ...fields, updatedAt: now })
         .where(eq(s.classes.id, row.id))
-      // A draft's plan lessons belong to its old course; its files stay.
-      if (courseChanges) await planService.clearLessons(tx as unknown as Tx, row.id)
       if (!plan) return seats
       if (plan.removed.length) {
         // The rows move before the delete, so they are counted and the files are placed after
@@ -497,24 +600,17 @@ export class ClassesService {
           .set({ position: -1 - index })
           .where(eq(s.classBlocks.id, block.id))
       }
-      for (const block of plan.kept) {
+      for (const { id: blockId, ...block } of plan.kept) {
         await tx
           .update(s.classBlocks)
-          .set({
-            position: block.position,
-            startsAt: block.startsAt,
-            endsAt: block.endsAt,
-            updatedAt: now,
-          })
-          .where(eq(s.classBlocks.id, block.id))
+          .set({ ...block, updatedAt: now })
+          .where(eq(s.classBlocks.id, blockId))
       }
       if (plan.added.length) {
         await tx.insert(s.classBlocks).values(
           plan.added.map((block) => ({
+            ...block,
             classId: row.id,
-            position: block.position,
-            startsAt: block.startsAt,
-            endsAt: block.endsAt,
             codeSecret: newBlockSecret(),
           })),
         )
@@ -604,25 +700,23 @@ export class ClassesService {
     assertNotCancelled(row)
     if (row.status === 'published') return this.detail(row.id, isAssignedInstructor(actor, row))
     const now = this.deps.now()
-    const [course, blocks, instructorOk, meetsMinimum] = await Promise.all([
-      db.query.courses.findFirst({
-        where: { id: row.courseId, profileId: row.profileId },
-        columns: { status: true },
+    const [blocks, instructorOk] = await Promise.all([
+      db.query.classBlocks.findMany({
+        where: { classId: row.id },
+        columns: { startsAt: true, endsAt: true },
       }),
-      db.query.classBlocks.findMany({ where: { classId: row.id }, columns: { endsAt: true } }),
       this.isOwnerOrMember(row.profileId, row.instructorUserId),
-      new ClassPlanService(this.deps).meetsMinimum(db, row.id),
     ])
-    const problems: string[] = []
-    if (course?.status !== 'live') problems.push('course_not_published')
+    const problems: ClassPublishProblem[] = []
+    if (row.priceCents < DEFAULT_MINIMUM_CHARGE_CENTS) problems.push('price_missing')
     if (blocks.length === 0) problems.push('no_blocks')
-    if (blocks.some((b) => b.endsAt.getTime() <= now.getTime())) problems.push('block_ended')
+    if (!blocks.every(isDated)) problems.push('session_undated')
+    if (datedOnly(blocks).some((b) => b.endsAt.getTime() <= now.getTime()))
+      problems.push('block_ended')
     if (!instructorOk) problems.push('instructor_not_member')
     if (row.delivery === 'in_person' && !row.venueAddress?.trim()) {
       problems.push('venue_address_missing')
     }
-    // D19, S44: a published class has at least one lesson in a block.
-    if (!meetsMinimum) problems.push('plan_below_minimum')
     if (problems.length) {
       throw errors.unprocessable('class_not_publishable', 'The class cannot be published yet', {
         problems,
@@ -638,6 +732,104 @@ export class ClassesService {
       entityType: 'class',
       entityId: row.id,
       profileId: actor.profileId,
+    })
+    return this.detail(row.id, isAssignedInstructor(actor, row))
+  }
+
+  /**
+   * Stops a published class taking new learners, and lets it again. On hold it is off the course
+   * site; everyone who has a seat keeps it, with its sessions, files and lessons. Someone who is
+   * paying when it is put on hold still gets the seat. Asking for what it is already changes nothing.
+   */
+  async setOnHold(actor: ProfileActor, id: string, onHold: boolean): Promise<ClassDetail> {
+    const row = await this.load(actor, id)
+    assertNotCancelled(row)
+    if (row.status !== 'published')
+      throw errors.conflict('class_not_published', 'This class has not been published')
+    if (onHold !== (row.onHoldAt !== null)) {
+      const now = this.deps.now()
+      await this.deps.db
+        .update(s.classes)
+        .set({
+          onHoldAt: onHold ? now : null,
+          onHoldBy: onHold ? actor.userId : null,
+          updatedAt: now,
+        })
+        .where(eq(s.classes.id, row.id))
+      await recordAudit(this.deps, {
+        actorId: actor.userId,
+        action: onHold ? 'class.held' : 'class.resumed',
+        entityType: 'class',
+        entityId: row.id,
+        profileId: actor.profileId,
+      })
+    }
+    return this.detail(row.id, isAssignedInstructor(actor, row))
+  }
+
+  /**
+   * Links the class to these courses, in this order, and to no others (ADR 027). A course can be
+   * linked at any time. One is unlinked with its lessons, which leave the sessions, unless someone
+   * has a seat, or is paying for one, and any of its lessons is in a session.
+   */
+  async setCourses(actor: ProfileActor, id: string, input: SetClassCourses): Promise<ClassDetail> {
+    const row = await this.load(actor, id)
+    assertNotCancelled(row)
+    const now = this.deps.now()
+    const plan = new ClassPlanService(this.deps)
+    await this.deps.db.transaction(async (t) => {
+      const tx = t as unknown as Tx
+      const [locked] = await tx
+        .select()
+        .from(s.classes)
+        .where(eq(s.classes.id, row.id))
+        .for('update')
+      if (!locked) throw errors.notFound('Class')
+      assertNotCancelled(locked)
+      const linked = (
+        await tx
+          .select({ courseId: s.classCourses.courseId })
+          .from(s.classCourses)
+          .where(eq(s.classCourses.classId, row.id))
+      ).map((link) => link.courseId)
+      await assertLinkable(tx, actor.profileId, input.courseIds, new Set(linked))
+      const added = input.courseIds.filter((courseId) => !linked.includes(courseId))
+      const removed = linked.filter((courseId) => !input.courseIds.includes(courseId))
+      if (removed.length) {
+        const { byCourse } = await plan.counts(tx, row.id)
+        const used = removed.filter((courseId) => (byCourse.get(courseId)?.planned ?? 0) > 0)
+        if (used.length && (await seatsTaken(tx, row.id, now)) > 0)
+          throw new HttpError(
+            409,
+            'course_in_use',
+            'Someone has a seat in this class, and lessons of this course are in its sessions, so the course stays linked.',
+            { courseIds: used },
+          )
+        await plan.clearCourses(tx, row.id, removed)
+        await tx
+          .delete(s.classCourses)
+          .where(and(eq(s.classCourses.classId, row.id), inArray(s.classCourses.courseId, removed)))
+      }
+      for (const [position, courseId] of input.courseIds.entries()) {
+        await tx
+          .insert(s.classCourses)
+          .values({ classId: row.id, courseId, position, addedBy: actor.userId, createdAt: now })
+          .onConflictDoUpdate({
+            target: [s.classCourses.classId, s.classCourses.courseId],
+            set: { position },
+          })
+      }
+      if (added.length + removed.length > 0) {
+        await tx.update(s.classes).set({ updatedAt: now }).where(eq(s.classes.id, row.id))
+        await tx.insert(s.auditLog).values({
+          actorId: actor.userId,
+          action: 'class.courses_changed',
+          entityType: 'class',
+          entityId: row.id,
+          profileId: row.profileId,
+          metadata: { added, removed },
+        })
+      }
     })
     return this.detail(row.id, isAssignedInstructor(actor, row))
   }
@@ -737,7 +929,7 @@ export class ClassesService {
   ): Promise<void> {
     const published = row.status === 'published'
     const was = new Map(plan.before.map((b) => [b.id, b]))
-    const retimed = plan.kept.filter((block) => {
+    const retimed = datedOnly(plan.kept).filter((block) => {
       const old = was.get(block.id)
       return (
         !old ||
@@ -869,19 +1061,9 @@ export class ClassesService {
     }))
   }
 
-  /** The course, which must belong to the actor's profile. */
-  private async courseOf(actor: ProfileActor, courseId: string) {
-    const course = await this.deps.db.query.courses.findFirst({
-      where: { id: courseId, profileId: actor.profileId },
-      columns: { id: true, status: true },
-    })
-    if (!course) throw errors.notFound('Course')
-    if (course.status === 'replaced')
-      throw errors.conflict(
-        'course_replaced',
-        'A newer version replaced this one. Make the class for the newest version',
-      )
-    return course
+  /** A class's picture is one of the profile's own, as a course's is. */
+  private async assertPicture(profileId: string, assetId: string | null | undefined) {
+    if (assetId) await this.media.getProfileAsset(profileId, assetId, { kind: 'image' })
   }
 
   /** Whether the user owns the profile or is a current member of it. */
@@ -919,24 +1101,52 @@ export class ClassesService {
     })
   }
 
-  /** The blocks as instants in the class's time zone, refused together if any has a problem. */
-  private toInstants(blocks: readonly ClassBlockInput[], timeZone: string) {
-    const spans = blocks.map((b) => ({
-      startsAt: zonedToInstant(b.date, b.startTime, timeZone),
-      endsAt: zonedToInstant(b.date, b.endTime, timeZone),
+  /**
+   * The sessions as sent, with their times as instants in the class's time zone, refused together if
+   * any has a problem. A name or a length left out stays as it is in `current`; a length that nothing
+   * gives is the time from start to end.
+   */
+  private planned(
+    inputs: readonly (ClassBlockInput & { id?: string })[],
+    timeZone: string,
+    current: ReadonlyMap<string, ClassBlockRow>,
+  ): (Omit<PlannedBlock, 'position'> & { id?: string })[] {
+    const blocks = inputs.map((input) => {
+      const was = input.id ? current.get(input.id) : undefined
+      const { date, startTime, endTime } = input
+      const startsAt = date && startTime ? zonedToInstant(date, startTime, timeZone) : null
+      const endsAt = date && endTime ? zonedToInstant(date, endTime, timeZone) : null
+      const given =
+        input.durationMinutes === undefined ? was?.durationMinutes : input.durationMinutes
+      const minutes =
+        startsAt && endsAt ? Math.round((endsAt.getTime() - startsAt.getTime()) / 60_000) : 0
+      return {
+        ...(input.id ? { id: input.id } : {}),
+        name: (input.name === undefined ? was?.name : input.name) || null,
+        durationMinutes: given ?? (minutes > 0 ? minutes : null),
+        startsAt,
+        endsAt,
+      }
+    })
+    const at = blocks.flatMap((block, index) => (isDated(block) ? [{ ...block, index }] : []))
+    const problems = validateBlocks(at).map(({ index, problem }) => ({
+      index: at[index]?.index ?? index,
+      problem,
     }))
-    const problems = validateBlocks(spans)
     if (problems.length) {
       throw errors.unprocessable('blocks_invalid', 'Check the dates and times', { problems })
     }
-    return spans
+    return blocks
   }
 
-  /** Positions follow start times. */
-  private ordered<T extends { startsAt: Date }>(spans: readonly T[]): (T & { position: number })[] {
-    return [...spans]
-      .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
-      .map((span, position) => ({ ...span, position }))
+  /** Sessions follow their dates. While any has none, they stay in the order they were sent in. */
+  private ordered<T extends Omit<PlannedBlock, 'position'>>(
+    blocks: readonly T[],
+  ): (T & { position: number })[] {
+    const order = blocks.every(isDated)
+      ? [...blocks].sort((a, b) => (a.startsAt as Date).getTime() - (b.startsAt as Date).getTime())
+      : blocks
+    return order.map((block, position) => ({ ...block, position }))
   }
 
   private async planBlocks(
@@ -944,12 +1154,17 @@ export class ClassesService {
     inputs: NonNullable<UpdateClass['blocks']>,
   ): Promise<BlockPlan> {
     const { db } = this.deps
-    const spans = this.toInstants(inputs, row.timeZone).map((span, index) => ({
-      ...span,
-      id: inputs[index]?.id,
-    }))
     const existing = await db.query.classBlocks.findMany({ where: { classId: row.id } })
     const byId = new Map(existing.map((b) => [b.id, b]))
+    const spans = this.planned(inputs, row.timeZone, byId)
+    const undated = spans.findIndex((span) => !isDated(span))
+    if (row.status === 'published' && undated >= 0) {
+      throw errors.unprocessable(
+        'session_undated',
+        'Every session of a published class needs a date.',
+        { index: undated },
+      )
+    }
     const seen = new Set<string>()
     for (const span of spans) {
       if (!span.id) continue
@@ -976,8 +1191,8 @@ export class ClassesService {
       const current = span.id ? byId.get(span.id) : undefined
       if (!current || !frozen.has(current.id)) continue
       const moved =
-        current.startsAt.getTime() !== span.startsAt.getTime() ||
-        current.endsAt.getTime() !== span.endsAt.getTime()
+        current.startsAt?.getTime() !== span.startsAt?.getTime() ||
+        current.endsAt?.getTime() !== span.endsAt?.getTime()
       if (moved) {
         throw blockError('block_frozen', 'This block has attendance and cannot change', current.id)
       }
@@ -997,10 +1212,10 @@ export class ClassesService {
     }
     const ordered = this.ordered(spans)
     return {
-      before: existing.map(({ id, startsAt, endsAt }) => ({ id, startsAt, endsAt })),
+      before: datedOnly(existing).map(({ id, startsAt, endsAt }) => ({ id, startsAt, endsAt })),
       removed: removed.map((b) => b.id),
       kept: ordered.flatMap((span) => (span.id ? [{ ...span, id: span.id }] : [])),
-      added: ordered.filter((span) => !span.id),
+      added: ordered.flatMap(({ id, ...span }) => (id ? [] : [span])),
     }
   }
 }

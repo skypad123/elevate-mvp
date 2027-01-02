@@ -139,7 +139,10 @@ export type CertificateVerification =
   | {
       valid: true
       certificate: Omit<CertificateView, 'pdfUrl'> & { pdfUrl: string }
-      /** The course's page, on its teacher's site. */
-      courseUrl: string
+      /**
+       * The page of the course, or of a class certificate's class, on its teacher's site. Null for a
+       * class that was cancelled or is on hold, which has no page.
+       */
+      pageUrl: string | null
     }
   | { valid: false; reason: 'not_found' | 'revoked'; revokedAt?: string }

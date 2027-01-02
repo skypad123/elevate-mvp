@@ -155,7 +155,6 @@ describe('class emails of Part 3', () => {
       learnerUrl,
       enrollmentId,
       fromClass: 'Morning wheel',
-      courseTitle: 'Wheel throwing',
       class: c,
     })
 
@@ -326,7 +325,6 @@ describe('class emails of Part 3', () => {
         learnerUrl,
         enrollmentId,
         class: remoteClass,
-        courseTitle: 'Wheel throwing',
         teacher: 'Mei Lin',
         amountCents: 50000,
         receiptUrl: null,

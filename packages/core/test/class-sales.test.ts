@@ -54,8 +54,6 @@ describe('classOnSale', () => {
     ],
     profile: { classSalesAcceptedAt: at(-DAY) },
     payoutAccount: { payoutMode: 'manual', leaveRequestedAt: null, payable: true },
-    course: { status: 'live' },
-    planMeetsMinimum: true,
     salesEnabled: true,
     now: at(0),
     ...overrides,
@@ -72,9 +70,9 @@ describe('classOnSale', () => {
       [onSale({ blocks: [] }), 'not_published'],
       [onSale({ class: { status: 'cancelled', cancelledAt: at(-HOUR) } }), 'cancelled'],
       [onSale({ class: { status: 'published', cancelledAt: at(-HOUR) } }), 'cancelled'],
+      [onSale({ class: { status: 'published', onHoldAt: at(-HOUR) } }), 'on_hold'],
       [onSale({ now: firstStart }), 'started'],
       [onSale({ now: at(17 * DAY + 2 * HOUR - SEAT_HORIZON_MS - 1) }), 'too_far_ahead'],
-      [onSale({ planMeetsMinimum: false }), 'plan_below_minimum'],
       [onSale({ profile: { classSalesAcceptedAt: null } }), 'profile_not_opted_in'],
       [
         onSale({
@@ -91,7 +89,6 @@ describe('classOnSale', () => {
         onSale({ payoutAccount: { payoutMode: 'manual', leaveRequestedAt: null, payable: false } }),
         'account_not_payable',
       ],
-      [onSale({ course: { status: 'draft' } }), 'course_not_on_sale'],
     ]
     for (const [input, reason] of cases) expect(classOnSale(input), reason).toBe(reason)
     expect(new Set(cases.map(([, reason]) => reason))).toEqual(new Set(NOT_ON_SALE_REASONS))
@@ -101,18 +98,10 @@ describe('classOnSale', () => {
     expect(classOnSale(onSale({ salesEnabled: false, class: { status: 'draft' } }))).toBe(
       'sales_off',
     )
-    expect(
-      classOnSale(onSale({ profile: { classSalesAcceptedAt: null }, course: { status: 'draft' } })),
-    ).toBe('profile_not_opted_in')
-    expect(classOnSale(onSale({ planMeetsMinimum: false, now: firstStart }))).toBe('started')
-    expect(
-      classOnSale(
-        onSale({ planMeetsMinimum: false, now: at(17 * DAY + 2 * HOUR - SEAT_HORIZON_MS - 1) }),
-      ),
-    ).toBe('too_far_ahead')
-    expect(
-      classOnSale(onSale({ planMeetsMinimum: false, profile: { classSalesAcceptedAt: null } })),
-    ).toBe('plan_below_minimum')
+    const held = { status: 'published', onHoldAt: at(-HOUR) }
+    expect(classOnSale(onSale({ class: { ...held, cancelledAt: at(0) } }))).toBe('cancelled')
+    expect(classOnSale(onSale({ class: held, now: firstStart }))).toBe('on_hold')
+    expect(classOnSale(onSale({ class: { ...held, status: 'draft' } }))).toBe('not_published')
   })
 
   it('lists the reasons in the order it tests them', () => {
@@ -120,13 +109,12 @@ describe('classOnSale', () => {
       'sales_off',
       'not_published',
       'cancelled',
+      'on_hold',
       'started',
       'too_far_ahead',
-      'plan_below_minimum',
       'profile_not_opted_in',
       'profile_leaving',
       'account_not_payable',
-      'course_not_on_sale',
     ])
   })
 
@@ -268,7 +256,7 @@ describe('canMove', () => {
     attendance: NOT_ATTENDED,
     hasUnfinishedRefund: false,
     bankDisputeOpen: false,
-    sameCourse: true,
+    samePrice: true,
     target: {
       status: 'published',
       cancelledAt: null,
@@ -294,7 +282,7 @@ describe('canMove', () => {
       [{ ...base, attendance: { counted: false, openMarkUntil: at(2 * DAY) } }, 'open_mark'],
       [{ ...base, hasUnfinishedRefund: true }, 'refund_in_progress'],
       [{ ...base, bankDisputeOpen: true }, 'bank_dispute_open'],
-      [{ ...base, sameCourse: false }, 'different_course'],
+      [{ ...base, samePrice: false }, 'different_price'],
       [target({ status: 'draft' }), 'target_not_published'],
       [target({ status: 'cancelled', cancelledAt: at(0) }), 'target_not_published'],
       [{ ...base, now: at(10 * DAY) }, 'target_started'],
@@ -314,8 +302,8 @@ describe('canMove', () => {
   })
 
   it('lists every problem at once', () => {
-    expect(canMove({ ...target({ seatsLeft: 0 }), sameCourse: false })).toEqual([
-      'different_course',
+    expect(canMove({ ...target({ seatsLeft: 0 }), samePrice: false })).toEqual([
+      'different_price',
       'target_full',
     ])
   })

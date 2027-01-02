@@ -7,7 +7,6 @@ import {
   type ClassForSale,
   classOnSale,
   type NotOnSaleReason,
-  planMeetsMinimum,
   REFUND_TERMS_VERSION,
   RESERVATION_WINDOW_MS,
   reservationAllowed,
@@ -15,15 +14,17 @@ import {
   seatsLeft,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
-import { and, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, ne, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { type TeachingNamed, teachingName, teachingNameColumns } from '../lib/account-settings'
+import { type Dated, datedOnly } from '../lib/class-blocks'
 import { errors, HttpError } from '../lib/errors'
 import { isPayable, skipsPayment } from '../lib/payout'
 import type { SessionUser } from '../middleware/auth'
 import type { CheckoutSessionResult } from '../providers/payments/types'
 import { trackEvent } from './audit.service'
 import { loadActor } from './auth.service'
+import { linkedCourses, openCourses, planCounts } from './class-courses'
 import { MediaService } from './media.service'
 import {
   assertChargeable,
@@ -65,61 +66,10 @@ export async function seatsTaken(
   return row?.n ?? 0
 }
 
-/** How much of its course a class covers, and whether its plan meets the minimum (D19). */
-export type PlanCoverage = { planned: number; course: number; meetsMinimum: boolean }
-
-/**
- * The one count of a class's plan against its course: `planned` is the class's plan rows whose
- * lesson is live, `course` the course's live lessons, and `meetsMinimum` core's
- * `planMeetsMinimum`. The course page, class checkout, the Teach class answer and the plan page
- * all use it (S47: both numbers are counted when read). Every class passed in has an entry.
- */
-export async function planCoverage(
-  tx: Tx,
-  classes: readonly { id: string; courseId: string }[],
-): Promise<Map<string, PlanCoverage>> {
-  const out = new Map<string, PlanCoverage>()
-  if (classes.length === 0) return out
-  const courseIds = [...new Set(classes.map((c) => c.courseId))]
-  const classIds = [...new Set(classes.map((c) => c.id))]
-  const [lessons, planRows] = await Promise.all([
-    tx
-      .select({ id: s.liveLessons.id, courseId: s.liveLessons.courseId })
-      .from(s.liveLessons)
-      .where(inArray(s.liveLessons.courseId, courseIds)),
-    tx
-      .select({
-        classId: s.classPlanLessons.classId,
-        lessonId: s.classPlanLessons.lessonId,
-        blockId: s.classPlanLessons.blockId,
-      })
-      .from(s.classPlanLessons)
-      .where(inArray(s.classPlanLessons.classId, classIds)),
-  ])
-  const liveOf = new Map<string, string[]>()
-  for (const lesson of lessons) {
-    if (lesson.id === null || lesson.courseId === null) continue
-    const list = liveOf.get(lesson.courseId) ?? []
-    list.push(lesson.id)
-    liveOf.set(lesson.courseId, list)
-  }
-  for (const c of classes) {
-    const live = liveOf.get(c.courseId) ?? []
-    const liveSet = new Set(live)
-    const rows = planRows.filter((row) => row.classId === c.id)
-    out.set(c.id, {
-      planned: rows.filter((row) => liveSet.has(row.lessonId)).length,
-      course: live.length,
-      meetsMinimum: planMeetsMinimum(rows, live),
-    })
-  }
-  return out
-}
-
 /** What `classOnSale` reads, as `loadForSale` and the course page load it. */
 export const FOR_SALE_RELATIONS = {
   blocks: { orderBy: { position: 'asc' } },
-  course: { with: { thumbnail: true } },
+  thumbnail: true,
   profile: { with: { payoutAccount: true } },
   instructor: { columns: teachingNameColumns },
 } as const
@@ -127,7 +77,7 @@ export const FOR_SALE_RELATIONS = {
 type ClassRow = typeof s.classes.$inferSelect
 export type ClassForSaleRow = ClassRow & {
   blocks: (typeof s.classBlocks.$inferSelect)[]
-  course: typeof s.courses.$inferSelect & { thumbnail: typeof s.mediaAssets.$inferSelect | null }
+  thumbnail: typeof s.mediaAssets.$inferSelect | null
   profile: typeof s.profiles.$inferSelect & {
     payoutAccount: typeof s.payoutAccounts.$inferSelect | null
   }
@@ -140,15 +90,13 @@ export type ClassForSaleRow = ClassRow & {
  */
 export function onSale(
   deps: Pick<Deps, 'env' | 'payments'>,
-  row: Pick<ClassRow, 'status' | 'cancelledAt'> & {
-    blocks: readonly { startsAt: Date; endsAt: Date }[]
-    course: { status: string }
+  row: Pick<ClassRow, 'status' | 'cancelledAt' | 'onHoldAt'> & {
+    blocks: readonly Dated[]
     profile: Pick<typeof s.profiles.$inferSelect, 'classSalesAcceptedAt'> & {
       payoutAccount: typeof s.payoutAccounts.$inferSelect | null
     }
   },
   now: Date,
-  planMeetsMinimum: boolean,
 ): true | NotOnSaleReason {
   const account = row.profile.payoutAccount
   const skipped = skipsPayment(deps, account)
@@ -165,34 +113,56 @@ export function onSale(
             payable: isPayable(account),
           }
         : null,
-    course: row.course,
-    planMeetsMinimum,
     salesEnabled: deps.env.CLASS_SALES,
     now,
   })
 }
 
-/** A class as the course page and class checkout show it. */
-export function toClassForSale(
+/** `onSale` for a class as it is loaded, where a draft's sessions may have no date. */
+export const saleState = (
+  deps: Pick<Deps, 'env' | 'payments'>,
   row: ClassForSaleRow,
-  left: number,
-  coverage: Pick<PlanCoverage, 'planned' | 'course'>,
-): ClassForSale {
-  return {
-    id: row.id,
-    name: row.name,
-    delivery: row.delivery,
-    venueAddress: row.venueAddress,
-    timeZone: row.timeZone,
-    blocks: [...row.blocks]
-      .sort((a, b) => a.position - b.position)
-      .map((b) => ({ startsAt: b.startsAt.toISOString(), endsAt: b.endsAt.toISOString() })),
-    seatsLeft: left,
-    plannedLessons: coverage.planned,
-    courseLessons: coverage.course,
-    priceCents: row.course.priceCents,
-    instructorName: teachingName(row.instructor),
-  }
+  now: Date,
+): true | NotOnSaleReason => onSale(deps, { ...row, blocks: datedOnly(row.blocks) }, now)
+
+/** Classes as the course site shows them: in a list, on their own pages and at checkout. */
+export async function toClassesForSale(
+  deps: Deps,
+  rows: readonly ClassForSaleRow[],
+  now: Date,
+): Promise<ClassForSale[]> {
+  const ids = rows.map((row) => row.id)
+  const media = new MediaService(deps)
+  const [counts, courses] = await Promise.all([
+    planCounts(deps.db, ids),
+    linkedCourses(deps.db, ids),
+  ])
+  return Promise.all(
+    rows.map(async (row) => ({
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      category: row.category,
+      thumbnailUrl: await media.publicUrl(row.thumbnail),
+      delivery: row.delivery,
+      venueAddress: row.venueAddress,
+      timeZone: row.timeZone,
+      blocks: datedOnly(row.blocks)
+        .sort((a, b) => a.position - b.position)
+        .map((b) => ({
+          name: b.name,
+          startsAt: b.startsAt.toISOString(),
+          endsAt: b.endsAt.toISOString(),
+        })),
+      seats: row.seats,
+      seatsLeft: seatsLeft(row.seats, await seatsTaken(deps.db, row.id, now)),
+      plannedLessons: counts.get(row.id)?.lessons ?? 0,
+      files: counts.get(row.id)?.files ?? 0,
+      priceCents: row.priceCents,
+      instructorName: teachingName(row.instructor),
+      courses: openCourses(courses.get(row.id) ?? []),
+    })),
+  )
 }
 
 const notOnSale = (reason: NotOnSaleReason) =>
@@ -228,14 +198,8 @@ export class ClassCheckoutService {
     return row
   }
 
-  private async coverageOf(row: ClassForSaleRow): Promise<PlanCoverage> {
-    const coverage = (await planCoverage(this.deps.db, [row])).get(row.id)
-    if (!coverage) throw new Error('no plan coverage for the class')
-    return coverage
-  }
-
-  private assertOnSale(row: ClassForSaleRow, coverage: PlanCoverage): void {
-    const reason = onSale(this.deps, row, this.deps.now(), coverage.meetsMinimum)
+  private assertOnSale(row: ClassForSaleRow): void {
+    const reason = saleState(this.deps, row, this.deps.now())
     if (reason !== true) throw notOnSale(reason)
   }
 
@@ -244,18 +208,16 @@ export class ClassCheckoutService {
    * the seat free is refused, and so is a price under the minimum charge.
    */
   async view(classId: string, promoCode?: string): Promise<ClassCheckoutView> {
-    const { db, env } = this.deps
+    const { env } = this.deps
     const row = await this.loadForSale(classId)
-    const coverage = await this.coverageOf(row)
-    this.assertOnSale(row, coverage)
-    const quoted = await this.payments.quoteFor(row.courseId, promoCode)
+    this.assertOnSale(row)
+    const quoted = await this.payments.quoteClass(row, promoCode)
     if (quoted.quote.isFree) throw requiresPayment()
     assertChargeable(quoted.quote)
-    const taken = await seatsTaken(db, row.id, this.deps.now())
+    const [forSale] = await toClassesForSale(this.deps, [row], this.deps.now())
+    if (!forSale) throw errors.notFound('Class')
     return {
-      class: toClassForSale(row, seatsLeft(row.seats, taken), coverage),
-      courseSlug: row.course.slug,
-      courseTitle: row.course.title,
+      class: forSale,
       quote: quoted,
       refundTermsVersion: REFUND_TERMS_VERSION,
       stripeFeeBps: env.STRIPE_FEE_BPS,
@@ -275,7 +237,7 @@ export class ClassCheckoutService {
     const { db, env, payments } = this.deps
     // 1. The class, on sale.
     const row = await this.loadForSale(classId)
-    this.assertOnSale(row, await this.coverageOf(row))
+    this.assertOnSale(row)
     // 2. Not the profile's own people, and the terms the page showed are the current ones.
     const actor = await loadActor(this.deps, user, row.profileId)
     if (actor && actor.role !== 'staff') {
@@ -294,11 +256,7 @@ export class ClassCheckoutService {
       )
     }
     // 3. The quote: never free, never under the minimum.
-    const {
-      quote: q,
-      promo,
-      paymentSkipped,
-    } = await this.payments.quoteFor(row.courseId, input.promoCode)
+    const { quote: q, promo, paymentSkipped } = await this.payments.quoteClass(row, input.promoCode)
     if (q.isFree) throw requiresPayment()
     assertChargeable(q)
     const promoRow = promo
@@ -359,16 +317,21 @@ export class ClassCheckoutService {
       if (taken >= (locked?.seats ?? row.seats)) {
         throw new HttpError(409, 'class_full', 'This class is full.')
       }
-      // A learner holds one reservation per course: one in another class of it ends here.
+      // A learner holds one reservation at a time with an organisation, so that nobody keeps seats in
+      // many classes without paying: one in another of its classes ends here.
       const ended = await tx
         .update(s.enrollments)
         .set({ seatReservedUntil: now })
         .where(
           and(
             eq(s.enrollments.userId, user.id),
-            eq(s.enrollments.courseId, row.courseId),
-            isNotNull(s.enrollments.classId),
-            ne(s.enrollments.classId, row.id),
+            inArray(
+              s.enrollments.classId,
+              tx
+                .select({ id: s.classes.id })
+                .from(s.classes)
+                .where(and(eq(s.classes.profileId, row.profileId), ne(s.classes.id, row.id))),
+            ),
             eq(s.enrollments.status, 'pending_payment'),
             gt(s.enrollments.seatReservedUntil, now),
           ),
@@ -389,7 +352,7 @@ export class ClassCheckoutService {
       } else {
         const [created] = await tx
           .insert(s.enrollments)
-          .values({ userId: user.id, courseId: row.courseId, classId: row.id, ...reservation })
+          .values({ userId: user.id, classId: row.id, ...reservation })
           .returning()
         if (!created) throw new Error('failed to reserve a seat')
         enrollmentId = created.id
@@ -407,7 +370,6 @@ export class ClassCheckoutService {
         userId: user.id,
         name: ANALYTICS_EVENTS.checkoutStarted,
         properties: {
-          courseId: row.courseId,
           classId: row.id,
           amountCents: q.amountCents,
           locale: input.locale ?? null,
@@ -438,7 +400,6 @@ export class ClassCheckoutService {
     const metadata: Record<string, string> = {
       ...checkoutMetadata({
         enrollmentId,
-        courseId: row.courseId,
         userId: user.id,
         payoutAccountId: account.id,
         profileId: row.profileId,
@@ -456,16 +417,15 @@ export class ClassCheckoutService {
         enrollmentId,
         payoutAccountId: account.id,
         profileId: row.profileId,
-        courseTitle: row.course.title,
-        productName: `${row.course.title}: ${row.name}`,
-        courseImageUrl: await this.media.publicUrl(row.course.thumbnail),
+        productName: row.name,
+        imageUrl: await this.media.publicUrl(row.thumbnail),
         amountCents: q.amountCents,
         currency: env.PLATFORM_CURRENCY,
         applicationFeeCents: q.applicationFeeCents,
         destinationAccountId: account.stripeAccountId,
         customerEmail: user.email,
         successUrl: `${learnerUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}${lang}`,
-        cancelUrl: `${learnerUrl}/course/${row.course.slug}?class=${row.id}&checkout=cancelled${lang}`,
+        cancelUrl: `${learnerUrl}/classes/${row.id}?checkout=cancelled${lang}`,
         locale: input.locale,
         replacesSessionId: previousSessionId ?? undefined,
         allowedPaymentMethods: CLASS_PAYMENT_METHODS,
@@ -561,7 +521,7 @@ export class ClassCheckoutService {
       }
       const [created] = await tx
         .insert(s.enrollments)
-        .values({ userId: user.id, courseId: row.courseId, classId: row.id, ...seat })
+        .values({ userId: user.id, classId: row.id, ...seat })
         .returning()
       if (!created) throw new Error('failed to give a seat')
       return created.id
@@ -570,7 +530,6 @@ export class ClassCheckoutService {
       userId: user.id,
       name: ANALYTICS_EVENTS.checkoutCompleted,
       properties: {
-        courseId: row.courseId,
         classId: row.id,
         paymentSkipped: true,
         locale: input.locale ?? null,

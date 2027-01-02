@@ -226,7 +226,7 @@ describe('publishing a major version', () => {
     const verified = await t.api('GET', `/api/certificates/verify/${cert?.token}`)
     expect(verified.status).toBe(200)
     // its link opens for anyone: on the version that is on sale now
-    const slug = (verified.body.courseUrl as string).split('/course/')[1] as string
+    const slug = (verified.body.pageUrl as string).split('/course/')[1] as string
     expect((await page(slug)).body.course.id).toBe(next.id)
   })
 
@@ -315,16 +315,16 @@ describe('a replaced version', () => {
     expect(code(await owner('DELETE', `/courses/${next.id}`))).toEqual([409, 'has_versions'])
   })
 
-  it('gets no new classes', async () => {
+  it('cannot be linked to a class that did not have it', async () => {
     const c = await v1()
     await v2(c.courseId)
     const other = await v1()
     const made = await t.createClass(profileId, other.courseId, { status: 'draft' })
-    const moved = await t.api('PATCH', states.teach(`/classes/${made.classId}`), {
+    const linked = await t.api('PUT', states.teach(`/classes/${made.classId}/courses`), {
       token: who.owner,
-      body: { courseId: c.courseId },
+      body: { courseIds: [other.courseId, c.courseId] },
     })
-    expect(code(moved)).toEqual([409, 'course_replaced'])
+    expect(code(linked)).toEqual([409, 'course_replaced'])
   })
 })
 

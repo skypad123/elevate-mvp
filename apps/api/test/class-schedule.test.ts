@@ -3,6 +3,7 @@ import { schema as s } from '@elevate/db'
 import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { datedOnly } from '../src/lib/class-blocks'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
@@ -56,9 +57,9 @@ const newClass = (options: Parameters<TestApp['createClass']>[2] = {}) =>
   t.createClass(profileId, courseId, { plan: false, ...options })
 
 const blocksOf = async (classId: string): Promise<Block[]> =>
-  (await t.db.query.classBlocks.findMany({ where: { classId }, orderBy: { position: 'asc' } })).map(
-    (b) => ({ id: b.id, startsAt: b.startsAt, endsAt: b.endsAt }),
-  )
+  datedOnly(
+    await t.db.query.classBlocks.findMany({ where: { classId }, orderBy: { position: 'asc' } }),
+  ).map((b) => ({ id: b.id, startsAt: b.startsAt, endsAt: b.endsAt }))
 
 /** The block as the route takes it, moved by `shiftMs`; with no `id`, a new block. */
 const asInput = (block: { id?: string; startsAt: Date; endsAt: Date }, shiftMs = 0) => {

@@ -11,7 +11,7 @@ import type {
   ClassClosedReason,
   ClassUncountedReason,
 } from '../domain/class-access'
-import type { ClassStatus, LearnerClass } from './classes'
+import type { ClassCourseLink, ClassStatus, LearnerClass } from './classes'
 import { uuidSchema } from './common'
 import type { CertificateView, CourseProgressView, LessonProgressView } from './learning'
 
@@ -100,16 +100,18 @@ export type ClassFileView = {
   createdAt: string
 }
 
-/** A live lesson in `ClassPlanView` (`GET .../plan`). */
-export type ClassPlanLesson = { id: string; title: string; position: number }
+/** A live lesson in `ClassPlanView` (`GET .../plan`). `position` is its place in its own course. */
+export type ClassPlanLesson = { id: string; title: string; position: number; courseId: string }
 
 /** Part of `ClassPlanView` (`GET .../plan`): one set, "before the class" or a block. */
 export type ClassPlanSetView = {
   /** Null is "before the class". */
   blockId: string | null
-  /** Null for "before the class". */
+  /** The session's own name, if it has one. */
+  name: string | null
+  /** Null for "before the class", and for a draft's session with no date yet. */
   startsAt: string | null
-  /** Null for "before the class". */
+  /** Null when `startsAt` is. */
   endsAt: string | null
   /**
    * The open set of S3 and S40: "before the class" once the class has an active seat, or a block
@@ -117,7 +119,7 @@ export type ClassPlanSetView = {
    * is true.
    */
   started: boolean
-  /** Live lessons, in course order. */
+  /** Live lessons, by course in the order of `ClassPlanView.courses`, then in course order. */
   lessons: ClassPlanLesson[]
   /** In position order. */
   files: ClassFileView[]
@@ -126,16 +128,15 @@ export type ClassPlanSetView = {
 /** `GET .../plan`, and the answer to every plan or file write, as `{ plan }`. */
 export type ClassPlanView = {
   classId: string
-  courseId: string
+  /** The linked courses, in the order they are shown, with how much of each is in the plan. */
+  courses: ClassCourseLink[]
   /**
-   * "Before the class" first, then every block in position order, which is start order and the
-   * order of `ClassDetail.blocks`.
+   * "Before the class" first, then every block in position order, which is the order of
+   * `ClassDetail.blocks`, and start order once every session has a date.
    */
   sets: ClassPlanSetView[]
-  /** Live lessons of the course with no plan row, in course order. */
+  /** Live lessons of the linked courses with no plan row, in the same order. */
   unplannedLessons: ClassPlanLesson[]
-  /** S47: planned live lessons, in any set, over the course's live lessons. */
-  coverage: { planned: number; course: number }
   /** False for a cancelled class, where removing a file is still allowed (S4). */
   editable: boolean
   filesCount: number
@@ -159,6 +160,8 @@ export type JoiningDetailsView = {
  * `prerequisiteIds` and `blockedBy` are always `[]` (S2).
  */
 export type LearnerClassLesson = LessonProgressView & {
+  /** The linked course it comes from. */
+  courseTitle: string
   open: boolean
   reason: ClassClosedReason | null
 }
@@ -177,7 +180,7 @@ export type LearnerClassSet = {
   blockId: string | null
   open: boolean
   reason: ClassClosedReason | null
-  /** Course order. */
+  /** By linked course, each in course order. */
   lessons: LearnerClassLesson[]
   /** Position order. */
   files: LearnerClassFile[]
@@ -209,7 +212,8 @@ export type LearnerClassMaterials = {
  * `GET .../certificate` answers `{ certificate: CertificateView }`.
  */
 export type LearnerClassPage = LearnerClass & {
-  course: { id: string; slug: string; title: string }
+  /** The linked courses whose own pages can be opened now (ADR 027). */
+  courses: { id: string; slug: string; title: string }[]
   classStatus: ClassStatus
   /**
    * Null when no name is set, and the app then shows "your instructor"; never the email address

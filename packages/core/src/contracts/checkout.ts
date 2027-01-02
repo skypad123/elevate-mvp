@@ -23,9 +23,18 @@ export const checkoutRequestSchema = z.object({
 })
 export type CheckoutRequest = z.infer<typeof checkoutRequestSchema>
 
-export type QuoteResponse = {
+/** What something costs the person who asks, whether it is a course or a seat in a class. */
+export type PriceQuote = {
   quote: import('../domain/money').Quote
   promo: { code: string; type: 'percent' | 'fixed'; value: number } | null
+  /**
+   * On a development machine with Stripe not connected, checkout enrols without a payment. Always
+   * false on a deployed server, and on a free quote.
+   */
+  paymentSkipped: boolean
+}
+
+export type QuoteResponse = PriceQuote & {
   course: {
     id: string
     slug: string
@@ -34,11 +43,6 @@ export type QuoteResponse = {
     thumbnailUrl: string | null
     teacherName: string
   }
-  /**
-   * On a development machine with Stripe not connected, checkout enrols without a payment. Always
-   * false on a deployed server, and on a free quote.
-   */
-  paymentSkipped: boolean
 }
 
 export type CheckoutStartResponse =
@@ -50,6 +54,7 @@ export type CheckoutStartResponse =
  * and is being returned in full. An older app reads `seat_lost` as not paid.
  */
 export type CheckoutSyncResponse =
-  | { status: 'paid'; enrollmentId: string; courseSlug: string; classId?: string }
-  | { status: 'seat_lost'; classId: string; courseSlug: string }
+  | { status: 'paid'; enrollmentId: string; courseSlug: string; classId?: undefined }
+  | { status: 'paid'; enrollmentId: string; classId: string }
+  | { status: 'seat_lost'; classId: string }
   | { status: 'pending' | 'expired' }

@@ -8,12 +8,12 @@ import {
   type MoneyBreakdown,
   type ReconciliationView,
 } from '@elevate/core'
-import { schema as s } from '@elevate/db'
-import { inArray, sql } from 'drizzle-orm'
+import type { schema as s } from '@elevate/db'
 import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
 import { disputeLost, feeReturned, type LedgerAmounts, paymentShare } from '../lib/share'
 import type { ProfileActor } from '../middleware/auth'
+import { groupsWithVersions } from './course-versions'
 import { PayoutsService } from './payouts.service'
 
 /** A payment with the ledger rows its share is worked out from. */
@@ -73,12 +73,7 @@ export function byMonth(rows: PaymentRow[], now: Date): EarningsMonth[] {
   return [...months.values()]
 }
 
-/**
- * Earnings are derived from stored Stripe events (payments + refunds), never settled separately.
- *
- * Every query here selects payments by payout account, not by profile or by course ownership:
- * earnings follow the account that was paid.
- */
+const LISTED_CLASS = { id: true, name: true, status: true, timeZone: true } as const
 const LISTED = {
   id: true,
   title: true,
@@ -88,6 +83,12 @@ const LISTED = {
   versionGroupId: true,
 } as const
 
+/**
+ * Earnings are derived from stored Stripe events (payments + refunds), never settled separately.
+ *
+ * Every query here selects payments by payout account, not by profile or by course ownership:
+ * earnings follow the account that was paid.
+ */
 export class EarningsService {
   constructor(private readonly deps: Deps) {}
 
@@ -123,23 +124,42 @@ export class EarningsService {
           with: {
             ...LEDGER,
             course: { columns: LISTED },
+            class: { columns: LISTED_CLASS },
             user: { columns: { email: true } },
           },
         })
       : []
     const byCourse = new Map<string, typeof rows>()
-    for (const row of rows) byCourse.set(row.courseId, [...(byCourse.get(row.courseId) ?? []), row])
+    const byClass = new Map<string, typeof rows>()
+    for (const row of rows) {
+      // A payment is for a course or for a class, never for both (ADR 027).
+      const [group, id] = row.classId ? [byClass, row.classId] : [byCourse, row.courseId as string]
+      group.set(id, [...(group.get(id) ?? []), row])
+    }
 
     // The per-course figures come from the account's payments. The profile's own courses that
     // have not sold yet are listed too, with zeros, so the page shows every course as before.
-    const listed = new Map(rows.map((row) => [row.courseId, row.course]))
+    const listed = new Map(rows.flatMap((row) => (row.course ? [[row.course.id, row.course]] : [])))
     const ownCourses = await db.query.courses.findMany({
       where: { profileId: actor.profileId },
       columns: LISTED,
     })
     for (const course of ownCourses) if (!listed.has(course.id)) listed.set(course.id, course)
 
-    const several = await this.withVersions([...listed.values()].map((c) => c.versionGroupId))
+    const classesSold = new Map(
+      rows.flatMap((row) => (row.class ? [[row.class.id, row.class]] : [])),
+    )
+    const ownClasses = await db.query.classes.findMany({
+      where: { profileId: actor.profileId, status: 'published' },
+      columns: LISTED_CLASS,
+    })
+    for (const cls of ownClasses) if (!classesSold.has(cls.id)) classesSold.set(cls.id, cls)
+    const starts = await this.firstStarts([...classesSold.keys()])
+
+    const several = await groupsWithVersions(
+      db,
+      [...listed.values()].map((c) => c.versionGroupId),
+    )
     const courses = [...listed.values()]
       .map((c) => ({
         ...breakdown(byCourse.get(c.id) ?? []),
@@ -154,9 +174,20 @@ export class EarningsService {
       totals: breakdown(rows),
       months: byMonth(rows, this.deps.now()),
       courses,
+      classes: [...classesSold.values()]
+        .map((c) => ({
+          ...breakdown(byClass.get(c.id) ?? []),
+          classId: c.id,
+          name: c.name,
+          status: c.status,
+          startsAt: starts.get(c.id)?.toISOString() ?? null,
+          timeZone: c.timeZone,
+        }))
+        .sort((a, b) => b.netCents - a.netCents || a.name.localeCompare(b.name)),
       recent: rows.slice(0, 20).map((p) => ({
         paymentId: p.id,
-        courseTitle: p.course.title,
+        title: (p.class?.name ?? p.course?.title) as string,
+        kind: p.class ? 'class' : 'course',
         learner: maskEmail(p.user.email),
         amountCents: p.amountCents,
         netCents: netOf(p),
@@ -174,16 +205,16 @@ export class EarningsService {
     }
   }
 
-  /** Those of the courses that have more than one major version (ADR 023). */
-  private async withVersions(groupIds: string[]): Promise<Set<string>> {
-    if (groupIds.length === 0) return new Set()
-    const rows = await this.deps.db
-      .select({ id: s.courses.versionGroupId })
-      .from(s.courses)
-      .where(inArray(s.courses.versionGroupId, groupIds))
-      .groupBy(s.courses.versionGroupId)
-      .having(sql`count(*) > 1`)
-    return new Set(rows.map((r) => r.id))
+  /** When each class starts, for those that have a date. */
+  private async firstStarts(classIds: string[]): Promise<Map<string, Date>> {
+    if (classIds.length === 0) return new Map()
+    const rows = await this.deps.db.query.classBlocks.findMany({
+      where: { classId: { in: classIds }, startsAt: { isNotNull: true } },
+      columns: { classId: true, startsAt: true },
+      orderBy: { startsAt: 'desc' },
+    })
+    // The earliest of a class is the last one written to its key.
+    return new Map(rows.flatMap((b) => (b.startsAt ? [[b.classId, b.startsAt] as const] : [])))
   }
 
   async forCourse(actor: ProfileActor, courseId: string): Promise<CourseEarningsView> {
@@ -223,7 +254,7 @@ export class EarningsService {
         title: course.title,
         slug: course.slug,
         status: course.status,
-        major: (await this.withVersions([course.versionGroupId])).size ? course.major : null,
+        major: (await groupsWithVersions(db, [course.versionGroupId])).size ? course.major : null,
         priceCents: course.priceCents,
       },
       payments: rows.map((p) => ({

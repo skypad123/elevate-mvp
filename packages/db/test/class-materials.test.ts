@@ -23,9 +23,9 @@ type ClassTable = 'class_blocks' | 'class_plan_lessons' | 'class_files' | 'class
 async function addClass(blocks: number): Promise<{ classId: string; blockIds: string[] }> {
   const classId = randomUUID()
   await client.query(
-    `insert into classes (id, profile_id, course_id, name, delivery, instructor_user_id, seats)
-     values ($1, $2, $3, 'Class', 'remote', $4, 10)`,
-    [classId, ids.profile, ids.course, ids.user],
+    `insert into classes (id, profile_id, name, category, price_cents, delivery, instructor_user_id, seats)
+     values ($1, $2, 'Class', 'x', 5000, 'remote', $3, 10)`,
+    [classId, ids.profile, ids.user],
   )
   const blockIds: string[] = []
   for (let i = 0; i < blocks; i++) {
@@ -78,9 +78,9 @@ async function file(classId: string, assetId: string, blockId: string | null): P
 
 async function addSeat(classId: string): Promise<string> {
   const { rows } = await client.query<{ id: string }>(
-    `insert into enrollments (user_id, course_id, class_id, status) values ($1, $2, $3, 'active')
+    `insert into enrollments (user_id, class_id, status) values ($1, $2, 'active')
      returning id`,
-    [ids.user, ids.course, classId],
+    [ids.user, classId],
   )
   return (rows[0] as { id: string }).id
 }

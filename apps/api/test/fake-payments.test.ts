@@ -21,9 +21,8 @@ async function paidSeat(method: 'card' | 'paynow' = 'card') {
     enrollmentId: `enr_${fake.sessions.size + 1}`,
     payoutAccountId: 'pa_1',
     profileId: 'prof_1',
-    courseTitle: 'A course',
-    productName: 'A course: Saturday class',
-    courseImageUrl: null,
+    productName: 'Saturday class',
+    imageUrl: null,
     amountCents: A,
     currency: 'sgd',
     applicationFeeCents: FEE,
@@ -86,7 +85,7 @@ describe('the fake on the S$500 example', () => {
     })
     expect(fake.sessions.get(seat.sessionId)).toMatchObject({
       allowedPaymentMethods: ['card', 'paynow'],
-      productName: 'A course: Saturday class',
+      productName: 'Saturday class',
       hideLink: true,
     })
   })
@@ -283,8 +282,8 @@ describe('what the fake refuses', () => {
       enrollmentId: 'enr_card',
       payoutAccountId: 'pa_1',
       profileId: 'prof_1',
-      courseTitle: 'A course',
-      courseImageUrl: null,
+      productName: 'A class',
+      imageUrl: null,
       amountCents: A,
       currency: 'sgd',
       applicationFeeCents: FEE,
@@ -335,8 +334,8 @@ describe('test drivers', () => {
       enrollmentId: 'enr_late',
       payoutAccountId: 'pa_1',
       profileId: 'prof_1',
-      courseTitle: 'A course',
-      courseImageUrl: null,
+      productName: 'A class',
+      imageUrl: null,
       amountCents: A,
       currency: 'sgd',
       applicationFeeCents: FEE,

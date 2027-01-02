@@ -211,8 +211,9 @@ export type TransactionSummary = {
   applicationFeeCents: number
   teacherNetCents: number
   learnerEmail: string
-  courseTitle: string
-  courseSlug: string
+  /** The course or the class that was sold, and which of the two it is. */
+  title: string
+  kind: 'course' | 'class'
   profileId: string
   profileName: string
   payoutAccountId: string

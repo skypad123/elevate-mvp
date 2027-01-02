@@ -108,8 +108,8 @@ export class StripePaymentsProvider implements PaymentsProvider {
             currency: input.currency,
             unit_amount: input.amountCents,
             product_data: {
-              name: input.productName ?? input.courseTitle,
-              ...(input.courseImageUrl ? { images: [input.courseImageUrl] } : {}),
+              name: input.productName,
+              ...(input.imageUrl ? { images: [input.imageUrl] } : {}),
             },
           },
         },

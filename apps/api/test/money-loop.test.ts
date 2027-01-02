@@ -280,7 +280,7 @@ describe('money loop', () => {
     expect(verify.status).toBe(200)
     expect(verify.body).toMatchObject({
       valid: true,
-      courseUrl: expect.stringMatching(
+      pageUrl: expect.stringMatching(
         new RegExp(`^http://[a-z0-9-]+\\.learner\\.test/course/${courseSlug}$`),
       ),
     })

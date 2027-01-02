@@ -87,7 +87,7 @@ export function fitClassLine(
 /** The footer sentence: S32's for a class certificate, today's for a self-paced one. */
 export function certificateFooter(hasClass: boolean): string {
   return hasClass
-    ? 'Recorded as present at every session of this class, and completed the lessons it covers. Single tier, no scheme claim attached.'
+    ? 'Recorded as present at every session of this class, and completed any lessons it covers. Single tier, no scheme claim attached.'
     : 'Elevate verifies completion of self-directed online courses. Single tier, no scheme claim attached.'
 }
 
@@ -285,7 +285,10 @@ export async function renderCertificatePdf(
   })
   if (input.class) {
     // The class line, in the picked font as the "taught by" line is; the issue date moves down.
-    const picked = await chain.pick(input.class.name, text)
+    // A certificate that is for the class itself has its name above already: the line is then only
+    // its dates (ADR 027). One issued before that names the course above, and the class here.
+    const own = input.class.name === input.courseTitle
+    const picked = await chain.pick(own ? '' : input.class.name, text)
     const fit = fitClassLine(
       picked.text,
       classDatesLabel(input.class),

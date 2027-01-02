@@ -60,6 +60,7 @@ import {
   teachingName,
   teachingNameColumns,
 } from '../lib/account-settings'
+import { type Dated, datedOnly, isDated } from '../lib/class-blocks'
 import { codesFor, matchCode, periodStartMs, qrSvg } from '../lib/class-code'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
@@ -73,6 +74,7 @@ import {
   isAssignedInstructor,
   toFacts,
 } from './classes.service'
+import { MediaService } from './media.service'
 import { SeatsService } from './seats.service'
 import { profileSiteUrl, type Site } from './sites.service'
 
@@ -90,16 +92,21 @@ export const NO_ATTENDANCE: MoneyAttendance = { counted: false, openMarkUntil: n
 const LEARNER_CLASS_WITH = {
   class: {
     with: {
-      course: { columns: { title: true } },
+      thumbnail: { columns: { storageKey: true, status: true } },
       blocks: { orderBy: { position: 'asc' } },
     },
   },
   attendanceEvents: { orderBy: { createdAt: 'asc' } },
 } as const
 
+type DatedBlockRow = ClassBlockRow & Dated
+
 /** A class seat with `LEARNER_CLASS_WITH` loaded, and its class present. */
 type LearnerSeatRow = EnrollmentRow & {
-  class: ClassRow & { course: { title: string }; blocks: ClassBlockRow[] }
+  class: ClassRow & {
+    thumbnail: Pick<typeof s.mediaAssets.$inferSelect, 'storageKey' | 'status'> | null
+    blocks: ClassBlockRow[]
+  }
   attendanceEvents: AttendanceEventRow[]
 }
 
@@ -150,9 +157,11 @@ function roleOf(actor: ProfileActor): AttendanceActorRole {
  */
 export class AttendanceService {
   private readonly classes: ClassesService
+  private readonly media: MediaService
 
   constructor(private readonly deps: Deps) {
     this.classes = new ClassesService(deps)
+    this.media = new MediaService(deps)
   }
 
   // ── learner ──────────────────────────────────────────────────────────────
@@ -167,7 +176,7 @@ export class AttendanceService {
       where: { id: blockId },
       with: { class: true },
     })
-    if (!block) throw errors.notFound('Class')
+    if (!block || !isDated(block)) throw errors.notFound('Class')
     const enrollment = await db.query.enrollments.findFirst({
       where: { userId: user.id, classId: block.classId, status: 'active' },
     })
@@ -196,6 +205,7 @@ export class AttendanceService {
       blockId: block.id,
       enrollmentId: enrollment.id,
       className: classRow.name,
+      sessionName: block.name,
       startsAt: block.startsAt.toISOString(),
       endsAt: block.endsAt.toISOString(),
       timeZone: classRow.timeZone,
@@ -417,7 +427,7 @@ export class AttendanceService {
       where: {
         userId: user.id,
         classId: { isNotNull: true },
-        course: { profileId: site.profileId },
+        class: { profileId: site.profileId },
         status: { in: ['active', 'refunded', 'cancelled'] },
       },
       orderBy: { createdAt: 'desc' },
@@ -480,17 +490,18 @@ export class AttendanceService {
     seats: SeatsService,
   ): Promise<LearnerClass> {
     const c = enrollment.class
+    const sessions = datedOnly(c.blocks)
     return {
       enrollmentId: enrollment.id,
       class: {
         id: c.id,
         name: c.name,
-        courseTitle: c.course.title,
+        thumbnailUrl: await this.media.publicUrl(c.thumbnail),
         delivery: c.delivery,
         venueAddress: c.venueAddress,
         timeZone: c.timeZone,
       },
-      blocks: c.blocks.map((block) => {
+      blocks: sessions.map((block) => {
         const events = enrollment.attendanceEvents
           .filter((e) => e.blockId === block.id)
           .sort(byTime)
@@ -501,6 +512,7 @@ export class AttendanceService {
           : undefined
         return {
           id: block.id,
+          name: block.name,
           startsAt: block.startsAt.toISOString(),
           endsAt: block.endsAt.toISOString(),
           checkInOpen: checkInWindowStatus(block, now) === 'open',
@@ -518,7 +530,7 @@ export class AttendanceService {
       seat: await seats.learnerSeat({
         enrollment,
         classRow: c,
-        blocks: c.blocks,
+        blocks: sessions,
         events: enrollment.attendanceEvents,
       }),
     }
@@ -639,11 +651,12 @@ export class AttendanceService {
 
   // ── Teach: the roster ────────────────────────────────────────────────────
 
-  private async blockOf(classRow: ClassRow, blockId: string): Promise<ClassBlockRow> {
+  private async blockOf(classRow: ClassRow, blockId: string): Promise<DatedBlockRow> {
     const block = await this.deps.db.query.classBlocks.findFirst({
       where: { id: blockId, classId: classRow.id },
     })
     if (!block) throw errors.notFound('Block')
+    if (!isDated(block)) throw errors.conflict('session_undated', 'Give this session a date first')
     return block
   }
 
@@ -656,7 +669,7 @@ export class AttendanceService {
   }
 
   /** Each active class learner's row for one block. Never coordinates. */
-  private async rosterRows(classRow: ClassRow, block: ClassBlockRow) {
+  private async rosterRows(classRow: ClassRow, block: DatedBlockRow) {
     const { db } = this.deps
     const now = this.deps.now()
     const [enrollments, events] = await Promise.all([
@@ -710,7 +723,7 @@ export class AttendanceService {
     }
   }
 
-  private async rosterView(classRow: ClassRow, block: ClassBlockRow): Promise<RosterView> {
+  private async rosterView(classRow: ClassRow, block: DatedBlockRow): Promise<RosterView> {
     const { rows, frozen } = await this.rosterRows(classRow, block)
     return {
       block: blockView(block, frozen, !rows.some((r) => r.events.length > 0)),
@@ -894,7 +907,7 @@ export class AttendanceService {
   private correctionBase(
     actor: ProfileActor,
     classRow: ClassRow,
-    block: ClassBlockRow,
+    block: DatedBlockRow,
     enrollment: EnrollmentRow,
     requestId: string,
     now: Date,
@@ -1019,7 +1032,9 @@ export class AttendanceService {
 
   // ── Support: read only ───────────────────────────────────────────────────
 
-  /** Classes whose name, profile name or a learner's address contains the query. */
+  /**
+   * Classes whose name, organisation, linked course or a learner's address contains the query.
+   */
   async supportSearch(query: SupportClassSearch): Promise<SupportClassSummary[]> {
     const { db } = this.deps
     const like = `%${query.q.replace(/[%_\\]/g, '\\$&')}%`
@@ -1031,6 +1046,13 @@ export class AttendanceService {
         or(
           ilike(s.classes.name, like),
           ilike(s.profiles.displayName, like),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(s.classCourses)
+              .innerJoin(s.courses, eq(s.courses.id, s.classCourses.courseId))
+              .where(and(eq(s.classCourses.classId, s.classes.id), ilike(s.courses.title, like))),
+          ),
           exists(
             db
               .select({ one: sql`1` })

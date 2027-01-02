@@ -338,7 +338,9 @@ const ROUTES: Route[] = [
     capability: 'class.manage',
     path: () => '/classes',
     body: (f) => ({
-      courseId: f.courseId,
+      courseIds: [f.courseId],
+      category: 'design',
+      priceCents: 5000,
       name: 'A class made by the table',
       delivery: 'remote',
       seats: 10,
@@ -365,6 +367,27 @@ const ROUTES: Route[] = [
     pattern: 'classes/:id/publish',
     capability: 'class.manage',
     path: (f) => `/classes/${f.classId}/publish`,
+  },
+  {
+    method: 'POST',
+    pattern: 'classes/:id/hold',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/hold`,
+  },
+  {
+    // Which puts it back as the routes after it expect it.
+    method: 'POST',
+    pattern: 'classes/:id/resume',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/resume`,
+  },
+  {
+    // The course it is linked to already, so nothing changes.
+    method: 'PUT',
+    pattern: 'classes/:id/courses',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/courses`,
+    body: (f) => ({ courseIds: [f.courseId] }),
   },
   {
     // The instructor it already has, so nothing changes.
@@ -894,6 +917,9 @@ const CLASS_MANAGE_ROUTES = [
   'POST classes',
   'PATCH classes/:id',
   'POST classes/:id/publish',
+  'POST classes/:id/hold',
+  'POST classes/:id/resume',
+  'PUT classes/:id/courses',
   'PUT classes/:id/instructor',
   'DELETE classes/:id',
   'GET classes/:id/learners/:enrollmentId/move-targets',

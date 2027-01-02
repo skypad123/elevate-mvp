@@ -27,6 +27,7 @@ export class FilesService {
     return or(
       usedInCourses(db),
       exists(db.select(one).from(s.classFiles).where(eq(s.classFiles.mediaAssetId, id))),
+      exists(db.select(one).from(s.classes).where(eq(s.classes.thumbnailMediaId, id))),
       exists(
         db
           .select(one)

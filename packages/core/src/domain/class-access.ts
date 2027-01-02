@@ -1,7 +1,6 @@
 /**
  * Class materials (docs/designs/scheduled-classes-materials.md): what is open to a class seat,
- * when a class has ended, the minimum plan of a published class, and when a seat has earned its
- * class certificate. The API, the certificates task, both portals and the learner app read these
+ * when a class has ended, and when a seat has earned its class certificate. The API, the certificates task, both portals and the learner app read these
  * rules, so they agree on one definition.
  *
  * Every function is pure and takes `now` from the caller; no function reads a clock.
@@ -62,6 +61,9 @@ export const CLASS_MATERIALS_AUDIT_ACTIONS = [
   'class.details_changed',
   'class.block_removed',
   'class.plan_lesson_deleted',
+  'class.courses_changed',
+  'class.held',
+  'class.resumed',
 ] as const
 export type ClassMaterialsAuditAction = (typeof CLASS_MATERIALS_AUDIT_ACTIONS)[number]
 
@@ -99,7 +101,7 @@ export type ClassAccessInput = {
     /** `class_files` rows, in position order. */
     files: readonly { id: string; blockId: string | null }[]
   }
-  /** From `live_lessons`, in course order. */
+  /** From `live_lessons`, by linked course, each in course order. */
   liveLessonIds: readonly string[]
   now: Instant
 }
@@ -112,7 +114,7 @@ export type ClassAccessSet = {
   open: boolean
   /** Null when open. */
   reason: ClassClosedReason | null
-  /** Planned live lessons, in course order. */
+  /** Planned live lessons, in the order of `liveLessonIds`. */
   lessonIds: string[]
   /** In `plan.files` order. */
   fileIds: string[]
@@ -176,7 +178,7 @@ function blocksByStart(blocks: ClassAccessInput['blocks']) {
   })
 }
 
-// ── Ended and the minimum ───────────────────────────────────────────────────
+// ── Ended ───────────────────────────────────────────────────────────────────
 
 /**
  * True when there is a block and the latest `endsAt` is at or before `now`. The specification's
@@ -187,18 +189,6 @@ export function classEnded(blocks: readonly { endsAt: Instant }[], now: Instant)
   if (blocks.length === 0) return false
   const lastEnd = Math.max(...blocks.map((b) => toMillis(b.endsAt)))
   return lastEnd <= toMillis(now)
-}
-
-/**
- * The minimum of a published class (D19): at least one row in a block (not "before the class")
- * whose lesson is live. Files are not an input (S44).
- */
-export function planMeetsMinimum(
-  planLessons: readonly { lessonId: string; blockId: string | null }[],
-  liveLessonIds: readonly string[],
-): boolean {
-  const live = new Set(liveLessonIds)
-  return planLessons.some((row) => row.blockId !== null && live.has(row.lessonId))
 }
 
 // ── What is open ────────────────────────────────────────────────────────────
@@ -299,7 +289,8 @@ function uncountedReason(
 /**
  * Whether a seat has earned its class certificate, and every need that is left. The learner is
  * counted in every block that has ended (`countedInBlock`), the class has ended and was not
- * cancelled, the seat is active, and the planned lessons are complete (`seat.completedAt`). The
+ * cancelled, the seat is active, and the planned lessons are complete (`seat.completedAt`). A class
+ * that plans no live lesson asks for none, so attendance alone earns its certificate (ADR 027). The
  * function reads the blocks it is given and nothing else about the schedule, so removing a block
  * changes its answer (D12).
  */
@@ -309,6 +300,8 @@ export function classCertificateEarned(input: ClassAccessInput): ClassCertificat
     .filter((b) => toMillis(b.endsAt) <= now && !countedInBlock(b.events, input.now))
     .map((b) => ({ blockId: b.id, reason: uncountedReason(b.events, input.now) }))
 
+  const live = new Set(input.liveLessonIds)
+  const plansLessons = input.plan.lessons.some((row) => live.has(row.lessonId))
   const applies: Record<ClassCertificateNeed, boolean> = {
     seat_inactive: input.seat.status !== 'active',
     class_cancelled: readsCancelled(input),
@@ -316,7 +309,7 @@ export function classCertificateEarned(input: ClassAccessInput): ClassCertificat
       (input.class.status !== 'published' && input.class.status !== 'cancelled') ||
       !classEnded(input.blocks, input.now),
     attendance: uncountedBlocks.length > 0,
-    lessons: input.seat.completedAt == null,
+    lessons: input.seat.completedAt == null && plansLessons,
   }
   const needs = CLASS_CERTIFICATE_NEEDS.filter((need) => applies[need])
   return { earned: needs.length === 0, needs, uncountedBlocks }

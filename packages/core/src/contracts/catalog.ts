@@ -77,9 +77,9 @@ export type CoursePublicView = {
     status: 'pending_payment' | 'active' | 'refunded' | 'cancelled'
     completedAt: string | null
   } | null
-  /** The classes of this course that are on sale. */
+  /** The classes linked to this course, in any of its versions, that are on sale. */
   classes: ClassForSale[]
-  /** The signed-in learner's seats in classes of this course; beside `viewer`, not in it. */
+  /** The signed-in learner's seats in classes linked to this course; beside `viewer`, not in it. */
   viewerClassSeats: ViewerClassSeat[]
 }
 

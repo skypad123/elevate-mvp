@@ -19,7 +19,6 @@ import {
   type LocationStatus,
   MAX_CLASS_FILES,
   MAX_REMOVAL_REASON,
-  planMeetsMinimum,
   type RefusalReason,
 } from '../src'
 
@@ -163,6 +162,9 @@ describe('lists, guard and constants', () => {
       'class.details_changed',
       'class.block_removed',
       'class.plan_lesson_deleted',
+      'class.courses_changed',
+      'class.held',
+      'class.resumed',
     ])
   })
 
@@ -208,28 +210,6 @@ describe('classEnded', () => {
       expect(classEnded([{ endsAt: ENDED.toISOString() }], now.toISOString())).toBe(expected)
       expect(classEnded([{ endsAt: ENDED.getTime() }], now.getTime())).toBe(expected)
     }
-  })
-})
-
-// ── planMeetsMinimum ────────────────────────────────────────────────────────
-
-describe('planMeetsMinimum', () => {
-  const live = ['l1', 'l2']
-
-  it('is false for an empty plan', () => {
-    expect(planMeetsMinimum([], live)).toBe(false)
-  })
-
-  it('is false with rows in "before the class" only', () => {
-    expect(planMeetsMinimum([{ lessonId: 'l1', blockId: null }], live)).toBe(false)
-  })
-
-  it('is true with one live lesson in a block', () => {
-    expect(planMeetsMinimum([{ lessonId: 'l2', blockId: 'b1' }], live)).toBe(true)
-  })
-
-  it('is false when the lesson in a block is not live', () => {
-    expect(planMeetsMinimum([{ lessonId: 'l9', blockId: 'b1' }], live)).toBe(false)
   })
 })
 
@@ -533,6 +513,17 @@ describe('classCertificateEarned', () => {
       expect(status.needs, need).toEqual([need])
       expect(status.earned).toBe(false)
     }
+  })
+
+  it('asks only for attendance of a class that plans no live lesson (ADR 027)', () => {
+    const seat = { status: 'active', completedAt: null }
+    const none = { lessons: [], files: [] }
+    expect(classCertificateEarned(attended({ seat, plan: none })).earned).toBe(true)
+    // A planned lesson that is not live is no lesson of the class.
+    expect(classCertificateEarned(attended({ seat, liveLessonIds: [] })).earned).toBe(true)
+    expect(
+      classCertificateEarned(attended({ seat, plan: none, blocks: blocks([], b2CheckIn()) })).needs,
+    ).toEqual(['attendance'])
   })
 
   it('has not ended with no blocks, and lists no uncounted block', () => {

@@ -25,12 +25,14 @@ import {
   type OverturnReasonCode,
   type RefusalReason,
 } from '../domain/attendance'
+import { courseCategorySchema } from '../domain/categories'
 import { MAX_REMOVAL_REASON } from '../domain/class-access'
 import { LINK_CODE_LENGTH, normaliseTypedCode, TYPED_CODE_LENGTH } from '../domain/class-code'
 import type { NotOnSaleReason } from '../domain/class-sales'
 import { isValidZonedDateTime, MAX_BLOCKS } from '../domain/class-time'
 import type { LearnerSeat } from './class-sales'
 import { uuidSchema } from './common'
+import type { CourseStatus } from './teach'
 
 // ── Requests ────────────────────────────────────────────────────────────────
 
@@ -39,25 +41,92 @@ export type ClassDelivery = z.infer<typeof classDeliverySchema>
 export const classStatusSchema = z.enum(['draft', 'published', 'cancelled'])
 export type ClassStatus = z.infer<typeof classStatusSchema>
 
-/** One block as the Teach form sends it: a wall-clock date and times in the class's time zone. */
+/** What stops a draft class being published, in the order the API reports it (ADR 027). */
+export const CLASS_PUBLISH_PROBLEMS = [
+  'price_missing',
+  'no_blocks',
+  'session_undated',
+  'block_ended',
+  'instructor_not_member',
+  'venue_address_missing',
+] as const
+export type ClassPublishProblem = (typeof CLASS_PUBLISH_PROBLEMS)[number]
+
+/** The longest name of a session. */
+export const MAX_SESSION_NAME = 80
+/** The longest planned session: a whole day. */
+export const MAX_SESSION_MINUTES = 24 * 60
+
+export const sessionNameSchema = z.string().trim().max(MAX_SESSION_NAME)
+export const sessionMinutesSchema = z.number().int().min(5).max(MAX_SESSION_MINUTES)
+
+/**
+ * One session as the Teach form sends it: a wall-clock date and times in the class's time zone, or
+ * none of the three for a session that has no date yet, which only a draft may have. On a session
+ * that is there already, a name or a length left out stays as it is; an empty name clears it.
+ */
 export const classBlockInputSchema = z
   .object({
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD'),
-    startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Use HH:mm'),
-    endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Use HH:mm'),
+    name: sessionNameSchema.nullish(),
+    durationMinutes: sessionMinutesSchema.nullish(),
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+      .nullish(),
+    startTime: z
+      .string()
+      .regex(/^\d{2}:\d{2}$/, 'Use HH:mm')
+      .nullish(),
+    endTime: z
+      .string()
+      .regex(/^\d{2}:\d{2}$/, 'Use HH:mm')
+      .nullish(),
   })
   .superRefine((block, ctx) => {
+    const given = [block.date, block.startTime, block.endTime].filter((value) => value != null)
+    if (given.length === 0) return
+    if (given.length < 3) {
+      for (const key of ['date', 'startTime', 'endTime'] as const)
+        if (block[key] == null)
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Give the date, the start and the end, or none of them',
+          })
+      return
+    }
     for (const key of ['startTime', 'endTime'] as const) {
-      if (!isValidZonedDateTime({ date: block.date, time: block[key] })) {
+      if (!isValidZonedDateTime({ date: block.date ?? '', time: block[key] ?? '' })) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'Not a real date and time' })
       }
     }
   })
 export type ClassBlockInput = z.infer<typeof classBlockInputSchema>
 
-const classFields = {
-  courseId: uuidSchema,
+/** The longest description of a class or a class template. */
+export const MAX_CLASS_DESCRIPTION = 4000
+/** The most courses a class or a class template links to. */
+export const MAX_CLASS_COURSES = 20
+
+/** What a class and a class template both have, whatever else each needs. */
+export const classAboutFields = {
   name: z.string().trim().min(1).max(120),
+  /** Plain text; an empty one clears it. */
+  description: z.string().trim().max(MAX_CLASS_DESCRIPTION).nullish(),
+  category: courseCategorySchema,
+  thumbnailMediaId: uuidSchema.nullish(),
+  /** What a seat costs. Publishing a class asks for at least the least that can be charged. */
+  priceCents: z.number().int().min(0).max(10_000_00),
+}
+
+/** The courses a class is linked to, in the order they are shown; none is as good as several. */
+export const classCourseIdsSchema = z
+  .array(uuidSchema)
+  .max(MAX_CLASS_COURSES)
+  .refine((ids) => new Set(ids).size === ids.length, { message: 'A course is listed twice' })
+
+const classFields = {
+  ...classAboutFields,
   delivery: classDeliverySchema,
   venueAddress: z.string().trim().max(300).optional(),
   seats: z.number().int().min(1).max(500),
@@ -67,9 +136,10 @@ const classFields = {
 /** No `timeZone`: the API sets it. */
 export const createClassSchema = z.object({
   ...classFields,
+  courseIds: classCourseIdsSchema.default([]),
   blocks: z.array(classBlockInputSchema).min(1).max(MAX_BLOCKS),
 })
-export type CreateClass = z.infer<typeof createClassSchema>
+export type CreateClass = z.input<typeof createClassSchema>
 
 /**
  * A block with an `id` changes that block; one without is new; a block left out is removed.
@@ -87,6 +157,10 @@ export const updateClassSchema = z
   })
   .partial()
 export type UpdateClass = z.infer<typeof updateClassSchema>
+
+/** `PUT classes/:id/courses`: every course the class is to be linked to. */
+export const setClassCoursesSchema = z.object({ courseIds: classCourseIdsSchema })
+export type SetClassCourses = z.infer<typeof setClassCoursesSchema>
 
 export const setInstructorSchema = z.object({ userId: uuidSchema })
 export type SetInstructor = z.infer<typeof setInstructorSchema>
@@ -194,9 +268,12 @@ export type CheckInMix = {
   notArrived: number
 }
 
+/** A session with its date. Learners and the roster only ever meet one of these. */
 export type ClassBlockView = {
   id: string
   position: number
+  /** Null when it has none of its own, and then reads as "Session 1". */
+  name: string | null
   startsAt: string
   endsAt: string
   /** A check-in or manual mark exists, so the block's times can no longer change. */
@@ -207,14 +284,55 @@ export type ClassBlockView = {
   checkInClosesAt: string
 }
 
+/** A session of a class on the class's own page, where a draft's may have no date yet. */
+export type ClassSessionView = Omit<
+  ClassBlockView,
+  'startsAt' | 'endsAt' | 'checkInOpensAt' | 'checkInClosesAt'
+> & {
+  durationMinutes: number | null
+  /** These four are null together. */
+  startsAt: string | null
+  endsAt: string | null
+  checkInOpensAt: string | null
+  checkInClosesAt: string | null
+}
+
+/** A course that a class is linked to. */
+export type ClassCourseRef = {
+  id: string
+  title: string
+  slug: string
+  status: CourseStatus
+  /** The major version, when the course has more than one; else null. */
+  major: number | null
+}
+
+/** A linked course on the class's own page, and how much of it the class uses. */
+export type ClassCourseLink = ClassCourseRef & {
+  /** Its live lessons, and how many of them are in the class's plan. */
+  lessons: number
+  planned: number
+  /** Someone has a seat and one of its lessons is in the plan, so the course stays linked. */
+  locked: boolean
+}
+
 /** `GET classes`. */
 export type ClassSummary = {
   id: string
   name: string
-  courseId: string
-  courseTitle: string
+  category: string
+  thumbnailUrl: string | null
+  priceCents: number
+  courses: ClassCourseRef[]
   delivery: ClassDelivery
+  venueAddress: string | null
   status: ClassStatus
+  /** Published, and taking no new learners (ADR 027). */
+  onHold: boolean
+  /** Why learners cannot buy a seat now, or null when the class is on sale. */
+  notOnSaleReason: NotOnSaleReason | null
+  /** In order. A draft's may have no date yet. */
+  sessions: { id: string; name: string | null; startsAt: string | null; endsAt: string | null }[]
   seats: number
   timeZone: string
   instructor: { userId: string; displayName: string }
@@ -224,8 +342,10 @@ export type ClassSummary = {
 }
 
 /** `GET classes/:id` and the answer to every class write. */
-export type ClassDetail = ClassSummary & {
-  venueAddress: string | null
+export type ClassDetail = Omit<ClassSummary, 'courses'> & {
+  description: string | null
+  thumbnailMediaId: string | null
+  courses: ClassCourseLink[]
   venue: {
     lat: number
     lng: number
@@ -235,10 +355,8 @@ export type ClassDetail = ClassSummary & {
   } | null
   publishedAt: string | null
   viewerIsInstructor: boolean
-  blocks: (ClassBlockView & { mix: CheckInMix })[]
+  blocks: (ClassSessionView & { mix: CheckInMix })[]
   mix: CheckInMix
-  /** Why learners cannot buy a seat now, or null when the class is on sale. */
-  notOnSaleReason: NotOnSaleReason | null
   cancelReason: string | null
   cancelledAt: string | null
   /** When the release job released the class's money; the profile can no longer cancel it. */
@@ -247,7 +365,7 @@ export type ClassDetail = ClassSummary & {
   seatsTaken: number
   /** The seats a block-time edit would give the right to withdraw in full. */
   seatsWithChangeRight: number
-  /** The live lessons in the class's plan, in any set; the live lessons of its course; its class files. */
+  /** The live lessons in the class's plan, in any set; those of its linked courses; its class files. */
   plan: { lessons: number; courseLessons: number; files: number }
   /** Joining details have been saved for the class. Never the link. */
   joiningDetailsSet: boolean
@@ -299,13 +417,14 @@ export type LearnerClass = {
   class: {
     id: string
     name: string
-    courseTitle: string
+    thumbnailUrl: string | null
     delivery: ClassDelivery
     venueAddress: string | null
     timeZone: string
   }
   blocks: {
     id: string
+    name: string | null
     startsAt: string
     endsAt: string
     checkInOpen: boolean
@@ -324,6 +443,7 @@ export type CheckInContext = {
   /** The learner's class enrollment, for the link back to their class screen. */
   enrollmentId: string
   className: string
+  sessionName: string | null
   startsAt: string
   endsAt: string
   timeZone: string

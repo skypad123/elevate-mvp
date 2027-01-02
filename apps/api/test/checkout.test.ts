@@ -791,8 +791,7 @@ describe('self-paced checkout beside class sales', () => {
     // the page Stripe is asked for: the Dashboard's payment methods, the Link button, the title
     expect(session?.allowedPaymentMethods).toBeUndefined()
     expect(session?.hideLink).toBeUndefined()
-    expect(session?.productName).toBeUndefined()
-    expect(session?.courseTitle).toBe(before?.title)
+    expect(session?.productName).toBe(before?.title)
     expect(session?.cancelUrl).toBe(
       'http://daniel-goh.learner.test/course/sourdough-from-scratch?checkout=cancelled',
     )

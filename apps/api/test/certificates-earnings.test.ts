@@ -119,7 +119,7 @@ describe('certificates', () => {
     expect(verify.body.valid).toBe(true)
     expect(verify.body.certificate.teacherName).toBe('Daniel Goh')
     expect(verify.body.certificate.class).toBeNull()
-    expect(verify.body.courseUrl).toMatch(
+    expect(verify.body.pageUrl).toMatch(
       /^http:\/\/[a-z0-9-]+\.learner\.test\/course\/sourdough-from-scratch$/,
     )
 
@@ -525,11 +525,13 @@ describe('class sales in earnings', () => {
       // the cancelled seat's debt counts at once
       debtCents: F,
     })
+    // each class has a line of its own, and the course it is linked to has earned nothing (ADR 027)
+    const lines = earnings.classes as (Parts & { netCents: number })[]
+    expect(lines).toHaveLength(2)
+    expect(lines.reduce((sum, line) => sum + line.netCents, 0)).toBe(partShare - F)
+    for (const line of lines) expect(added(line)).toBe(line.netCents)
     const perCourse = await t.api('GET', `${base}/earnings/courses/${sell.courseId}`, { token })
-    expect(perCourse.body.earnings.course.netCents).toBe(partShare - F)
-    expect(added(perCourse.body.earnings.course)).toBe(partShare - F)
-    for (const p of perCourse.body.earnings.payments)
-      expect(added({ ...p, grossCents: p.amountCents })).toBe(p.netCents)
+    expect(perCourse.body.earnings).toMatchObject({ course: { netCents: 0 }, payments: [] })
 
     const reconcile = await t.api('GET', `${base}/earnings/reconcile`, { token })
     expect(reconcile.body.reconciliation).toMatchObject({

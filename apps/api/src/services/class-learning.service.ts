@@ -25,6 +25,7 @@ import { AttendanceService } from './attendance.service'
 import { recordAudit, trackEvent } from './audit.service'
 import { CertificatesService } from './certificates.service'
 import { ClassAccessService, type EnrollmentRow, type SeatFacts } from './class-access.service'
+import { type LinkedCourse, linkedCourses, openCourses } from './class-courses'
 import { ClassJoiningService } from './class-joining.service'
 import {
   type ArtefactProgressRow,
@@ -57,7 +58,13 @@ type SeatRow = EnrollmentRow & {
 }
 
 /** A seat, what is open to it, its course graph over the planned lessons, and its options. */
-type LoadedSeat = { row: SeatRow; facts: SeatFacts; graph: LearnerGraph; seat: SeatOptions }
+type LoadedSeat = {
+  row: SeatRow
+  facts: SeatFacts
+  graph: LearnerGraph
+  seat: SeatOptions
+  courses: LinkedCourse[]
+}
 
 /**
  * A certificate row whose PDF or email is still owed (S45). A seat's certificate row is always a
@@ -133,22 +140,35 @@ export class ClassLearningService {
     })
     if (!row) throw errors.notFound('Class')
     const facts = await this.access.forSeat(enrollmentId, userId ? { userId } : {})
-    const course = await loadCourseGraph(this.deps, row.courseId)
-    if (!course) throw errors.notFound('Class')
+    const { classRow } = facts
+    const courses = (await linkedCourses(this.deps.db, [classRow.id])).get(classRow.id) ?? []
+    const graphs = await Promise.all(courses.map((c) => loadCourseGraph(this.deps, c.id)))
+    // One list over every linked course: a course's lessons come after those of the course before it.
+    let before = 0
+    const lessons = graphs.flatMap((course) => {
+      if (!course) return []
+      const moved = course.liveLessons.map((l) => ({ ...l, position: before + l.position }))
+      before = Math.max(before, ...moved.map((l) => l.position + 1))
+      return moved
+    })
     const planned = new Set(facts.access.plannedLessonIds)
     const graph: LearnerGraph = {
       id: row.id,
       userId: row.userId,
-      courseId: row.courseId,
       progress: row.progress,
       attempts: row.attempts,
-      course: { ...course, liveLessons: course.liveLessons.filter((l) => planned.has(l.id)) },
+      course: {
+        id: classRow.id,
+        slug: '',
+        title: classRow.name,
+        liveLessons: lessons.filter((l) => planned.has(l.id)),
+      },
     }
     const seat: SeatOptions = {
       classId: facts.classRow.id,
       closedLessonIds: new Set(facts.access.closedLessonIds),
     }
-    return { row, facts, graph, seat }
+    return { row, facts, graph, seat, courses }
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────
@@ -184,7 +204,7 @@ export class ClassLearningService {
     await trackEvent(this.deps, {
       userId: row.userId,
       name: ANALYTICS_EVENTS.courseCompleted,
-      properties: { courseId: row.courseId, classId: row.classId },
+      properties: { classId: row.classId },
     })
     await recordAudit(this.deps, {
       actorId: row.userId,
@@ -245,10 +265,14 @@ export class ClassLearningService {
   ): Promise<LessonContentView> {
     const loaded = await this.loadSeat(enrollmentId, user.id)
     this.requireActive(loaded)
-    const { index } = findLesson(loaded.graph, lessonId)
+    const { lesson, index } = findLesson(loaded.graph, lessonId)
     this.assertOpen(loaded, lessonId)
     const st = lessonStates(loaded.graph, loaded.seat)
-    return lessonContentView(this.media, loaded.graph, index, st, this.deps.now())
+    const view = await lessonContentView(this.media, loaded.graph, index, st, this.deps.now())
+    const course = loaded.courses.find((c) => c.id === lesson.courseId)
+    return course
+      ? { ...view, course: { id: course.id, slug: course.slug, title: course.title } }
+      : view
   }
 
   async updateProgress(
@@ -329,7 +353,7 @@ export class ClassLearningService {
     const base = await this.attendance.learnerClass(user, enrollmentId)
     if (!base) throw errors.notFound('Class')
     const loaded = await this.loadSeat(enrollmentId, user.id)
-    const { facts, graph, seat } = loaded
+    const { facts, graph, seat, courses } = loaded
     const st = lessonStates(graph, seat)
     const completedAt = await this.settleCompletion(loaded, st)
 
@@ -342,6 +366,10 @@ export class ClassLearningService {
 
     const joining = await this.joining.forLearner(facts.classRow, facts.access.seatActive)
 
+    const titles = new Map(courses.map((c) => [c.id, c.title]))
+    const courseTitles = new Map(
+      graph.course.liveLessons.map((l) => [l.id, titles.get(l.courseId) ?? '']),
+    )
     const views = new Map(lessonViews(graph, st, seat).map((v) => [v.id, v]))
     const lessonAccess = new Map(facts.access.lessons.map((l) => [l.lessonId, l]))
     const fileAccess = new Map(facts.access.files.map((f) => [f.fileId, f]))
@@ -353,7 +381,16 @@ export class ClassLearningService {
       lessons: set.lessonIds.flatMap((id) => {
         const view = views.get(id)
         const entry = lessonAccess.get(id)
-        return view && entry ? [{ ...view, open: entry.open, reason: entry.reason }] : []
+        return view && entry
+          ? [
+              {
+                ...view,
+                courseTitle: courseTitles.get(id) ?? '',
+                open: entry.open,
+                reason: entry.reason,
+              },
+            ]
+          : []
       }),
       files: set.fileIds.flatMap((id) => {
         const title = fileTitles.get(id)
@@ -368,7 +405,7 @@ export class ClassLearningService {
 
     return {
       ...base,
-      course: { id: graph.course.id, slug: graph.course.slug, title: graph.course.title },
+      courses: openCourses(courses),
       classStatus: facts.classRow.status,
       instructorName,
       joining,

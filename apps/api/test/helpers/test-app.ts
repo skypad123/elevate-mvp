@@ -90,13 +90,15 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       const held = await db.query.enrollments.findFirst({
         where: { stripeCheckoutSessionId: sessionId },
         columns: { courseId: true },
+        with: { class: { columns: { profileId: true } } },
       })
+      if (held?.class) return held.class.profileId
       const courseId = held?.courseId ?? payments.sessions.get(sessionId)?.metadata.courseId
       return courseId ? course({ id: courseId }) : null
     }
     if (!id) return null
     if (at.startsWith('/checkout/courses/')) return course({ id })
-    if (at.startsWith('/checkout/classes/')) {
+    if (at.startsWith('/checkout/classes/') || at.startsWith('/catalog/classes/')) {
       const found = await db.query.classes.findFirst({ where: { id } })
       return found?.profileId ?? null
     }
@@ -114,9 +116,13 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     if (at.startsWith('/me/')) {
       const found = await db.query.enrollments.findFirst({
         where: { id },
-        columns: { courseId: true },
+        columns: { id: true },
+        with: {
+          course: { columns: { profileId: true } },
+          class: { columns: { profileId: true } },
+        },
       })
-      return found ? course({ id: found.courseId }) : null
+      return (found?.class ?? found?.course)?.profileId ?? null
     }
     return null
   }
@@ -173,9 +179,12 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       const latest = await db.query.enrollments.findFirst({
         where: { userId: session.userId },
         orderBy: { createdAt: 'desc' },
-        with: { course: { columns: { profileId: true } } },
+        with: {
+          course: { columns: { profileId: true } },
+          class: { columns: { profileId: true } },
+        },
       })
-      profileId = latest?.course.profileId ?? null
+      profileId = (latest?.class ?? latest?.course)?.profileId ?? null
     }
     const profile = profileId
       ? await db.query.profiles.findFirst({
@@ -662,15 +671,16 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
    * unless told otherwise. Each block is given as offsets in milliseconds from the test clock.
    * Returns the class and block IDs, blocks in order.
    *
-   * Unless `plan: false`, a class with a block whose course has a live lesson plans the course's
-   * first live lesson in its first block, so it meets the minimum of a published class (D19) and
-   * can be sold. With `plan: false` the class has no plan row.
+   * It is linked to `courseId` and costs what that course does, unless told otherwise; with null it
+   * stands alone. Unless `plan: false`, the first live lesson of a linked course goes in its first
+   * block.
    */
   async function createClass(
     profileId: string,
-    courseId: string,
+    courseId: string | null,
     options: {
       name?: string
+      priceCents?: number
       status?: 'draft' | 'published'
       delivery?: 'in_person' | 'remote'
       instructorUserId?: string
@@ -685,6 +695,9 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
   ) {
     const profile = await db.query.profiles.findFirst({ where: { id: profileId } })
     if (!profile) throw new Error(`no profile ${profileId}`)
+    const course = courseId
+      ? await db.query.courses.findFirst({ where: { id: courseId } })
+      : undefined
     const delivery = options.delivery ?? 'in_person'
     const status = options.status ?? 'published'
     const venue =
@@ -697,8 +710,9 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       .insert(s.classes)
       .values({
         profileId,
-        courseId,
         name: options.name ?? `Fixture class ${++classCounter}`,
+        category: course?.category ?? 'design',
+        priceCents: options.priceCents ?? course?.priceCents ?? 5000,
         delivery,
         venueAddress:
           options.venueAddress === undefined
@@ -722,6 +736,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       })
       .returning()
     if (!row) throw new Error('failed to create class')
+    if (courseId) await db.insert(s.classCourses).values({ classId: row.id, courseId })
     const spans = options.blocks ?? [{ startMs: -30 * 60_000, endMs: 3 * 60 * 60_000 }]
     const blocks = spans.length
       ? await db
@@ -739,7 +754,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       : []
     const blockIds = blocks.sort((a, b) => a.position - b.position).map((b) => b.id)
     const firstBlock = blockIds[0]
-    if (options.plan !== false && firstBlock) {
+    if (options.plan !== false && firstBlock && courseId) {
       const [first] = await db
         .select({ id: s.liveLessons.id })
         .from(s.liveLessons)
@@ -857,7 +872,6 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       .insert(s.enrollments)
       .values({
         userId: user.id,
-        courseId: found.courseId,
         classId,
         status: 'active',
         enrolledAt: clock,

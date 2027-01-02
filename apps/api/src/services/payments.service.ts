@@ -7,6 +7,7 @@ import {
   fulfilmentDecision,
   type Locale,
   localeSchema,
+  type PriceQuote,
   type PromoDiscount,
   type Quote,
   type QuoteResponse,
@@ -19,6 +20,7 @@ import type { Deps } from '../deps'
 import { classReceiptEmail } from '../emails/class-sales'
 import { simpleEmail } from '../emails/templates'
 import { type LearnerLocale, learnerLocale } from '../lib/account-settings'
+import { datedOnly } from '../lib/class-blocks'
 import { errors, HttpError } from '../lib/errors'
 import { isPayable, skipsPayment } from '../lib/payout'
 import type { SessionUser } from '../middleware/auth'
@@ -32,6 +34,11 @@ import { profileSiteUrl, type Site } from './sites.service'
 import { TransactionsService } from './transactions.service'
 
 type PromoRow = typeof s.promoCodes.$inferSelect
+
+/** What a price needs of the profile that sells. */
+type SellingProfile = Pick<typeof s.profiles.$inferSelect, 'commissionBps'> & {
+  payoutAccount: typeof s.payoutAccounts.$inferSelect | null
+}
 
 export type FulfilmentInput = {
   sessionId: string
@@ -99,7 +106,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
  */
 export function checkoutMetadata(input: {
   enrollmentId: string
-  courseId: string
+  /** Not set for a class, which has a `classId` instead. */
+  courseId?: string
   userId: string
   payoutAccountId: string
   profileId: string
@@ -110,7 +118,7 @@ export function checkoutMetadata(input: {
   const q = input.quote
   return {
     enrollmentId: input.enrollmentId,
-    courseId: input.courseId,
+    ...(input.courseId ? { courseId: input.courseId } : {}),
     userId: input.userId,
     elevatePayoutAccountId: input.payoutAccountId,
     elevateProfileId: input.profileId,
@@ -154,15 +162,22 @@ export class PaymentsService {
     return course
   }
 
-  /** Validates a promo code for a course; returns null when no code was given. */
-  async resolvePromo(code: string | undefined, courseId: string): Promise<PromoRow | null> {
+  /**
+   * Validates a promo code for a course, or for a class when `courseId` is null; returns null when no
+   * code was given. A code that is for one course is for its self-paced sale only, so on a class only
+   * a code for everything works (ADR 027).
+   */
+  async resolvePromo(code: string | undefined, courseId: string | null): Promise<PromoRow | null> {
     if (!code) return null
     const promo = await this.deps.db.query.promoCodes.findFirst({ where: { code } })
     const now = this.deps.now()
     if (!promo?.active) throw errors.badRequest('promo_invalid', 'That promo code is not valid')
+    if (promo.courseId && courseId === null)
+      throw errors.badRequest('promo_not_for_class', 'That code does not apply to classes')
     // A code of the course works for every version of it (ADR 023).
     if (
       promo.courseId &&
+      courseId !== null &&
       promo.courseId !== courseId &&
       !(await versionIds(this.deps.db, courseId)).includes(promo.courseId)
     )
@@ -179,19 +194,11 @@ export class PaymentsService {
   async quoteFor(courseId: string, promoCode?: string): Promise<QuoteResponse> {
     const course = await this.loadCourse(courseId)
     if (course.status !== 'live') throw errors.notFound('Course')
-    const promo = await this.resolvePromo(promoCode, courseId)
-    const discount: PromoDiscount | null = promo ? { type: promo.type, value: promo.value } : null
-    const { env } = this.deps
-    const q = quote({
-      listPriceCents: course.priceCents,
-      promo: discount,
-      commissionBps: course.profile.commissionBps,
-      stripeFeeBps: env.STRIPE_FEE_BPS,
-      stripeFixedCents: env.STRIPE_FEE_FIXED_CENTS,
-    })
     return {
-      quote: q,
-      promo: promo ? { code: promo.code, type: promo.type, value: promo.value } : null,
+      ...this.priced(
+        { priceCents: course.priceCents, profile: course.profile },
+        await this.resolvePromo(promoCode, courseId),
+      ),
       course: {
         id: course.id,
         slug: course.slug,
@@ -200,7 +207,34 @@ export class PaymentsService {
         thumbnailUrl: await this.media.publicUrl(course.thumbnail),
         teacherName: course.profile.displayName,
       },
-      paymentSkipped: !q.isFree && skipsPayment(this.deps, course.profile.payoutAccount),
+    }
+  }
+
+  /** What a seat in a class costs, at the class's own price. */
+  async quoteClass(
+    cls: { priceCents: number; profile: SellingProfile },
+    promoCode?: string,
+  ): Promise<PriceQuote> {
+    return this.priced(cls, await this.resolvePromo(promoCode, null))
+  }
+
+  private priced(
+    item: { priceCents: number; profile: SellingProfile },
+    promo: PromoRow | null,
+  ): PriceQuote {
+    const discount: PromoDiscount | null = promo ? { type: promo.type, value: promo.value } : null
+    const { env } = this.deps
+    const q = quote({
+      listPriceCents: item.priceCents,
+      promo: discount,
+      commissionBps: item.profile.commissionBps,
+      stripeFeeBps: env.STRIPE_FEE_BPS,
+      stripeFixedCents: env.STRIPE_FEE_FIXED_CENTS,
+    })
+    return {
+      quote: q,
+      promo: promo ? { code: promo.code, type: promo.type, value: promo.value } : null,
+      paymentSkipped: !q.isFree && skipsPayment(this.deps, item.profile.payoutAccount),
     }
   }
 
@@ -383,8 +417,8 @@ export class PaymentsService {
       enrollmentId,
       payoutAccountId: account.id,
       profileId: course.profileId,
-      courseTitle: course.title,
-      courseImageUrl: await this.media.publicUrl(course.thumbnail),
+      productName: course.title,
+      imageUrl: await this.media.publicUrl(course.thumbnail),
       amountCents: q.amountCents,
       currency: env.PLATFORM_CURRENCY,
       applicationFeeCents: q.applicationFeeCents,
@@ -466,14 +500,14 @@ export class PaymentsService {
     const { db } = this.deps
     const current = await db.query.enrollments.findFirst({
       where: { stripeCheckoutSessionId: sessionId },
-      with: { course: true, user: true },
+      with: { course: true, class: true, user: true },
     })
     if (current) return current
     const enrollmentId = metadata.enrollmentId
     if (!enrollmentId || !UUID.test(enrollmentId)) return undefined
     const earlier = await db.query.enrollments.findFirst({
       where: { id: enrollmentId },
-      with: { course: true, user: true },
+      with: { course: true, class: true, user: true },
     })
     return earlier && earlier.userId === metadata.userId ? earlier : undefined
   }
@@ -488,7 +522,7 @@ export class PaymentsService {
     let session: CheckoutSessionResult | null = null
     let enrollment = await db.query.enrollments.findFirst({
       where: { stripeCheckoutSessionId: sessionId },
-      with: { course: true, user: true },
+      with: { course: true, class: true, user: true },
     })
     const pointsHere = enrollment !== undefined
     if (!enrollment) {
@@ -499,10 +533,12 @@ export class PaymentsService {
     if (
       !enrollment ||
       enrollment.userId !== user.id ||
-      enrollment.course.profileId !== site.profileId
+      (enrollment.course ?? enrollment.class)?.profileId !== site.profileId
     )
       throw errors.notFound('Checkout session')
-    if (enrollment.classId) return this.syncClassSession(sessionId, enrollment, session)
+    if (enrollment.classId)
+      return this.syncClassSession(sessionId, enrollment.id, enrollment.classId, session)
+    if (!enrollment.course) throw errors.notFound('Checkout session')
     const paid = { status: 'paid', enrollmentId: enrollment.id, courseSlug: enrollment.course.slug }
     if (enrollment.status === 'active' && pointsHere) return paid as CheckoutSyncResponse
     // Another session of an active enrolment is still read: if it was paid too, fulfilment
@@ -528,21 +564,21 @@ export class PaymentsService {
    */
   private async syncClassSession(
     sessionId: string,
-    enrollment: { id: string; classId: string | null; course: { slug: string } },
+    enrollmentId: string,
+    enrolledClassId: string,
     session: CheckoutSessionResult | null,
   ): Promise<CheckoutSyncResponse> {
     const { db, payments, log } = this.deps
-    const courseSlug = enrollment.course.slug
     const recorded = async (): Promise<CheckoutSyncResponse | null> => {
       const payment = await db.query.payments.findFirst({
         where: { stripeCheckoutSessionId: sessionId },
         with: { seatRefunds: { columns: { kind: true } } },
       })
       if (!payment) return null
-      const classId = payment.classId ?? enrollment.classId ?? ''
+      const classId = payment.classId ?? enrolledClassId
       if (payment.seatRefunds.some((row) => row.kind === 'seat_lost'))
-        return { status: 'seat_lost', classId, courseSlug }
-      return { status: 'paid', enrollmentId: enrollment.id, courseSlug, classId }
+        return { status: 'seat_lost', classId }
+      return { status: 'paid', enrollmentId, classId }
     }
     const known = await recorded()
     if (known) return known
@@ -641,9 +677,9 @@ export class PaymentsService {
     const details = await payments.retrievePaymentDetails(input.paymentIntentId)
     const num = (key: string, fallback: number) =>
       m[key] !== undefined && m[key] !== '' ? Number(m[key]) : fallback
-    const amountCents =
-      details.amountCents || input.amountTotal || num('amountCents', enrollment.course.priceCents)
-    const listPriceCents = num('listPriceCents', enrollment.course.priceCents)
+    const priceCents = (enrollment.class ?? enrollment.course)?.priceCents ?? 0
+    const amountCents = details.amountCents || input.amountTotal || num('amountCents', priceCents)
+    const listPriceCents = num('listPriceCents', priceCents)
     const discountCents = num('discountCents', Math.max(0, listPriceCents - amountCents))
     const stripeFeeEstimateCents = num('stripeFeeEstimateCents', 0)
     const commissionCents = num('commissionCents', 0)
@@ -701,6 +737,8 @@ export class PaymentsService {
         locale,
       })
     }
+    const { course } = enrollment
+    if (!course) return 'unmatched'
 
     const result = await db.transaction(async (tx) => {
       // The enrolment is locked first, so fulfilments of one enrolment run one after the other:
@@ -732,7 +770,7 @@ export class PaymentsService {
       await tx
         .update(s.courses)
         .set({ enrolCount: sql`${s.courses.enrolCount} + 1` })
-        .where(eq(s.courses.id, enrollment.courseId))
+        .where(eq(s.courses.id, course.id))
       if (promoCodeId)
         await tx
           .update(s.promoCodes)
@@ -749,7 +787,7 @@ export class PaymentsService {
         amountCents,
         profileId,
         to: input.customerEmail ?? enrollment.user.email,
-        courseTitle: enrollment.course.title,
+        courseTitle: course.title,
         enrollmentId: enrollment.id,
         userId: enrollment.userId,
         locale: learnerLocale(enrollment.user),
@@ -759,7 +797,7 @@ export class PaymentsService {
     await trackEvent(this.deps, {
       userId: enrollment.userId,
       name: ANALYTICS_EVENTS.checkoutCompleted,
-      properties: { courseId: enrollment.courseId, amountCents, locale },
+      properties: { courseId: course.id, amountCents, locale },
     })
     await recordAudit(this.deps, {
       actorId: null,
@@ -782,7 +820,7 @@ export class PaymentsService {
         properties: {
           profileId,
           payoutAccountId,
-          courseId: enrollment.courseId,
+          courseId: course.id,
           amountCents,
           teacherNetCents,
           // The name is from when Support approved a profile; it counts from when the profile opened.
@@ -792,16 +830,15 @@ export class PaymentsService {
     }
     // In the account's language, like every learner email (ADR 010).
     const lang = learnerLocale(enrollment.user) ?? 'en'
-    const course = enrollment.course.title
     await mailer.send(
       simpleEmail({
         to: input.customerEmail ?? enrollment.user.email,
         locale: lang,
-        title: translate(lang, 'email.receipt.title', { course }),
+        title: translate(lang, 'email.receipt.title', { course: course.title }),
         paragraphs: [
           translate(lang, 'email.receipt.paid', {
             amount: formatSgd(amountCents),
-            course,
+            course: course.title,
             teacher: profile.displayName,
           }),
           details.receiptUrl
@@ -810,7 +847,7 @@ export class PaymentsService {
           translate(lang, 'email.receipt.start'),
         ],
         cta: {
-          href: `${await profileSiteUrl(this.deps, enrollment.course.profileId)}/learn/${enrollment.id}`,
+          href: `${await profileSiteUrl(this.deps, course.profileId)}/learn/${enrollment.id}`,
           label: translate(lang, 'email.receipt.button'),
         },
       }),
@@ -822,20 +859,14 @@ export class PaymentsService {
    * The class branch of `fulfilCheckout`, by the fulfilment table. One transaction locks the class
    * row and then the enrollment row, always in that order, records the payment with its class,
    * and either gives it the seat or writes a `seat_lost` seat refund row. The seat is refused when
-   * the enrollment is already active on another payment. Neither branch touches
-   * `courses.enrol_count`: a class seat is not counted as an enrolment in the course.
+   * the enrollment is already active on another payment. Neither branch touches a course's
+   * `enrol_count`: a class seat is not an enrolment in any course.
    */
   private async fulfilClass(input: {
     sessionId: string
     to: string
     classId: string
-    enrollment: {
-      id: string
-      userId: string
-      courseId: string
-      user: LearnerLocale
-      course: { title: string }
-    }
+    enrollment: { id: string; userId: string; user: LearnerLocale }
     paymentValues: typeof s.payments.$inferInsert & { amountCents: number }
     profile: {
       ownerUserId: string
@@ -948,7 +979,7 @@ export class PaymentsService {
     await trackEvent(this.deps, {
       userId: enrollment.userId,
       name: ANALYTICS_EVENTS.checkoutCompleted,
-      properties: { courseId: enrollment.courseId, classId, amountCents, locale: input.locale },
+      properties: { classId, amountCents, locale: input.locale },
     })
     const paidToAccount = await db.$count(
       s.payments,
@@ -962,7 +993,6 @@ export class PaymentsService {
         properties: {
           profileId,
           payoutAccountId,
-          courseId: enrollment.courseId,
           classId,
           amountCents,
           teacherNetCents: paymentValues.teacherNetCents,
@@ -982,8 +1012,7 @@ export class PaymentsService {
           locale: learnerLocale(enrollment.user) ?? 'en',
           learnerUrl: await profileSiteUrl(this.deps, cls.profileId),
           enrollmentId: enrollment.id,
-          class: cls,
-          courseTitle: enrollment.course.title,
+          class: { ...cls, blocks: datedOnly(cls.blocks) },
           teacher: input.profile.displayName,
           amountCents,
           receiptUrl: paymentValues.receiptUrl ?? null,
@@ -1010,6 +1039,7 @@ export class PaymentsService {
     })
     if (
       enrollment?.status !== 'active' ||
+      !enrollment.course ||
       enrollment.stripeCheckoutSessionId === payment.stripeCheckoutSessionId
     )
       return 'ignored'

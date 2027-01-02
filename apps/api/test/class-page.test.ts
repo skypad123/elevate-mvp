@@ -1,6 +1,7 @@
 import { schema as s } from '@elevate/db'
 import { asc, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { datedOnly } from '../src/lib/class-blocks'
 import type { SessionUser } from '../src/middleware/auth'
 import { ClassLearningService } from '../src/services/class-learning.service'
 import {
@@ -70,8 +71,9 @@ const completionAudits = (enrollmentId: string) =>
   })
 const blockOf = async (blockId: string) => {
   const found = await t.db.query.classBlocks.findFirst({ where: { id: blockId } })
-  if (!found) throw new Error(`no block ${blockId}`)
-  return found
+  const [dated] = datedOnly(found ? [found] : [])
+  if (!dated) throw new Error(`no block ${blockId}`)
+  return dated
 }
 const ownerOf = async (c: SeatClass) => t.ensureUser(c.ownerEmail)
 
@@ -87,7 +89,7 @@ describe('the class page', () => {
       learner = await learnerSeat(t, c.classId)
     })
 
-    it('answers the seat of the classes list with the course, status, instructor and materials', async () => {
+    it('answers the seat of the classes list with the courses, status, instructor and materials', async () => {
       const res = await page(learner.enrollmentId, learner.token)
       expect(res.status).toBe(200)
       expect(Object.keys(res.body)).toEqual(['class'])
@@ -103,11 +105,9 @@ describe('the class page', () => {
         blocks: body.blocks,
         seat: body.seat,
       }).toEqual(entry)
-      expect(body.course).toEqual({
-        id: c.course.courseId,
-        slug: c.course.slug,
-        title: 'Fixture course',
-      })
+      expect(body.courses).toEqual([
+        { id: c.course.courseId, slug: c.course.slug, title: 'Fixture course' },
+      ])
       expect(body.classStatus).toBe('published')
       expect(body).toHaveProperty('instructorName')
       expect(body.joining).toBeNull()
@@ -350,7 +350,6 @@ describe('the class page', () => {
       .insert(s.enrollments)
       .values({
         userId: reserving.id,
-        courseId: c.course.courseId,
         classId: c.classId,
         status: 'pending_payment',
       })

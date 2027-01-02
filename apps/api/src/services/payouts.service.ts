@@ -23,6 +23,7 @@ import { schema as s } from '@elevate/db'
 import { and, desc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { datedOnly } from '../lib/class-blocks'
 import { errors } from '../lib/errors'
 import { paymentShare } from '../lib/share'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
@@ -189,7 +190,7 @@ export class PayoutsService {
     for (const { id } of classIds) {
       const row = await tx.query.classes.findFirst({
         where: { id },
-        with: { blocks: { columns: { endsAt: true } }, cancellation: true },
+        with: { blocks: { columns: { startsAt: true, endsAt: true } }, cancellation: true },
       })
       if (!row) continue
       const byEnrollment = [...(await attendance.moneyAttendanceByEnrollment(tx, id)).values()]
@@ -199,7 +200,7 @@ export class PayoutsService {
         null,
       )
       const due = isDue({
-        lastBlockEndsAt: lastEnd(row.blocks),
+        lastBlockEndsAt: lastEnd(datedOnly(row.blocks)),
         cancelledAt: row.cancelledAt,
         openMarkUntil,
         cancellationComplete: row.cancellation?.completedAt != null,
@@ -721,7 +722,7 @@ export class PayoutsService {
       },
       with: {
         profile: { columns: { displayName: true } },
-        blocks: { columns: { endsAt: true } },
+        blocks: { columns: { startsAt: true, endsAt: true } },
         cancellation: true,
       },
       orderBy: { reviewNeededAt: 'asc' },
@@ -734,7 +735,7 @@ export class PayoutsService {
       })
       const dueAt =
         releaseDueAt({
-          lastBlockEndsAt: lastEnd(c.blocks),
+          lastBlockEndsAt: lastEnd(datedOnly(c.blocks)),
           cancelledAt: c.cancelledAt,
           openMarkUntil: await attendance.classOpenMarkUntil(db, c.id),
           cancellationComplete: c.cancellation?.completedAt != null,
@@ -901,14 +902,14 @@ export class PayoutsService {
       if (heldCents <= 0) continue
       const c = await db.query.classes.findFirst({
         where: { id: classId },
-        with: { blocks: { columns: { endsAt: true } }, cancellation: true },
+        with: { blocks: { columns: { startsAt: true, endsAt: true } }, cancellation: true },
       })
       if (!c) continue
       const openMarkUntil = await attendance.classOpenMarkUntil(db, classId)
       const cancellationOpen = c.cancelledAt !== null && !c.cancellation?.completedAt
       const underReview = c.reviewNeededAt !== null && c.reviewClearedAt === null
       const due = releaseDueAt({
-        lastBlockEndsAt: lastEnd(c.blocks),
+        lastBlockEndsAt: lastEnd(datedOnly(c.blocks)),
         cancelledAt: c.cancelledAt,
         openMarkUntil,
         cancellationComplete: !cancellationOpen,
@@ -956,7 +957,7 @@ export class PayoutsService {
         })),
         ...p.payments.map((m) => {
           const amountCents = m.paidOutCents ?? 0
-          const sale = m.class ? `${m.course.title}: ${m.class.name}` : m.course.title
+          const sale = (m.class?.name ?? m.course?.title) || 'a sale'
           return {
             kind: 'payment' as const,
             // A seat's share is below zero only after a refund left the profile part of

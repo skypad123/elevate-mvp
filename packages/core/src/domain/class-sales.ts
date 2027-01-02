@@ -135,13 +135,12 @@ export const NOT_ON_SALE_REASONS = [
   'sales_off',
   'not_published',
   'cancelled',
+  'on_hold',
   'started',
   'too_far_ahead',
-  'plan_below_minimum',
   'profile_not_opted_in',
   'profile_leaving',
   'account_not_payable',
-  'course_not_on_sale',
 ] as const
 export type NotOnSaleReason = (typeof NOT_ON_SALE_REASONS)[number]
 
@@ -150,7 +149,7 @@ export const MOVE_PROBLEMS = [
   'open_mark',
   'refund_in_progress',
   'bank_dispute_open',
-  'different_course',
+  'different_price',
   'target_not_published',
   'target_started',
   'target_full',
@@ -203,7 +202,7 @@ function lastEnd(blocks: Blocks): number | null {
 // ── On sale ─────────────────────────────────────────────────────────────────
 
 export type ClassOnSaleInput = {
-  class: { status: string; cancelledAt?: Instant | null }
+  class: { status: string; cancelledAt?: Instant | null; onHoldAt?: Instant | null }
   blocks: Blocks
   profile: { classSalesAcceptedAt: Instant | null }
   /** Null when the profile has no payout account. `payable` is `ConnectService`'s decision. */
@@ -212,9 +211,6 @@ export type ClassOnSaleInput = {
     leaveRequestedAt: Instant | null
     payable: boolean
   } | null
-  course: { status: string }
-  /** At least one block's set holds a live lesson: `planMeetsMinimum` in `class-access.ts` (D19). */
-  planMeetsMinimum: boolean
   /** The server setting `CLASS_SALES`. */
   salesEnabled: boolean
   now: Instant
@@ -224,8 +220,8 @@ export type ClassOnSaleInput = {
  * `true` when learners can buy a seat, or the first reason they cannot, tested in the order of
  * `NOT_ON_SALE_REASONS`. A class that was never published (or has no blocks) is `not_published`;
  * one whose status is `cancelled`, or that has a cancellation time, is `cancelled`. A profile is
- * opted in when it accepted the terms and its account's payout mode is `manual`. A published class
- * in which no block's set holds a live lesson is `plan_below_minimum`.
+ * opted in when it accepted the terms and its account's payout mode is `manual`. No linked course
+ * is asked: a class stays on sale whatever becomes of one (ADR 027).
  */
 export function classOnSale(input: ClassOnSaleInput): true | NotOnSaleReason {
   const now = toMillis(input.now)
@@ -233,19 +229,18 @@ export function classOnSale(input: ClassOnSaleInput): true | NotOnSaleReason {
   const cancelled = input.class.status === 'cancelled' || input.class.cancelledAt != null
   if (!cancelled && input.class.status !== 'published') return 'not_published'
   if (cancelled) return 'cancelled'
+  if (input.class.onHoldAt != null) return 'on_hold'
   const start = firstStart(input.blocks)
   const end = lastEnd(input.blocks)
   if (start === null || end === null) return 'not_published'
   if (now >= start) return 'started'
   if (end - now > SEAT_HORIZON_MS) return 'too_far_ahead'
-  if (!input.planMeetsMinimum) return 'plan_below_minimum'
   const account = input.payoutAccount
   if (input.profile.classSalesAcceptedAt == null || account?.payoutMode !== 'manual') {
     return 'profile_not_opted_in'
   }
   if (account.leaveRequestedAt != null) return 'profile_leaving'
   if (!account.payable) return 'account_not_payable'
-  if (input.course.status !== 'live') return 'course_not_on_sale'
   return true
 }
 
@@ -369,8 +364,8 @@ export type MoveInput = {
   attendance: MoneyAttendance
   hasUnfinishedRefund: boolean
   bankDisputeOpen: boolean
-  /** The target is a class of the same course and profile. */
-  sameCourse: boolean
+  /** The target is a class of the same profile, and a seat in it costs the same (ADR 027). */
+  samePrice: boolean
   target: {
     status: string
     cancelledAt?: Instant | null
@@ -394,7 +389,7 @@ export function canMove(input: MoveInput): true | MoveProblem[] {
   if (input.attendance.openMarkUntil !== null) problems.push('open_mark')
   if (input.hasUnfinishedRefund) problems.push('refund_in_progress')
   if (input.bankDisputeOpen) problems.push('bank_dispute_open')
-  if (!input.sameCourse) problems.push('different_course')
+  if (!input.samePrice) problems.push('different_price')
   if (input.target.status !== 'published' || input.target.cancelledAt != null || start === null) {
     problems.push('target_not_published')
   }

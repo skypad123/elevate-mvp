@@ -21,6 +21,8 @@ type Side = {
   blockId: string
   enrollmentId: string
   seatId: string
+  /** A published class with no course, which can be booked. */
+  openClassId: string
   /** Lea, signed in on this site. */
   token: string
 }
@@ -40,6 +42,10 @@ async function side(name: string, site: string, title: string): Promise<Side> {
   const { classId, blockId } = await t.createClass(profile.id, course.courseId, {
     name: `${title} class`,
   })
+  const open = await t.createClass(profile.id, null, {
+    name: `${title} club`,
+    blocks: [{ startMs: 86_400_000, endMs: 90_000_000 }],
+  })
   const enrollment = await t.enrol(LEA, course.courseId)
   const seat = await t.enrolInClass(LEA, classId)
   const { token } = await t.signIn(LEA, 'learner', { site })
@@ -51,6 +57,7 @@ async function side(name: string, site: string, title: string): Promise<Side> {
     draft,
     classId,
     blockId,
+    openClassId: open.classId,
     enrollmentId: enrollment.id,
     seatId: seat.id,
     token: token as string,
@@ -99,6 +106,8 @@ describe.each(bothWays())('on the site of %s', (_name, sides) => {
     const categories = await t.api('GET', '/api/catalog/categories', { site: here.site })
     expect(categories.body.items).toEqual([
       expect.objectContaining({ slug: 'craft-making', count: 1 }),
+      // the class with no course
+      expect.objectContaining({ slug: 'design', count: 1 }),
     ])
   })
 
@@ -128,6 +137,24 @@ describe.each(bothWays())('on the site of %s', (_name, sides) => {
         code: unknown.body.error.code,
         message: unknown.body.error.message,
       })
+    }
+  })
+
+  it('lists only its own classes, and opens no page of the other teacher’s', async () => {
+    const { here, there } = sides()
+    for (const query of ['', '?q=with', '?limit=5']) {
+      const r = await t.api('GET', `/api/catalog/classes${query}`, { site: here.site })
+      expect(r.body.items.map((c: { id: string }) => c.id)).toEqual([here.openClassId])
+      expect(r.body.total).toBe(1)
+    }
+    const own = await t.api('GET', `/api/catalog/classes/${here.openClassId}`, { site: here.site })
+    expect(own.body.class.id).toBe(here.openClassId)
+    for (const id of [there.openClassId, there.classId]) {
+      const r = await t.api('GET', `/api/catalog/classes/${id}`, {
+        site: here.site,
+        token: here.token,
+      })
+      expect([r.status, r.body.error.code]).toEqual([404, 'not_found'])
     }
   })
 

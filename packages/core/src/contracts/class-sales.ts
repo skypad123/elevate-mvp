@@ -4,15 +4,17 @@
  * ISO strings; money is integer cents.
  */
 import { z } from 'zod'
+import { courseCategorySchema } from '../domain/categories'
 import {
   ELEVATE_CANCEL_REASONS,
   type MoveProblem,
+  type NotOnSaleReason,
   type PayoutAdjustmentKind,
   type PayoutMode,
   type SeatRefundKind,
   type SeatRefundStatus,
 } from '../domain/class-sales'
-import { checkoutRequestSchema, type QuoteResponse } from './checkout'
+import { checkoutRequestSchema, type PriceQuote } from './checkout'
 import type { ClassDelivery } from './classes'
 import { uuidSchema } from './common'
 
@@ -85,22 +87,53 @@ export type ClassSalesStatus = {
   leaveOn: string | null
 }
 
-/** A class on sale, as the course page and class checkout show it. */
+/** A class as the course site shows it: on its own page, in a list, and at checkout. */
 export type ClassForSale = {
   id: string
   name: string
+  /** Plain text. */
+  description: string | null
+  category: string
+  thumbnailUrl: string | null
   delivery: ClassDelivery
   venueAddress: string | null
   timeZone: string
-  blocks: { startsAt: string; endsAt: string }[]
+  blocks: { name: string | null; startsAt: string; endsAt: string }[]
+  seats: number
   seatsLeft: number
   instructorName: string
   /** The live lessons in the class's plan, in any set, counted when the page is read (S47). */
   plannedLessons: number
-  /** The live lessons of the course, counted when the page is read. */
-  courseLessons: number
-  /** The list price of a seat: that of the version of the course the class teaches (ADR 023). */
+  /** The class's files. */
+  files: number
+  /** The list price of a seat. */
   priceCents: number
+  /** The linked courses whose own pages can be opened now (ADR 027). */
+  courses: { id: string; slug: string; title: string }[]
+}
+
+/** `GET /catalog/classes`: the classes of the site that can be booked, the next to start first. */
+export const classListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  category: courseCategorySchema.optional(),
+  /** How many to answer; all of them without it. */
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+})
+export type ClassListQuery = z.infer<typeof classListQuerySchema>
+
+/** `GET /catalog/classes/:id`, as `{ class }`: a class's own page (ADR 027). */
+export type ClassPublicView = ClassForSale & {
+  /** Null while a seat can be booked. A full class is on sale with no seats left. */
+  notOnSaleReason: NotOnSaleReason | null
+  teacher: {
+    id: string
+    displayName: string
+    headline: string | null
+    bio: string | null
+    avatarUrl: string | null
+  }
+  /** The signed-in learner's seat, if they have one. */
+  viewerSeat: ViewerClassSeat | null
 }
 
 /** The signed-in learner's seat in a class of the course. */
@@ -113,9 +146,7 @@ export type ViewerClassSeat = {
 /** `GET /checkout/classes/:classId`. */
 export type ClassCheckoutView = {
   class: ClassForSale
-  courseSlug: string
-  courseTitle: string
-  quote: QuoteResponse
+  quote: PriceQuote
   refundTermsVersion: string
   /** The fee estimate's rate, for the refund terms shown before Stripe's fee is known. */
   stripeFeeBps: number

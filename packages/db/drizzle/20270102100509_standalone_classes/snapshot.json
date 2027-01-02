@@ -1,0 +1,959 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3f3dbe64-fd90-48ca-b26f-68332aa04873",
+  "prevIds": [
+    "430920fc-62d8-4b1f-85a3-4323e6ce777a"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_courses"
+      ],
+      "writes": [
+        "s|tbl|public.class_courses",
+        "n|tbl|public.class_courses",
+        "e|tbl|public.class_courses",
+        "n|rel|public.class_courses",
+        "n|type|public.class_courses",
+        "n|rel|public.class_courses_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "classes"
+      ],
+      "writes": [
+        "s|fk|public.classes.classes_course_id_courses_id_fkey",
+        "n|fk|public.classes.classes_course_id_courses_id_fkey",
+        "e|fk|public.classes.classes_course_id_courses_id_fkey",
+        "n|con|public.classes.classes_course_id_courses_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "e|col|public.classes.course_id"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "class_blocks",
+        "name"
+      ],
+      "writes": [
+        "s|col|public.class_blocks.name",
+        "n|col|public.class_blocks.name",
+        "e|col|public.class_blocks.name"
+      ],
+      "reads": [
+        "n|tbl|public.class_blocks",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "class_blocks",
+        "duration_minutes"
+      ],
+      "writes": [
+        "s|col|public.class_blocks.duration_minutes",
+        "n|col|public.class_blocks.duration_minutes",
+        "e|col|public.class_blocks.duration_minutes"
+      ],
+      "reads": [
+        "n|tbl|public.class_blocks",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "description"
+      ],
+      "writes": [
+        "s|col|public.classes.description",
+        "n|col|public.classes.description",
+        "e|col|public.classes.description"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "category"
+      ],
+      "writes": [
+        "s|col|public.classes.category",
+        "n|col|public.classes.category",
+        "e|col|public.classes.category"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "thumbnail_media_id"
+      ],
+      "writes": [
+        "s|col|public.classes.thumbnail_media_id",
+        "n|col|public.classes.thumbnail_media_id",
+        "e|col|public.classes.thumbnail_media_id"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "price_cents"
+      ],
+      "writes": [
+        "s|col|public.classes.price_cents",
+        "n|col|public.classes.price_cents",
+        "e|col|public.classes.price_cents"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "on_hold_at"
+      ],
+      "writes": [
+        "s|col|public.classes.on_hold_at",
+        "n|col|public.classes.on_hold_at",
+        "e|col|public.classes.on_hold_at"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "on_hold_by"
+      ],
+      "writes": [
+        "s|col|public.classes.on_hold_by",
+        "n|col|public.classes.on_hold_by",
+        "e|col|public.classes.on_hold_by"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "classes",
+        "course_id"
+      ],
+      "writes": [
+        "s|col|public.classes.course_id",
+        "n|col|public.classes.course_id",
+        "e|col|public.classes.course_id"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "enrollments",
+        "course_id"
+      ],
+      "writes": [
+        "s|colprop|public.enrollments.course_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.enrollments",
+        "n|sch|public",
+        "n|col|public.enrollments.course_id"
+      ],
+      "sqlHash": "dfc490aaa74514a1"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "payments",
+        "course_id"
+      ],
+      "writes": [
+        "s|colprop|public.payments.course_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.payments",
+        "n|sch|public",
+        "n|col|public.payments.course_id"
+      ],
+      "sqlHash": "0c269efc601b44fe"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "class_blocks",
+        "starts_at"
+      ],
+      "writes": [
+        "s|colprop|public.class_blocks.starts_at.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.class_blocks",
+        "n|sch|public",
+        "n|col|public.class_blocks.starts_at"
+      ],
+      "sqlHash": "3ee9107b69829faf"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "class_blocks",
+        "ends_at"
+      ],
+      "writes": [
+        "s|colprop|public.class_blocks.ends_at.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.class_blocks",
+        "n|sch|public",
+        "n|col|public.class_blocks.ends_at"
+      ],
+      "sqlHash": "2fecc302f550d6f8"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "class_courses",
+        "class_courses_course_id_index"
+      ],
+      "writes": [
+        "s|idx|public.class_courses_course_id_index",
+        "n|idx|public.class_courses_course_id_index",
+        "e|idx|public.class_courses_course_id_index",
+        "n|rel|public.class_courses_course_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.class_courses",
+        "n|sch|public",
+        "n|col|public.class_courses.course_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_courses"
+      ],
+      "writes": [
+        "s|fk|public.class_courses.class_courses_class_id_classes_id_fkey",
+        "n|fk|public.class_courses.class_courses_class_id_classes_id_fkey",
+        "e|fk|public.class_courses.class_courses_class_id_classes_id_fkey",
+        "n|con|public.class_courses.class_courses_class_id_classes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_courses",
+        "n|sch|public",
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.class_courses.class_id",
+        "n|col|public.classes.id",
+        "e|uniqueness|public.classes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_courses"
+      ],
+      "writes": [
+        "s|fk|public.class_courses.class_courses_course_id_courses_id_fkey",
+        "n|fk|public.class_courses.class_courses_course_id_courses_id_fkey",
+        "e|fk|public.class_courses.class_courses_course_id_courses_id_fkey",
+        "n|con|public.class_courses.class_courses_course_id_courses_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_courses",
+        "n|sch|public",
+        "n|tbl|public.courses",
+        "n|sch|public",
+        "n|col|public.class_courses.course_id",
+        "n|col|public.courses.id",
+        "e|uniqueness|public.courses.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_courses"
+      ],
+      "writes": [
+        "s|fk|public.class_courses.class_courses_added_by_users_id_fkey",
+        "n|fk|public.class_courses.class_courses_added_by_users_id_fkey",
+        "e|fk|public.class_courses.class_courses_added_by_users_id_fkey",
+        "n|con|public.class_courses.class_courses_added_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.class_courses",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.class_courses.added_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "classes"
+      ],
+      "writes": [
+        "s|fk|public.classes.classes_thumbnail_media_id_media_assets_id_fkey",
+        "n|fk|public.classes.classes_thumbnail_media_id_media_assets_id_fkey",
+        "e|fk|public.classes.classes_thumbnail_media_id_media_assets_id_fkey",
+        "n|con|public.classes.classes_thumbnail_media_id_media_assets_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|tbl|public.media_assets",
+        "n|sch|public",
+        "n|col|public.classes.thumbnail_media_id",
+        "n|col|public.media_assets.id",
+        "e|uniqueness|public.media_assets.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "classes"
+      ],
+      "writes": [
+        "s|fk|public.classes.classes_on_hold_by_users_id_fkey",
+        "n|fk|public.classes.classes_on_hold_by_users_id_fkey",
+        "e|fk|public.classes.classes_on_hold_by_users_id_fkey",
+        "n|con|public.classes.classes_on_hold_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.classes.on_hold_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_blocks"
+      ],
+      "writes": [
+        "s|ck|public.class_blocks.class_blocks_both_times_or_neither",
+        "n|ck|public.class_blocks.class_blocks_both_times_or_neither",
+        "e|ck|public.class_blocks.class_blocks_both_times_or_neither",
+        "n|con|public.class_blocks.class_blocks_both_times_or_neither"
+      ],
+      "reads": [
+        "n|tbl|public.class_blocks",
+        "n|sch|public",
+        "n|col|public.class_blocks.starts_at",
+        "n|col|public.class_blocks.ends_at"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "class_blocks"
+      ],
+      "writes": [
+        "s|ck|public.class_blocks.class_blocks_duration_positive",
+        "n|ck|public.class_blocks.class_blocks_duration_positive",
+        "e|ck|public.class_blocks.class_blocks_duration_positive",
+        "n|con|public.class_blocks.class_blocks_duration_positive"
+      ],
+      "reads": [
+        "n|tbl|public.class_blocks",
+        "n|sch|public",
+        "n|col|public.class_blocks.duration_minutes"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "classes"
+      ],
+      "writes": [
+        "s|ck|public.classes.classes_price_cents_non_negative",
+        "n|ck|public.classes.classes_price_cents_non_negative",
+        "e|ck|public.classes.classes_price_cents_non_negative",
+        "n|con|public.classes.classes_price_cents_non_negative"
+      ],
+      "reads": [
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.classes.price_cents"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "enrollments"
+      ],
+      "writes": [
+        "s|ck|public.enrollments.enrollments_course_or_class",
+        "n|ck|public.enrollments.enrollments_course_or_class",
+        "e|ck|public.enrollments.enrollments_course_or_class",
+        "n|con|public.enrollments.enrollments_course_or_class"
+      ],
+      "reads": [
+        "n|tbl|public.enrollments",
+        "n|sch|public",
+        "n|col|public.enrollments.course_id",
+        "n|col|public.enrollments.class_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "payments"
+      ],
+      "writes": [
+        "s|ck|public.payments.payments_course_or_class",
+        "n|ck|public.payments.payments_course_or_class",
+        "e|ck|public.payments.payments_course_or_class",
+        "n|con|public.payments.payments_course_or_class"
+      ],
+      "reads": [
+        "n|tbl|public.payments",
+        "n|sch|public",
+        "n|col|public.payments.course_id",
+        "n|col|public.payments.class_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "class_courses",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_blocks",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_blocks",
+        "name": "duration_minutes",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "class_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "course_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "added_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "category",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "thumbnail_media_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "price_cents",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "on_hold_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "on_hold_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "class_courses_course_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "course_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "class_courses_class_id_classes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "class_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "classes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "class_courses_course_id_courses_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "course_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "courses",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "class_courses_added_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "added_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "classes_thumbnail_media_id_media_assets_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "thumbnail_media_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "media_assets",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "classes_on_hold_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "on_hold_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_courses",
+        "name": "class_courses_pkey",
+        "columns": [
+          "class_id",
+          "course_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_blocks",
+        "name": "class_blocks_both_times_or_neither",
+        "value": "(\"starts_at\" is null) = (\"ends_at\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "class_blocks",
+        "name": "class_blocks_duration_positive",
+        "value": "\"duration_minutes\" > 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "classes",
+        "name": "classes_price_cents_non_negative",
+        "value": "\"price_cents\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "enrollments",
+        "name": "enrollments_course_or_class",
+        "value": "(\"course_id\" is null) <> (\"class_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "payments",
+        "name": "payments_course_or_class",
+        "value": "(\"course_id\" is null) <> (\"class_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"classes\",\"course_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"classes\",\"classes_course_id_courses_id_fkey\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"enrollments\",\"course_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"payments\",\"course_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"class_blocks\",\"starts_at\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"class_blocks\",\"ends_at\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

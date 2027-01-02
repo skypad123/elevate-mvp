@@ -2,6 +2,7 @@ import { type ClassAccess, type ClassAccessInput, classAccess } from '@elevate/c
 import { schema as s } from '@elevate/db'
 import { asc, eq } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { type Dated, datedOnly } from '../lib/class-blocks'
 import { errors } from '../lib/errors'
 import { type ClassBlockRow, type ClassRow, toFacts } from './classes.service'
 
@@ -12,7 +13,7 @@ export type ClassFileRow = typeof s.classFiles.$inferSelect
 export type SeatFacts = {
   seat: EnrollmentRow
   classRow: ClassRow
-  blocks: ClassBlockRow[]
+  blocks: (ClassBlockRow & Dated)[]
   planLessons: { lessonId: string; blockId: string | null }[]
   files: ClassFileRow[]
   input: ClassAccessInput
@@ -55,10 +56,10 @@ export class ClassAccessService {
     if (!classRow) throw errors.notFound('Class')
 
     // One after another, not in parallel: with `tx` they share one connection.
-    const blocks = await db.query.classBlocks.findMany({
-      where: { classId },
-      orderBy: { startsAt: 'asc' },
-    })
+    // Only a published class has seats, and each of its sessions has a date.
+    const blocks = datedOnly(
+      await db.query.classBlocks.findMany({ where: { classId }, orderBy: { startsAt: 'asc' } }),
+    )
     const planLessons = await db.query.classPlanLessons.findMany({
       where: { classId },
       columns: { lessonId: true, blockId: true },
@@ -69,9 +70,15 @@ export class ClassAccessService {
     })
     const liveLessons = await db
       .select({ id: s.liveLessons.id })
-      .from(s.liveLessons)
-      .where(eq(s.liveLessons.courseId, classRow.courseId))
-      .orderBy(asc(s.liveLessons.position), asc(s.liveLessons.createdAt))
+      .from(s.classCourses)
+      .innerJoin(s.liveLessons, eq(s.liveLessons.courseId, s.classCourses.courseId))
+      .where(eq(s.classCourses.classId, classId))
+      .orderBy(
+        asc(s.classCourses.position),
+        asc(s.classCourses.createdAt),
+        asc(s.liveLessons.position),
+        asc(s.liveLessons.createdAt),
+      )
     // A moved seat's events in its old class are left out by the class filter.
     const events = await db.query.attendanceEvents.findMany({
       where: { enrollmentId: seat.id, classId },

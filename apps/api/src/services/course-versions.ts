@@ -46,6 +46,21 @@ export async function versionIds(db: Deps['db'], courseId: string): Promise<stri
   return rows.map((r) => r.id)
 }
 
+/** Those of the groups that have more than one major version, so that a course's version is named. */
+export async function groupsWithVersions(
+  db: Deps['db'],
+  groupIds: readonly string[],
+): Promise<Set<string>> {
+  if (groupIds.length === 0) return new Set()
+  const rows = await db
+    .select({ id: s.courses.versionGroupId })
+    .from(s.courses)
+    .where(inArray(s.courses.versionGroupId, [...new Set(groupIds)]))
+    .groupBy(s.courses.versionGroupId)
+    .having(sql`count(*) > 1`)
+  return new Set(rows.map((r) => r.id))
+}
+
 /** Every version with its log, newest first. */
 export async function versionsView(db: Deps['db'], groupId: string): Promise<CourseVersionView[]> {
   const rows = await db.query.courses.findMany({

@@ -243,7 +243,7 @@ describe('earned', () => {
       classSessions: sessionsOf(fixture.blocks),
       teacherName: 'Daniel Goh',
       learnerName: 'Grace Lim',
-      courseTitle: 'Wheel throwing',
+      courseTitle: 'Saturday wheel',
       issuedAt: now,
     })
     expect(row.pdfStorageKey).toBeTruthy()
@@ -615,7 +615,11 @@ describe('the email', () => {
   ]
   const build = (
     locale: Locale,
-    cls: { name?: string; sessions?: { startsAt: string; endsAt: string }[] } = {},
+    cls: {
+      hadLessons?: boolean
+      name?: string
+      sessions?: { startsAt: string; endsAt: string }[]
+    } = {},
   ) =>
     classCertificateEmail({
       to: 'grace@example.com',
@@ -623,8 +627,8 @@ describe('the email', () => {
       learnerUrl: 'http://learner.test',
       enrollmentId: ENROLLMENT,
       learnerName: 'Grace Lim',
-      course: 'Wheel throwing',
       teacher: 'Daniel Goh',
+      hadLessons: cls.hadLessons ?? true,
       class: {
         name: cls.name ?? 'Saturday wheel',
         timeZone: 'Asia/Singapore',

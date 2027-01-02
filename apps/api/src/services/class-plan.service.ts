@@ -6,17 +6,18 @@ import {
   type ClassPlanView,
   MAX_CLASS_FILES,
   MAX_UPLOAD_BYTES,
-  planMeetsMinimum,
   type SetPlanLessons,
   type UpdateClassFile,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { datedOnly } from '../lib/class-blocks'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor } from '../middleware/auth'
-import { planCoverage } from './class-checkout.service'
-import { ClassesService, type ClassRow } from './classes.service'
+import { seatsTaken } from './class-checkout.service'
+import { courseRefs, type PlanCounts, planCounts } from './class-courses'
+import { ClassesService, type ClassRow, courseLinks } from './classes.service'
 import { MediaService } from './media.service'
 import type { Tx } from './seat-refunds.service'
 
@@ -71,14 +72,25 @@ async function lockClass(tx: Tx, classId: string): Promise<ClassRow> {
   return row
 }
 
-/** The live lessons of a course, in course order. */
-async function liveLessonsOf(tx: Tx, courseId: string): Promise<ClassPlanLesson[]> {
-  const rows = await tx
-    .select({ id: s.liveLessons.id, title: s.liveLessons.title, position: s.liveLessons.position })
-    .from(s.liveLessons)
-    .where(eq(s.liveLessons.courseId, courseId))
-    .orderBy(asc(s.liveLessons.position), asc(s.liveLessons.createdAt))
-  return rows.map((row) => ({ id: row.id, title: row.title, position: row.position }))
+/** The live lessons of the class's linked courses: by course as they are linked, in course order. */
+async function liveLessonsOf(tx: Tx, classId: string): Promise<ClassPlanLesson[]> {
+  return tx
+    .select({
+      id: s.liveLessons.id,
+      title: s.liveLessons.title,
+      position: s.liveLessons.position,
+      courseId: s.liveLessons.courseId,
+    })
+    .from(s.classCourses)
+    .innerJoin(s.liveLessons, eq(s.liveLessons.courseId, s.classCourses.courseId))
+    .where(eq(s.classCourses.classId, classId))
+    .orderBy(
+      asc(s.classCourses.position),
+      asc(s.classCourses.createdAt),
+      asc(s.classCourses.courseId),
+      asc(s.liveLessons.position),
+      asc(s.liveLessons.createdAt),
+    )
 }
 
 /** Whether the class has a seat whose status is `active`: "before the class" is then started. */
@@ -96,13 +108,15 @@ async function startedSets(tx: Tx, classId: string, now: Date) {
   const [blocks, activeSeat] = await Promise.all([
     tx.query.classBlocks.findMany({
       where: { classId },
-      columns: { id: true, startsAt: true },
+      columns: { id: true, startsAt: true, endsAt: true },
     }),
     hasActiveSeat(tx, classId),
   ])
   const blockIds = new Set(blocks.map((b) => b.id))
   const startedBlocks = new Set(
-    blocks.filter((b) => b.startsAt.getTime() <= now.getTime()).map((b) => b.id),
+    datedOnly(blocks)
+      .filter((b) => b.startsAt.getTime() <= now.getTime())
+      .map((b) => b.id),
   )
   return {
     blockIds,
@@ -173,13 +187,13 @@ export class ClassPlanService {
     const row = await this.classes.load(actor, classId)
     const { db } = this.deps
     const now = this.deps.now()
-    const [blocks, live, planRows, files, activeSeat, coverage] = await Promise.all([
+    const [blocks, live, planRows, files, activeSeat, counts, refs, taken] = await Promise.all([
       db.query.classBlocks.findMany({
         where: { classId: row.id },
-        columns: { id: true, position: true, startsAt: true, endsAt: true },
+        columns: { id: true, name: true, position: true, startsAt: true, endsAt: true },
         orderBy: { position: 'asc' },
       }),
-      liveLessonsOf(db, row.courseId),
+      liveLessonsOf(db, row.id),
       db.query.classPlanLessons.findMany({ where: { classId: row.id } }),
       db.query.classFiles.findMany({
         where: { classId: row.id },
@@ -187,7 +201,9 @@ export class ClassPlanService {
         with: { media: { columns: { filename: true, sizeBytes: true } } },
       }),
       hasActiveSeat(db, row.id),
-      planCoverage(db, [row]),
+      this.counts(db, row.id),
+      courseRefs(db, [row.id]),
+      seatsTaken(db, row.id, now),
     ])
     const setOfLesson = new Map(planRows.map((p) => [p.lessonId, p.blockId]))
     const fileView = (file: (typeof files)[number]): ClassFileView => ({
@@ -202,28 +218,29 @@ export class ClassPlanService {
     })
     const sortedFiles = [...files].sort(byPosition)
     const set = (
-      blockId: string | null,
-      span: { startsAt: Date; endsAt: Date } | null,
+      block: (typeof blocks)[number] | null,
       started: boolean,
+      blockId = block?.id ?? null,
     ): ClassPlanSetView => ({
       blockId,
-      startsAt: span?.startsAt.toISOString() ?? null,
-      endsAt: span?.endsAt.toISOString() ?? null,
+      name: block?.name ?? null,
+      startsAt: block?.startsAt?.toISOString() ?? null,
+      endsAt: block?.endsAt?.toISOString() ?? null,
       started,
       lessons: live.filter((l) => setOfLesson.has(l.id) && setOfLesson.get(l.id) === blockId),
       files: sortedFiles.filter((f) => f.blockId === blockId).map(fileView),
     })
     const sets = [
-      set(null, null, activeSeat),
-      ...blocks.map((block) => set(block.id, block, block.startsAt.getTime() <= now.getTime())),
+      set(null, activeSeat),
+      ...blocks.map((block) =>
+        set(block, block.startsAt !== null && block.startsAt.getTime() <= now.getTime()),
+      ),
     ]
-    const { planned, course } = coverage.get(row.id) ?? { planned: 0, course: live.length }
     return {
       classId: row.id,
-      courseId: row.courseId,
+      courses: courseLinks(refs.get(row.id) ?? [], counts.byCourse, taken > 0),
       sets,
       unplannedLessons: live.filter((l) => !setOfLesson.has(l.id)),
-      coverage: { planned, course },
       editable: !(row.status === 'cancelled' || row.cancelledAt !== null),
       filesCount: files.length,
       maxFiles: MAX_CLASS_FILES,
@@ -246,15 +263,14 @@ export class ClassPlanService {
       const row = await lockClass(tx, loaded.id)
       // 1. Cancelled.
       assertNotCancelled(row)
-      // 2. Only live lessons of the class's course.
-      const live = await liveLessonsOf(tx, row.courseId)
-      const liveIds = live.map((l) => l.id)
-      const liveSet = new Set(liveIds)
+      // 2. Only live lessons of the linked courses.
+      const live = await liveLessonsOf(tx, row.id)
+      const liveSet = new Set(live.map((l) => l.id))
       const strangers = input.lessons.filter((l) => !liveSet.has(l.lessonId)).map((l) => l.lessonId)
       if (strangers.length > 0) {
         throw errors.unprocessable(
           'lesson_not_in_course',
-          "Some of these lessons are not live lessons of this class's course. Check the plan and save again.",
+          'Some of these lessons are not in a course linked to this class. Check the plan and save again.',
           { lessonIds: strangers },
         )
       }
@@ -279,13 +295,6 @@ export class ClassPlanService {
         })
         .map((lesson) => lesson.id)
       if (stuck.length > 0) throw setStarted({ lessonIds: stuck })
-      // 5. A published class keeps a lesson in a block (D19, S44).
-      if (row.status === 'published' && !planMeetsMinimum(input.lessons, liveIds)) {
-        throw errors.conflict(
-          'plan_below_minimum',
-          'A published class needs at least one lesson in a block. Keep a lesson in a block, or add one.',
-        )
-      }
 
       const added = input.lessons.filter((l) => !storedByLesson.has(l.lessonId))
       const moved = input.lessons.filter((l) => {
@@ -583,16 +592,6 @@ export class ClassPlanService {
     return { lessons: lessons.length, files: ordered.length }
   }
 
-  /** Whether the class's plan meets the minimum (D19); false when the class is not found. */
-  async meetsMinimum(tx: Tx, classId: string): Promise<boolean> {
-    const [row] = await tx
-      .select({ id: s.classes.id, courseId: s.classes.courseId })
-      .from(s.classes)
-      .where(eq(s.classes.id, classId))
-    if (!row) return false
-    return (await planCoverage(tx, [row])).get(row.id)?.meetsMinimum ?? false
-  }
-
   /** The ids, among those given, of blocks with at least one plan row or one file. */
   async blocksWithMaterials(tx: Tx, blockIds: readonly string[]): Promise<Set<string>> {
     if (blockIds.length === 0) return new Set()
@@ -612,30 +611,26 @@ export class ClassPlanService {
     )
   }
 
-  /** The plan's counts for the Teach class answer: planned and course lessons, and files. */
-  async counts(
-    tx: Tx,
-    classRow: { id: string; courseId: string },
-  ): Promise<{ lessons: number; courseLessons: number; files: number; meetsMinimum: boolean }> {
-    const [coverage, files] = await Promise.all([
-      planCoverage(tx, [classRow]),
-      tx
-        .select({ id: s.classFiles.id })
-        .from(s.classFiles)
-        .where(eq(s.classFiles.classId, classRow.id)),
-    ])
-    const c = coverage.get(classRow.id)
-    return {
-      lessons: c?.planned ?? 0,
-      courseLessons: c?.course ?? 0,
-      files: files.length,
-      meetsMinimum: c?.meetsMinimum ?? false,
-    }
+  /** What is in the class: its planned lessons, in all and of each linked course, and its files. */
+  async counts(tx: Tx, classId: string): Promise<PlanCounts> {
+    return (await planCounts(tx, [classId])).get(classId) as PlanCounts
   }
 
-  /** Deletes the class's plan rows. Its files stay. */
-  async clearLessons(tx: Tx, classId: string): Promise<void> {
-    await tx.delete(s.classPlanLessons).where(eq(s.classPlanLessons.classId, classId))
+  /** Takes the lessons of courses that are being unlinked out of the class. Its files stay. */
+  async clearCourses(tx: Tx, classId: string, courseIds: readonly string[]): Promise<void> {
+    if (courseIds.length === 0) return
+    await tx.delete(s.classPlanLessons).where(
+      and(
+        eq(s.classPlanLessons.classId, classId),
+        inArray(
+          s.classPlanLessons.lessonId,
+          tx
+            .select({ id: s.liveLessons.id })
+            .from(s.liveLessons)
+            .where(inArray(s.liveLessons.courseId, [...courseIds])),
+        ),
+      ),
+    )
   }
 }
 
