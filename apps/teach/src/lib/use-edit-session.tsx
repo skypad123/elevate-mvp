@@ -1,6 +1,6 @@
 import { type CourseView, DRAFT_LOCK_HEADER } from '@elevate/core'
 import { useToast } from '@elevate/web-ui'
-import { ApiError, errorMessage, unwrap } from '@elevate/web-ui/portal'
+import { ApiError, errorMessage, unwrap, usePortalAuth } from '@elevate/web-ui/portal'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   createContext,
@@ -13,10 +13,10 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { api } from './api'
-import { Debounced } from './debounce'
-import { EditSession, type EditState, type Saver } from './edit-session'
+import { EditSession, type EditState } from './edit-session'
 import { courseKeys } from './keys'
 import { useCurrentProfile } from './profile'
+import type { Save } from './unsaved'
 
 /** Whether an error is the API refusing an edit for want of the draft's lock, and who has it. */
 export function lostTo(error: unknown): { holder: string | null } | null {
@@ -34,6 +34,7 @@ const nowhere = new EditSession({
   take: () => Promise.reject(new Error('there is no course to edit here')),
   renew: async () => {},
   release: async () => {},
+  refresh: async () => {},
   lostTo: () => null,
 })
 const Ctx = createContext(nowhere)
@@ -47,19 +48,38 @@ export function EditSessionProvider({
   children: ReactNode
 }) {
   const { profileId } = useCurrentProfile()
+  const { beforeSignOut } = usePortalAuth()
   const queryClient = useQueryClient()
   const [session] = useState(() => {
     const lock = api.teach.profiles[':profileId'].courses[':id'].lock
     const param = { profileId, id: courseId }
+    const queryKey = courseKeys.detail(profileId, courseId)
+    /** The page must not go on showing a lock that this tab no longer has. */
+    const forgetLock = () =>
+      queryClient.setQueryData<CourseView>(
+        queryKey,
+        (course) => course && { ...course, lock: null },
+      )
     const created: EditSession = new EditSession({
-      take: async (takeOver) => {
-        const taken = await unwrap(await lock.$post({ param, json: { takeOver } }))
+      take: async (takeOverFrom) => {
+        const taken = await unwrap(await lock.$post({ param, json: { takeOverFrom } }))
         // The draft as it is now: what this tab showed may be a few seconds old.
-        queryClient.setQueryData(courseKeys.detail(profileId, courseId), taken.course as CourseView)
+        queryClient.setQueryData(queryKey, taken.course as CourseView)
         return taken.token
       },
       renew: async () => unwrap(await lock.$put({ param }, lockHeader(created.token))),
-      release: async (token) => unwrap(await lock.$delete({ param }, lockHeader(token))),
+      release: async (token) => {
+        try {
+          await unwrap(await lock.$delete({ param }, lockHeader(token)))
+        } finally {
+          forgetLock()
+          void queryClient.invalidateQueries({ queryKey })
+        }
+      },
+      refresh: async () => {
+        forgetLock()
+        await queryClient.refetchQueries({ queryKey })
+      },
       lostTo,
     })
     return created
@@ -69,12 +89,19 @@ export function EditSessionProvider({
     const seen = () => {
       if (document.visibilityState === 'visible') void session.tick()
     }
+    const closing = (event: BeforeUnloadEvent) => {
+      if (session.token && session.hasUnsaved()) event.preventDefault()
+    }
     document.addEventListener('visibilitychange', seen)
+    window.addEventListener('beforeunload', closing)
+    const stay = beforeSignOut(() => session.leave())
     return () => {
       document.removeEventListener('visibilitychange', seen)
-      session.leave()
+      window.removeEventListener('beforeunload', closing)
+      stay()
+      void session.leave()
     }
-  }, [session])
+  }, [session, beforeSignOut])
   return <Ctx.Provider value={session}>{children}</Ctx.Provider>
 }
 
@@ -84,16 +111,16 @@ export function useEditSession(): { session: EditSession; state: EditState } {
   return { session, state }
 }
 
-/** Takes the lock and says so when it cannot be had. */
+/** Takes the lock, from the person named when there is one, and says so when it cannot be had. */
 export function useStartEditing(courseId: string) {
   const { session } = useEditSession()
   const { profileId } = useCurrentProfile()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   return useCallback(
-    async (takeOver = false) => {
+    async (from: string | null = null) => {
       try {
-        await session.start(takeOver)
+        await session.start(from)
       } catch (error) {
         toast({
           tone: 'danger',
@@ -108,33 +135,65 @@ export function useStartEditing(courseId: string) {
 }
 
 /**
- * Saves a part of the page every minute, when the person finishes editing, and when the part goes
- * away, such as on moving to another item or tab.
+ * A value that is edited here and saved by the session: after `ms` without a change when it is
+ * given, and in any case every minute, when the person finishes, and when this part of the page
+ * goes away. It starts as what was typed here before and is not saved yet, else as `initial`.
+ *
+ * `save` may run after this part of the page has gone, so it reads the course from
+ * `actions.current()` and not from its props.
  */
-export function useSaver(save: Saver): void {
+export function useUnsaved<T>(
+  key: string,
+  initial: () => T,
+  how: { label: string; save: Save<T>; ms?: number },
+) {
   const { session } = useEditSession()
-  const latest = useRef(save)
-  latest.current = save
-  useEffect(() => {
-    const remove = session.addSaver(() => latest.current())
-    return () => {
-      remove()
-      if (session.token) latest.current()
-    }
-  }, [session])
+  const [value, setValue] = useState<T>(() => session.unsaved<T>(key)?.value ?? initial())
+  const latest = useRef(value)
+  const status = useSyncExternalStore(session.subscribe, () => {
+    const change = session.unsaved(key)
+    return !change ? 'saved' : change.sending ? 'saving' : 'unsaved'
+  })
+  useEffect(() => () => void session.unsaved(key)?.flush(), [session, key])
+  return {
+    value,
+    status,
+    set: (next: T | ((now: T) => T)) => {
+      latest.current = next instanceof Function ? next(latest.current) : next
+      setValue(latest.current)
+      session.change(key, latest.current, how)
+    },
+    /** Saves now. */
+    flush: () => void session.unsaved(key)?.flush(),
+  }
 }
 
-/** A stable function that saves after `ms` of inactivity, and earlier when `useSaver` would. */
-export function useDebounced<A extends unknown[]>(
-  fn: (...args: A) => Promise<unknown> | undefined,
-  ms = 600,
-): (...args: A) => void {
+/** For a rich text editor, which hands its text over after a pause: gives it its `flushRef`. */
+export function useTextFlush(label: string) {
   const { session } = useEditSession()
-  const [debounced] = useState(() => new Debounced<A>(() => {}, ms))
-  // Once someone has taken over, what is waiting stays on the page.
-  debounced.fn = (...args) => (session.token ? fn(...args) : undefined)
-  useSaver(debounced.flush)
-  return debounced.call
+  const ref = useRef<(() => boolean) | null>(null)
+  useEffect(() => {
+    const flush = () => ref.current?.() ?? true
+    const remove = session.addFlush(flush, label)
+    return () => {
+      flush()
+      remove()
+    }
+  }, [session, label])
+  return ref
+}
+
+/** Tells the session about an upload, so that it is not cut off. For `MediaUploader`'s `onBusy`. */
+export function useUploadHold() {
+  const { session } = useEditSession()
+  const over = useRef<(() => void) | null>(null)
+  return useCallback(
+    (busy: boolean) => {
+      over.current?.()
+      over.current = busy ? session.addUpload() : null
+    },
+    [session],
+  )
 }
 
 /**

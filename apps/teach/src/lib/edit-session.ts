@@ -1,9 +1,11 @@
 import { DRAFT_LOCK } from '@elevate/core'
+import { type Save, Unsaved } from './unsaved'
 
 /**
  * One browser tab's turn at editing a course's draft (ADR 022), without React: it takes the lock,
- * saves and renews every minute, and gives the lock up when the person is done, leaves, or has not
- * changed anything for a while. `EditSessionProvider` connects it to the builder.
+ * keeps what is not saved yet, saves and renews every minute, and gives the lock up when the person
+ * is done, leaves, or has not changed anything for a while. `EditSessionProvider` connects it to
+ * the builder.
  *
  * - `reading`: this tab holds nothing.
  * - `starting`, `stopping`: taking the lock; saving what is left before giving it up.
@@ -16,25 +18,35 @@ export type EditState = {
   phase: EditPhase
   /** Who took over, in `lost`, when it is known. */
   holder: string | null
-  /** The last attempt to finish left something unsaved. */
-  unsaved: boolean
+  /** What the last attempt to save everything left unsaved, by name. */
+  unsaved: readonly string[]
+  /** The last attempt to finish found an upload running. */
+  uploading: boolean
   /** The lock was given up because nothing had changed for a while. */
   idled: boolean
 }
 
-/** Saves what is waiting. False when something cannot be saved as it is. */
-export type Saver = () => boolean | undefined
+/** Hands over what an editor still holds back. False when it cannot be saved as it is. */
+export type Flush = () => boolean
 
 export type EditSessionDeps = {
-  /** Answers the lock's token. */
-  take: (takeOver: boolean) => Promise<string>
+  /** Answers the lock's token. `from` is the person the reader saw and wants to take over from. */
+  take: (from: string | null) => Promise<string>
   renew: () => Promise<unknown>
   release: (token: string) => Promise<unknown>
+  /** Reads the course again, for someone who goes back to reading after they lost the lock. */
+  refresh: () => Promise<unknown>
   /** Whether an error says that the lock is no longer this tab's, and who has it. */
   lostTo: (error: unknown) => { holder: string | null } | null
 }
 
-const READING: EditState = { phase: 'reading', holder: null, unsaved: false, idled: false }
+const READING: EditState = {
+  phase: 'reading',
+  holder: null,
+  unsaved: [],
+  uploading: false,
+  idled: false,
+}
 
 export class EditSession {
   state: EditState = READING
@@ -42,8 +54,12 @@ export class EditSession {
   token: string | null = null
 
   private readonly listeners = new Set<() => void>()
-  private readonly savers = new Set<Saver>()
+  private readonly flushes = new Map<Flush, string>()
+  private readonly changes = new Map<string, Unsaved>()
+  private readonly uploads = new Set<object>()
+  /** Requests that no `Unsaved` follows, such as adding a lesson. */
   private readonly onTheirWay = new Set<Promise<unknown>>()
+  private savingChange = false
   private timer: ReturnType<typeof setInterval> | null = null
   private changedAt = 0
   /** Goes up when the page is left, so that a lock that arrives after that is given back. */
@@ -57,10 +73,62 @@ export class EditSession {
   }
   readonly getState = () => this.state
 
-  /** Registers a part of the page that has something to save. Answers how to remove it. */
-  addSaver(saver: Saver): () => void {
-    this.savers.add(saver)
-    return () => void this.savers.delete(saver)
+  /** Registers an editor that holds typing back for a moment. Answers how to remove it. */
+  addFlush(flush: Flush, label: string): () => void {
+    this.flushes.set(flush, label)
+    return () => void this.flushes.delete(flush)
+  }
+
+  /** What was typed under `key` and is not saved, or undefined. */
+  unsaved<T>(key: string): Unsaved<T> | undefined {
+    return this.changes.get(key) as Unsaved<T> | undefined
+  }
+
+  hasUnsaved(): boolean {
+    return this.changes.size > 0
+  }
+
+  /** Keeps a change until it is saved. It saves by itself after `ms`, or else every minute. */
+  change<T>(key: string, value: T, how: { label: string; save: Save<T>; ms?: number }): void {
+    if (!this.token && this.state.phase !== 'lost') return
+    this.touch()
+    const save: Save<T> = (v) => {
+      this.savingChange = true
+      try {
+        return how.save(v)
+      } finally {
+        this.savingChange = false
+      }
+    }
+    let change = this.unsaved<T>(key)
+    if (change) Object.assign(change, { value, label: how.label, save })
+    else {
+      const added: Unsaved<T> = new Unsaved(
+        value,
+        how.label,
+        save,
+        () => this.token !== null,
+        (done) => {
+          if (done && this.changes.get(key) === added) this.changes.delete(key)
+          this.tell()
+        },
+      )
+      change = added
+      this.changes.set(key, added as Unsaved)
+      this.tell()
+    }
+    if (how.ms !== undefined && this.token) change.later(how.ms)
+  }
+
+  /** An upload that must not be cut off. Answers how to say that it is over. */
+  addUpload(): () => void {
+    const upload = {}
+    this.uploads.add(upload)
+    return () => {
+      if (this.uploads.delete(upload)) this.touch()
+      if (this.state.uploading && this.uploads.size === 0)
+        this.set({ ...this.state, uploading: false })
+    }
   }
 
   /** The person changed something. */
@@ -68,27 +136,30 @@ export class EditSession {
     this.changedAt = Date.now()
   }
 
-  /** Follows a request that saves something, and notices when it is refused for want of the lock. */
+  /** Follows a request that changes the draft, and notices when it is refused for want of the lock. */
   watch<T>(request: Promise<T>): Promise<T> {
-    this.touch()
     const followed = request.catch((error) => {
       const lost = this.deps.lostTo(error)
       if (lost) this.lose(lost.holder)
       throw error
     })
+    // A kept change answers for itself, and trying it again is not the person doing something.
+    if (this.savingChange) return followed
+    this.touch()
     this.onTheirWay.add(followed)
     const done = () => void this.onTheirWay.delete(followed)
     followed.then(done, done)
     return followed
   }
 
-  async start(takeOver = false): Promise<boolean> {
+  /** Takes the lock: a free one, or with `from` the one that person has. */
+  async start(from: string | null = null): Promise<boolean> {
     if (this.state.phase !== 'reading') return false
     const visit = this.visit
     this.set({ ...READING, phase: 'starting' })
     let token: string
     try {
-      token = await this.deps.take(takeOver)
+      token = await this.deps.take(from)
     } catch (error) {
       if (visit === this.visit) this.set(READING)
       throw error
@@ -104,44 +175,54 @@ export class EditSession {
     return true
   }
 
-  /** Saves everything that is waiting, and waits for it. False when something is left unsaved. */
-  async saveAll(): Promise<boolean> {
-    if (!this.token) return true
-    let ok = true
-    for (const save of [...this.savers]) if (save() === false) ok = false
-    const results = await Promise.allSettled([...this.onTheirWay])
-    return ok && results.every((r) => r.status === 'fulfilled')
+  /** Saves everything that is waiting, and waits for it. Answers the names of what is left. */
+  async saveAll(): Promise<string[]> {
+    if (!this.token) return []
+    const left = new Set<string>()
+    for (const [flush, label] of [...this.flushes]) if (!flush()) left.add(label)
+    const others = Promise.allSettled([...this.onTheirWay])
+    await Promise.all(
+      [...this.changes.values()].map(async (change) => {
+        if (!(await change.flush())) left.add(change.label)
+      }),
+    )
+    if ((await others).some((r) => r.status === 'rejected')) left.add('your last change')
+    const names = [...left]
+    if (this.token && (names.length > 0 || this.state.unsaved.length > 0))
+      this.set({ ...this.state, unsaved: names })
+    return names
   }
 
-  /** Saves and gives the lock up. Goes on editing when something did not save. */
+  /** Saves and gives the lock up. Goes on editing when something did not save or still uploads. */
   async stop(options: { dropUnsaved?: boolean; idled?: boolean } = {}): Promise<boolean> {
     if (this.state.phase !== 'editing') return false
+    const { token } = this
     this.set({ ...this.state, phase: 'stopping' })
-    const saved = await this.saveAll()
-    // Someone may have taken over while it saved.
-    if ((this.state.phase as EditPhase) !== 'stopping') return false
-    if (!saved && !options.dropUnsaved) {
-      this.set({ ...this.state, phase: 'editing', unsaved: true })
+    const left = await this.saveAll()
+    // Someone may have taken over, or the page may have gone, while it saved.
+    if (this.token !== token || !token) return false
+    const uploading = this.uploads.size > 0
+    if ((left.length > 0 || uploading) && !options.dropUnsaved) {
+      this.set({ ...this.state, phase: 'editing', uploading })
       return false
     }
-    const token = this.token
-    this.end({ ...READING, idled: options.idled ?? false })
-    if (token) await this.deps.release(token).catch(() => {})
+    await this.deps.release(token).catch(() => {})
+    if (this.token === token) this.end({ ...READING, idled: options.idled ?? false })
     return true
   }
 
   /** The page is going: saves what it can and gives the lock up, without waiting to be asked. */
-  leave(): void {
+  async leave(): Promise<void> {
     this.visit++
     const { token } = this
     if (!token) {
-      if (this.state.phase !== 'reading') this.set(READING)
+      if (this.state.phase !== 'reading') this.end(READING)
       return
     }
-    void this.saveAll().then(() => {
-      if (this.token === token) this.end(READING)
-      return this.deps.release(token).catch(() => {})
-    })
+    await this.saveAll()
+    if (this.token !== token) return
+    this.end(READING)
+    await this.deps.release(token).catch(() => {})
   }
 
   /** The course is not a draft any more, so the API has ended the lock. */
@@ -149,15 +230,20 @@ export class EditSession {
     if (this.token) this.end(READING)
   }
 
-  /** The person has seen that someone took over, and goes back to reading. */
-  close(): void {
-    if (this.state.phase === 'lost') this.set(READING)
+  /** The person has seen that someone took over, and goes back to reading the draft as it is. */
+  async close(): Promise<void> {
+    if (this.state.phase !== 'lost') return
+    await this.deps.refresh().catch(() => {})
+    if (this.state.phase === 'lost') this.end(READING)
   }
 
   /** Saves and renews; also called when a tab that slept is looked at again. */
   async tick(): Promise<void> {
     if (this.state.phase !== 'editing') return
+    if (this.uploads.size > 0) this.touch()
     if (Date.now() - this.changedAt >= DRAFT_LOCK.idleMs) {
+      // What cannot be saved stays on the page, but it no longer keeps the lock from others: a
+      // lock that is not renewed runs out.
       await this.stop({ idled: true })
       return
     }
@@ -180,11 +266,18 @@ export class EditSession {
     this.token = null
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    for (const change of this.changes.values()) change.hold()
+    // After a takeover the page goes on showing what was typed, until it is closed.
+    if (state.phase !== 'lost') this.changes.clear()
     this.set(state)
   }
 
   private set(state: EditState): void {
     this.state = state
+    this.tell()
+  }
+
+  private tell(): void {
     for (const listener of this.listeners) listener()
   }
 }

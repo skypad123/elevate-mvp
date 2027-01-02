@@ -17,6 +17,7 @@ export function EditBar({ course }: { course: CourseView }) {
   const [asking, setAsking] = useState(false)
   const { lock } = course
   const starting = state.phase === 'starting'
+  const stuck = state.uploading || state.unsaved.length > 0
 
   if (state.phase === 'lost')
     return (
@@ -25,7 +26,7 @@ export function EditBar({ course }: { course: CourseView }) {
         icon={<TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />}
         title={`${state.holder ?? 'Someone else'} took over.`}
         actions={
-          <Button size="sm" onClick={() => session.close()}>
+          <Button size="sm" onClick={() => void session.close()}>
             Show the current draft
           </Button>
         }
@@ -38,12 +39,12 @@ export function EditBar({ course }: { course: CourseView }) {
   if (state.phase === 'editing' || state.phase === 'stopping')
     return (
       <Bar
-        warning={state.unsaved}
+        warning={stuck}
         icon={<PencilLine className="size-4 shrink-0" aria-hidden />}
         title="You are editing."
         actions={
           <>
-            {state.unsaved ? (
+            {stuck ? (
               <Button
                 size="sm"
                 variant="ghost"
@@ -63,8 +64,12 @@ export function EditBar({ course }: { course: CourseView }) {
           </>
         }
       >
-        {state.unsaved
-          ? 'Something did not save. Check for an empty or invalid field, and your connection.'
+        {state.uploading ? 'A file is still uploading. Wait for it before you finish. ' : null}
+        {state.unsaved.length > 0
+          ? `Not saved: ${state.unsaved.join(', ')}. Check for an empty or invalid field, and your connection.`
+          : null}
+        {stuck
+          ? null
           : 'Your changes save by themselves. Others can read the draft, and edit it when you are done.'}
       </Bar>
     )
@@ -122,7 +127,7 @@ export function EditBar({ course }: { course: CourseView }) {
             <Button
               onClick={() => {
                 setAsking(false)
-                void start(true)
+                void start(lock.userId)
               }}
             >
               {mine ? 'Edit here' : 'Take over'}

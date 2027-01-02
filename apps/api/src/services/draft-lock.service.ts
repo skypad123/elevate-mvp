@@ -69,11 +69,17 @@ export async function takeDraftLock(
   tx: DraftTx,
   actor: ProfileActor,
   courseId: string,
-  options: { takeOver: boolean; mayTakeOver: boolean; now: Date },
+  options: { takeOverFrom: string | null; mayTakeOver: boolean; now: Date },
 ): Promise<string> {
   const { now } = options
   const lock = await find(tx, courseId)
-  const outcome = takingDraftLock({ lock, userId: actor.userId, ...options })
+  const outcome = takingDraftLock({
+    lock,
+    userId: actor.userId,
+    takeOver: lock !== null && lock.userId === options.takeOverFrom,
+    mayTakeOver: options.mayTakeOver,
+    now,
+  })
   if (outcome === 'held') throw await locked(tx, actor, courseId, now)
   const values = {
     userId: actor.userId,

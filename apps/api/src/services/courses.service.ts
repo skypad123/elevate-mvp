@@ -670,19 +670,19 @@ export class CoursesService {
   // through a save.
 
   /**
-   * Makes the caller's tab the one that edits the draft. With `takeOver`, someone who may publish
-   * takes the lock from whoever has it. Answers the course as it is now, for the tab to start from.
+   * Makes the caller's tab the one that edits the draft. With `takeOverFrom`, someone who may publish
+   * takes the lock from that person. Answers the course as it is now, for the tab to start from.
    */
   async takeLock(
     actor: ProfileActor,
     courseId: string,
-    takeOver: boolean,
+    takeOverFrom: string | null,
   ): Promise<{ token: string; course: CourseView }> {
     const token = await this.deps.db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
       assertDraft(await this.lockCourse(tx, actor, courseId))
       return takeDraftLock(tx, actor, courseId, {
-        takeOver,
+        takeOverFrom,
         mayTakeOver: can(actor, 'course.publish'),
         now: this.deps.now(),
       })

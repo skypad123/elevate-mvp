@@ -31,6 +31,8 @@ export type PortalSession = {
   user: AuthUser | null
   signIn: (token: string, user: AuthUser) => void
   signOut: () => Promise<void>
+  /** Work to finish while the session still holds, when signing out. Answers how to remove it. */
+  beforeSignOut: (work: () => Promise<unknown>) => () => void
   refreshUser: () => Promise<void>
   /** Changes the person's own settings; rejects when the API refuses or cannot be reached. */
   updateMe: (change: UpdateMe) => Promise<void>
@@ -44,6 +46,7 @@ export type PortalSession = {
 }
 
 const Ctx = createContext<PortalSession | null>(null)
+const SIGN_OUT_WAIT_MS = 5000
 
 /**
  * Keeps the pages in step with the account (ADR 020): they show its preferences for this portal, and
@@ -136,7 +139,18 @@ export function PortalAuthProvider({
     [tokenStore],
   )
 
+  const leaving = useRef(new Set<() => Promise<unknown>>())
+  const beforeSignOut = useCallback((work: () => Promise<unknown>) => {
+    leaving.current.add(work)
+    return () => void leaving.current.delete(work)
+  }, [])
+
   const signOut = useCallback(async () => {
+    // Without a connection this must not keep anyone signed in.
+    await Promise.race([
+      Promise.allSettled([...leaving.current].map((work) => work())),
+      new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS)),
+    ])
     try {
       await api.auth['sign-out'].$post()
     } catch {
@@ -166,6 +180,7 @@ export function PortalAuthProvider({
       user,
       signIn,
       signOut,
+      beforeSignOut,
       refreshUser,
       updateMe,
       settingScope,
@@ -175,7 +190,7 @@ export function PortalAuthProvider({
       hasRole: (...roles) =>
         !!user && (user.roles.includes('super_admin') || roles.some((r) => user.roles.includes(r))),
     }),
-    [status, user, signIn, signOut, refreshUser, updateMe, settingScope, audience],
+    [status, user, signIn, signOut, beforeSignOut, refreshUser, updateMe, settingScope, audience],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

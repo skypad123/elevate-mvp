@@ -95,6 +95,8 @@ export function useCourseActions(courseId: string) {
     const course = { profileId, id: courseId }
     const on = (id: string) => ({ profileId, id })
     return {
+      /** The course as it was last saved or read, also for an editor that is no longer shown. */
+      current: () => queryClient.getQueryData<CourseView>(courseKeys.detail(profileId, courseId)),
       updateCourse: (patch: UpdateCourse) =>
         run('Could not save course', async () =>
           unwrap(await scoped.courses[':id'].$patch({ param: course, json: patch }, sent())),

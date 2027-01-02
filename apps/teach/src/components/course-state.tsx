@@ -34,11 +34,12 @@ export function CourseMoves({ course }: { course: CourseView }) {
   async function move(to: Move, done: { title: string; description: string }) {
     setBusy(to)
     try {
-      if (to === 'archive' && !(await session.saveAll())) {
+      const left = to === 'archive' ? await session.saveAll() : []
+      if (left.length > 0) {
         toast({
           tone: 'danger',
           title: 'Not archived',
-          description: 'Something you changed did not save. Check it and try again.',
+          description: `Not saved: ${left.join(', ')}. Check it and try again.`,
         })
         return
       }

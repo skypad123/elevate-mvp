@@ -112,8 +112,11 @@ export const updateArtefactSchema = z.object({
 /** Saving a quiz never needs it to be finished; publishing the course does (ADR 022). */
 export const upsertQuizSchema = draftQuizSchema
 
-/** `takeOver`: take the lock even though someone is editing (ADR 022). */
-export const takeDraftLockSchema = z.object({ takeOver: z.boolean().default(false) })
+/**
+ * `takeOverFrom`: take the lock although this person is editing (ADR 022). It names who the page
+ * showed, so that a page that is behind cannot take the lock from someone it never mentioned.
+ */
+export const takeDraftLockSchema = z.object({ takeOverFrom: z.uuid().nullable().default(null) })
 
 /** Who is editing a draft now. */
 export type DraftLockView = {

@@ -362,7 +362,7 @@ export const teachRoutes = (deps: Deps) => {
           const taken = await courses.takeLock(
             ensureActor(c.get('actor')),
             c.req.param('id'),
-            c.req.valid('json').takeOver,
+            c.req.valid('json').takeOverFrom,
           )
           return c.json(taken, 200)
         },

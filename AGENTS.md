@@ -39,8 +39,9 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - One browser tab edits a draft at a time (ADR 022). Those same three functions check the lock's token
   (`X-Elevate-Draft-Lock`) and answer 409 `draft_locked`; only `draft-lock.service.ts` names
   `courseDraftLocks` (`apps/api/test/draft-lock.test.ts`). In Teach the token is only ever in memory, in
-  `EditSession`. A part of the builder that holds something unsaved registers it with `useSaver` or
-  `useDebounced`, is read-only while `locked`, and takes its key from `useEditorKey`.
+  `EditSession`, and so is everything typed and not saved yet: a field of the builder keeps its value
+  with `useUnsaved`, never in state of its own, since it can be closed before its save arrives. It is
+  read-only while `locked` and takes its key from `useEditorKey`; an uploader gets `useUploadHold`.
 - A draft may hold an unfinished quiz (`draftQuizSchema`). Only the publish checklist asks for a
   finished one (`quizDefinitionSchema`).
 - What people read is "organisation"; the code, database and routes say `profile`, and both mean the

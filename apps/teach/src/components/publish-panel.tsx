@@ -72,11 +72,12 @@ export function PublishPanel({
   async function publish() {
     setBusy(true)
     try {
-      if (!(await session.saveAll())) {
+      const left = await session.saveAll()
+      if (left.length > 0) {
         toast({
           tone: 'danger',
           title: 'Not published',
-          description: 'Something you changed did not save. Check it and publish again.',
+          description: `Not saved: ${left.join(', ')}. Check it and publish again.`,
         })
         return
       }

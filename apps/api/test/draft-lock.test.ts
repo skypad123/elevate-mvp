@@ -18,8 +18,14 @@ const who = { owner: '', manager: '', writer: '', staff: '' }
 type Who = keyof typeof who
 
 const lockPath = (courseId: string) => states.teach(`/courses/${courseId}/lock`)
-const take = (as: Who, courseId: string, takeOver = false) =>
-  t.api('POST', lockPath(courseId), { token: who[as], body: { takeOver } })
+const holderOf = async (courseId: string) =>
+  (await t.db.query.courseDraftLocks.findFirst({ where: { courseId } }))?.userId ?? null
+/** With `takeOver`, as someone whose page shows who has the lock. */
+const take = async (as: Who, courseId: string, takeOver = false) =>
+  t.api('POST', lockPath(courseId), {
+    token: who[as],
+    body: { takeOverFrom: takeOver ? await holderOf(courseId) : null },
+  })
 const taken = async (as: Who, courseId: string, takeOver = false) => {
   const res = await take(as, courseId, takeOver)
   expect(res.status).toBe(200)
@@ -165,6 +171,18 @@ describe('who gets the lock', () => {
     ])
   })
 
+  it('is taken only from the person the page showed', async () => {
+    const { courseId: id } = await draft()
+    await taken('owner', id)
+    const shown = await holderOf(id)
+    const manager = await taken('manager', id, true)
+    const late = await t.api('POST', lockPath(id), {
+      token: who.owner,
+      body: { takeOverFrom: shown },
+    })
+    expect([late.status, late.body.error.code]).toEqual([409, 'draft_locked'])
+    expect((await rename('manager', id, 'Still mine', manager)).status).toBe(200)
+  })
   it('moves a writer’s own lock to another of their tabs', async () => {
     const { courseId } = await draft()
     const first = await taken('writer', courseId)

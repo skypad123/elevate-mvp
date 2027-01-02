@@ -16,13 +16,13 @@ import {
   RichTextEditor,
   Textarea,
 } from '@elevate/web-ui'
-import { type FormEvent, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import { api } from '../lib/api'
 import { uploadInlineImage, useCourseActions } from '../lib/courses'
 import { type DetailsFields, detailsChanges, detailsOf } from '../lib/details-changes'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
-import { useEditSession, useSaver } from '../lib/use-edit-session'
+import { useTextFlush, useUnsaved, useUploadHold } from '../lib/use-edit-session'
 import { PreviewCard } from './preview-card'
 
 /** The course's own details and price. `locked` shows them and lets nothing be changed. */
@@ -32,18 +32,25 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
   const { profileId, profile, can } = useCurrentProfile()
   // Price has its own permission: staff can fix a course's details but not what it costs.
   const canSetPrice = can('course.setPrice')
-  const { session } = useEditSession()
-  const [form, setForm] = useState(() => detailsOf(course))
-  const { title, summary, category, price, description } = form
-  const latest = useRef(form)
-  const flushDescription = useRef<(() => boolean) | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const change = (patch: Partial<DetailsFields>) => {
-    latest.current = { ...latest.current, ...patch }
-    setForm(latest.current)
-    session.touch()
-  }
+  const form = useUnsaved<DetailsFields>('details', () => detailsOf(course), {
+    label: 'Details',
+    save: (fields) => {
+      const saved = actions.current()
+      if (!saved) return { request: null, complete: true }
+      const { patch, priceCents: cents, invalid } = detailsChanges(saved, fields)
+      // The price goes to its own route, and only when it changed.
+      const newPrice = canSetPrice ? cents : null
+      const changed = newPrice !== null || Object.keys(patch).length > 0
+      return {
+        request: changed ? track(actions.saveDetails(patch, newPrice)) : null,
+        complete: !invalid,
+      }
+    },
+  })
+  const { title, summary, category, price, description } = form.value
+  const change = (patch: Partial<DetailsFields>) => form.set((now) => ({ ...now, ...patch }))
+  const flushDescription = useTextFlush('Description')
+  const holdUpload = useUploadHold()
 
   const priceCents = parseSgdToCents(price)
   const preview =
@@ -56,32 +63,14 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
         })
       : null
 
-  const unsaved = detailsChanges(course, form)
-  const dirty =
-    !locked &&
-    (unsaved.invalid || unsaved.priceCents !== null || Object.keys(unsaved.patch).length > 0)
-
-  /** Saves every field that changed and can be saved. False when one of them cannot be. */
-  const save = (): boolean => {
-    const described = flushDescription.current?.() ?? true
-    const { patch, priceCents: cents, invalid } = detailsChanges(course, latest.current)
-    // The price goes to its own route, and only when it changed.
-    const newPrice = canSetPrice ? cents : null
-    if (newPrice !== null || Object.keys(patch).length > 0) {
-      setBusy(true)
-      track(actions.saveDetails(patch, newPrice))
-        .catch(() => {}) // toasted by actions
-        .finally(() => setBusy(false))
-    }
-    return described && !invalid
-  }
-  useSaver(save)
+  const dirty = !locked && form.status !== 'saved'
 
   return (
     <form
       onSubmit={(e: FormEvent) => {
         e.preventDefault()
-        save()
+        flushDescription.current?.()
+        form.flush()
       }}
       className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_46rem]"
     >
@@ -146,6 +135,7 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
               kind="image"
               value={course.thumbnail}
               disabled={locked}
+              onBusy={holdUpload}
               onChange={(asset) =>
                 void track(actions.updateCourse({ thumbnailMediaId: asset?.id ?? null }))
               }
@@ -199,7 +189,11 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
         <div className="flex items-center justify-end gap-3 2xl:col-span-full">
           {dirty ? <span className="text-small text-warning">Unsaved changes</span> : null}
           {locked ? null : (
-            <Button type="submit" loading={busy} disabled={!dirty || priceCents === null}>
+            <Button
+              type="submit"
+              loading={form.status === 'saving'}
+              disabled={!dirty || priceCents === null}
+            >
               Save details
             </Button>
           )}

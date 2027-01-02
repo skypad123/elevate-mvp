@@ -6,8 +6,8 @@ import {
 } from '@elevate/core'
 import { Badge, Button, Card, Input, Textarea } from '@elevate/web-ui'
 import { Plus, Trash2 } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { useEditSession, useSaver } from '../lib/use-edit-session'
+import { useState } from 'react'
+import { useUnsaved } from '../lib/use-edit-session'
 
 const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -24,68 +24,56 @@ const blankQuestion = (): QuizDefinitionInput['questions'][number] => ({
 })
 
 export function QuizEditor({
+  editorKey,
+  label,
   value,
   onSave,
   disabled,
-  saving,
 }: {
+  /** Names this quiz among what is not saved yet. */
+  editorKey: string
+  label: string
   value: QuizDefinition | null
-  onSave: (quiz: QuizDefinition) => Promise<unknown>
+  /** Sends the quiz, or answers null when its item is gone. */
+  onSave: (quiz: QuizDefinition) => Promise<unknown> | null
   disabled?: boolean
-  saving?: boolean
 }) {
-  const [quiz, setQuiz] = useState<QuizDefinitionInput>(() => ({
-    passMarkPercent: value?.passMarkPercent ?? 70,
-    maxAttempts: value?.maxAttempts ?? 1,
-    timeLimitMinutes: value?.timeLimitMinutes ?? null,
-    questions: value?.questions.length ? value.questions : [blankQuestion()],
-  }))
-  const [dirty, setDirty] = useState(false)
+  const draft = useUnsaved<QuizDefinitionInput>(
+    editorKey,
+    () => ({
+      passMarkPercent: value?.passMarkPercent ?? 70,
+      maxAttempts: value?.maxAttempts ?? 1,
+      timeLimitMinutes: value?.timeLimitMinutes ?? null,
+      questions: value?.questions.length ? value.questions : [blankQuestion()],
+    }),
+    {
+      label,
+      save: (now) => {
+        const parsed = storable(now)
+        return parsed.success
+          ? { request: onSave(parsed.data), complete: true }
+          : { request: null, complete: false }
+      },
+    },
+  )
+  const quiz = draft.value
+  const dirty = draft.status !== 'saved'
   const [issues, setIssues] = useState<string[]>([])
+  const parsed = dirty ? storable(quiz) : null
+  // Not even a draft can hold it like this, so it is not being saved.
+  const refused = parsed && !parsed.success ? describe(parsed.error.issues, quiz) : []
+  const shown = refused.length > 0 ? refused : issues
 
-  const { session } = useEditSession()
-  // The quiz as it is now, and whether it was last saved like that. A save on its way is not sent
-  // again; one that failed is.
-  const latest = useRef(quiz)
-  const saved = useRef(quiz)
-
-  const update = (patch: Partial<QuizDefinitionInput>) => {
-    latest.current = { ...latest.current, ...patch }
-    setQuiz(latest.current)
-    setDirty(true)
-    session.touch()
-  }
+  const update = (patch: Partial<QuizDefinitionInput>) => draft.set((now) => ({ ...now, ...patch }))
   const updateQuestion = (
     index: number,
     patch: Partial<QuizDefinitionInput['questions'][number]>,
   ) => update({ questions: quiz.questions.map((q, i) => (i === index ? { ...q, ...patch } : q)) })
 
-  /** Saves the quiz as it is, finished or not. False when even a draft cannot hold it. */
-  const save = (): boolean => {
-    const now = latest.current
-    if (now === saved.current) return true
-    // A finished quiz is saved as it will be published, without spaces around its texts.
-    const finished = quizDefinitionSchema.safeParse(now)
-    const parsed = finished.success ? finished : draftQuizSchema.safeParse(now)
-    if (!parsed.success) {
-      setIssues(describe(parsed.error.issues, now))
-      return false
-    }
-    const before = saved.current
-    saved.current = now
-    onSave(parsed.data).then(
-      () => setDirty(latest.current !== now),
-      () => {
-        if (saved.current === now) saved.current = before
-      },
-    )
-    return true
-  }
-  useSaver(save)
-
   const onPress = () => {
-    const finished = quizDefinitionSchema.safeParse(latest.current)
-    if (save()) setIssues(finished.success ? [] : describe(finished.error.issues, latest.current))
+    const finished = quizDefinitionSchema.safeParse(quiz)
+    setIssues(finished.success ? [] : describe(finished.error.issues, quiz))
+    draft.flush()
   }
 
   return (
@@ -237,16 +225,24 @@ export function QuizEditor({
           ) : value?.questions.length ? (
             <span className="text-small text-success">Saved</span>
           ) : null}
-          <Button onClick={onPress} loading={saving} disabled={disabled || !dirty}>
+          <Button
+            onClick={onPress}
+            loading={draft.status === 'saving'}
+            disabled={disabled || !dirty}
+          >
             Save quiz
           </Button>
         </div>
       </div>
-      {issues.length ? (
+      {shown.length ? (
         <div className="space-y-2 rounded-card border border-warning bg-warning-tint p-4 text-small text-warning">
-          <p className="font-semibold">Finish these before you publish</p>
+          <p className="font-semibold">
+            {refused.length > 0
+              ? 'This quiz is not saved. Correct these first'
+              : 'Finish these before you publish'}
+          </p>
           <ul className="list-disc space-y-1 pl-4">
-            {issues.map((i) => (
+            {shown.map((i) => (
               <li key={i}>{i}</li>
             ))}
           </ul>
@@ -254,6 +250,12 @@ export function QuizEditor({
       ) : null}
     </div>
   )
+}
+
+/** A finished quiz is saved as it will be published, without spaces around its texts. */
+const storable = (quiz: QuizDefinitionInput) => {
+  const finished = quizDefinitionSchema.safeParse(quiz)
+  return finished.success ? finished : draftQuizSchema.safeParse(quiz)
 }
 
 const describe = (

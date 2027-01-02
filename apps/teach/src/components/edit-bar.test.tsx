@@ -18,7 +18,13 @@ vi.mock('../lib/use-edit-session', () => ({
 }))
 vi.mock('@elevate/web-ui/portal', () => ({ usePortalAuth: () => ({ user: { id: 'me' } }) }))
 
-const READING: EditState = { phase: 'reading', holder: null, unsaved: false, idled: false }
+const READING: EditState = {
+  phase: 'reading',
+  holder: null,
+  unsaved: [],
+  uploading: false,
+  idled: false,
+}
 const mei: DraftLockView = {
   userId: 'mei',
   name: 'Mei',
@@ -59,7 +65,9 @@ describe('the bar that says who is editing', () => {
   it('offers to finish, and to leave something behind only when it did not save', () => {
     expect(bar(mei, { phase: 'editing' })).toContain('Done editing')
     expect(bar(mei, { phase: 'editing' })).not.toContain('Finish without saving')
-    expect(bar(mei, { phase: 'editing', unsaved: true })).toContain('Finish without saving')
+    const stuck = bar(mei, { phase: 'editing', unsaved: ['Quick check'] })
+    expect(stuck).toContain('Finish without saving')
+    expect(stuck).toContain('Not saved: Quick check.')
   })
   it('says who took over', () => {
     expect(bar(mei, { phase: 'lost', holder: 'Priya' })).toContain('Priya took over')
