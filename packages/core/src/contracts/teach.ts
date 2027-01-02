@@ -319,6 +319,41 @@ export type DraftChanges = {
   /** Lessons or items are in another order. */
   order: boolean
   prerequisites: boolean
+  /** On the first publication of a major version: the version that it takes over from. */
+  replaces: {
+    id: string
+    version: CourseVersion
+    /** The learners who keep it. */
+    enrolCount: number
+    /** Its published classes that have not ended: their unsold seats stop selling. */
+    classes: Array<{ id: string; name: string | null; startsAt: string | null }>
+  } | null
+}
+
+/** One publication of a major version. */
+export type CourseReleaseView = {
+  minor: number
+  note: string | null
+  publishedAt: string
+  /** Null for one from before releases were logged, and for someone whose account is gone. */
+  publishedBy: string | null
+}
+
+/** One major version of a course, for the switcher and the log in Teach. */
+export type CourseVersionView = {
+  id: string
+  version: CourseVersion
+  status: CourseStatus
+  /** Null while it has not been published. */
+  publishedAt: string | null
+  /** A draft of its next minor version is open. */
+  hasDraft: boolean
+  /** Who has this version. */
+  enrolCount: number
+  /** The version it was copied from; null for the first. */
+  copiedFrom: CourseVersion | null
+  /** Newest first. */
+  releases: CourseReleaseView[]
 }
 export type ArtefactType = 'video' | 'audio' | 'text' | 'quiz'
 
@@ -399,6 +434,8 @@ export type CourseView = {
   profile: { id: string; displayName: string; ownerEmail: string; payable: boolean }
   lessons: LessonView[]
   checklist: PublishCheck
+  /** Every major version of the course, this one included, newest first. */
+  versions: CourseVersionView[]
   /** Who is editing the course now, if anyone (ADR 022). Always null in Support. */
   lock: DraftLockView | null
   enrolCount: number
@@ -420,6 +457,8 @@ export type CourseSummary = {
   version: CourseVersion
   /** Changes to the published version are being written. */
   hasDraft: boolean
+  /** The next major version, while it is being written. Only in Teach's list. */
+  nextVersionId: string | null
   priceCents: number
   thumbnailUrl: string | null
   lessonCount: number

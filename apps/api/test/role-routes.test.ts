@@ -531,6 +531,12 @@ const ROUTES: Route[] = [
   // After every content route: a draft of a live course has lessons and items with new IDs.
   {
     method: 'POST',
+    pattern: 'courses/:id/major-version',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/major-version`,
+  },
+  {
+    method: 'POST',
     pattern: 'courses/:id/draft',
     capability: 'course.editDraft',
     path: (f) => `/courses/${f.courseId}/draft`,
@@ -839,6 +845,7 @@ const PUBLISHING = [
   'POST courses/:id/archive',
   'POST courses/:id/restore',
   'DELETE courses/:id/draft',
+  'POST courses/:id/major-version',
   'POST courses/:id/preview-clip',
   'DELETE courses/:id',
 ]

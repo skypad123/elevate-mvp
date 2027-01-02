@@ -24,8 +24,8 @@ import {
   validateDag,
   withSuffix,
 } from '@elevate/core'
-import { type DraftDetails, schema as s } from '@elevate/db'
-import { and, eq, exists, inArray, isNull, or, type SQL, sql } from 'drizzle-orm'
+import { type AnyDb, type DraftDetails, schema as s } from '@elevate/db'
+import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
 import { errors } from '../lib/errors'
@@ -37,6 +37,7 @@ import {
   applyDraft,
   changesNothing,
   closeDraft,
+  copyAsMajorVersion,
   type DraftCopy,
   type DraftTx,
   draftChanges,
@@ -45,6 +46,7 @@ import {
   openDraft,
 } from './course-drafts.service'
 import { CoursePreviewService, isUsableVideo, videosOf } from './course-preview.service'
+import { enrolCounts, versionsView } from './course-versions'
 import {
   assertNobodyElseEdits,
   clearDraftLock,
@@ -249,6 +251,7 @@ export class CoursesService {
         !options.published && canBeEdited(course, copy)
           ? await draftLockView(db, course.profileId, courseId, this.deps.now())
           : null,
+      versions: await versionsView(db as Deps['db'], course.versionGroupId),
       enrolCount: course.enrolCount,
       publishedAt: course.publishedAt?.toISOString() ?? null,
       createdAt: course.createdAt.toISOString(),
@@ -379,6 +382,7 @@ export class CoursesService {
         status: c.status,
         version: { major: c.major, minor: c.minor },
         hasDraft,
+        nextVersionId: null,
         priceCents: c.priceCents,
         thumbnailUrl: await this.media.publicUrl(cover),
         lessonCount: lessons.length,
@@ -401,7 +405,30 @@ export class CoursesService {
   // another profile is simply not found.
 
   async listForProfile(actor: ProfileActor): Promise<CourseSummary[]> {
-    return this.listSummaries({ profileId: actor.profileId }, { drafts: true })
+    const all = await this.listSummaries({ profileId: actor.profileId }, { drafts: true })
+    const groups = new Map(
+      (
+        await this.deps.db
+          .select({ id: s.courses.id, group: s.courses.versionGroupId })
+          .from(s.courses)
+          .where(eq(s.courses.profileId, actor.profileId))
+      ).map((c) => [c.id, c.group]),
+    )
+    const groupOf = (c: CourseSummary) => groups.get(c.id) ?? c.id
+    const counts = await enrolCounts(this.deps.db, [...new Set(all.map(groupOf))])
+    // One entry for a course: its newest published version, or the only one there is.
+    return all.flatMap((c) => {
+      if (c.status === 'replaced') return []
+      const next = all.find((o) => o !== c && groupOf(o) === groupOf(c) && !o.publishedAt)
+      if (!c.publishedAt && c.version.major > 1) return []
+      return [
+        {
+          ...c,
+          enrolCount: counts.get(groupOf(c)) ?? c.enrolCount,
+          nextVersionId: next?.id ?? null,
+        },
+      ]
+    })
   }
 
   /** The draft if there is one, unless the published version is asked for. */
@@ -430,6 +457,36 @@ export class CoursesService {
       .for('update')
     if (!course) throw errors.notFound('Course')
     return course
+  }
+
+  /** The other versions of the course. */
+  private otherVersions(tx: DraftTx, course: CourseRow): Promise<CourseRow[]> {
+    return tx
+      .select()
+      .from(s.courses)
+      .where(and(eq(s.courses.versionGroupId, course.versionGroupId), ne(s.courses.id, course.id)))
+  }
+
+  /** As `lockCourse`, with every version of the course, always locked in the same order. */
+  private async lockVersions(
+    tx: DraftTx,
+    actor: ProfileActor,
+    courseId: string,
+  ): Promise<{ course: CourseRow; others: CourseRow[] }> {
+    const found = await tx.query.courses.findFirst({
+      where: { id: courseId, profileId: actor.profileId },
+      columns: { versionGroupId: true },
+    })
+    if (!found) throw errors.notFound('Course')
+    const rows = await tx
+      .select()
+      .from(s.courses)
+      .where(eq(s.courses.versionGroupId, found.versionGroupId))
+      .orderBy(asc(s.courses.major))
+      .for('update')
+    const course = rows.find((row) => row.id === courseId)
+    if (!course) throw errors.notFound('Course')
+    return { course, others: rows.filter((row) => row !== course) }
   }
 
   /**
@@ -515,11 +572,10 @@ export class CoursesService {
     await tx.update(s.courses).set({ updatedAt: new Date() }).where(eq(s.courses.id, course.id))
   }
 
-  private async uniqueSlug(title: string): Promise<string> {
-    const base = slugify(title)
+  private async uniqueSlug(base: string, db: AnyDb = this.deps.db): Promise<string> {
     for (let n = 1; n < 100; n++) {
       const candidate = withSuffix(base, n)
-      const taken = await this.deps.db.query.courses.findFirst({
+      const taken = await (db as Deps['db']).query.courses.findFirst({
         where: { slug: candidate },
         columns: { id: true },
       })
@@ -534,7 +590,7 @@ export class CoursesService {
       .values({
         profileId: actor.profileId,
         title: input.title,
-        slug: await this.uniqueSlug(input.title),
+        slug: await this.uniqueSlug(slugify(input.title)),
         category: input.category,
       })
       .returning()
@@ -558,7 +614,7 @@ export class CoursesService {
     }
     if (patch.previewMediaId && patch.previewEnabled !== false)
       await this.media.getProfileAsset(actor.profileId, patch.previewMediaId, { kind: 'video' })
-    const slug = patch.title ? await this.uniqueSlug(patch.title) : null
+    const slug = patch.title ? await this.uniqueSlug(slugify(patch.title)) : null
     const change: { preview: { from: PreviewChoice; to: PreviewChoice } | null } = { preview: null }
     const view = await this.editing(actor, courseId, async (e) => {
       const course = withDetails(e.course, e.copy)
@@ -570,8 +626,10 @@ export class CoursesService {
       if (patch.thumbnailMediaId !== undefined) values.thumbnailMediaId = patch.thumbnailMediaId
       const preview = await this.previewValues(e, course, patch)
       await this.saveDetails(e, { ...values, ...preview })
-      // The address follows the title until the course is published, and stays from then on.
-      if (slug && patch.title !== course.title && !e.course.publishedAt)
+      // The address follows the title until the course is published, and stays from then on. A later
+      // major version takes over the address there is.
+      const follows = !e.course.publishedAt && e.course.major === 1
+      if (slug && patch.title !== course.title && follows)
         await e.tx.update(s.courses).set({ slug }).where(eq(s.courses.id, courseId))
       const from = previewChoice(course)
       const to = previewChoice({ ...course, ...preview })
@@ -674,6 +732,12 @@ export class CoursesService {
       if (course.status === 'live')
         throw errors.conflict('course_live', 'Live courses cannot be deleted')
       await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
+      // One that was published holds the course's address and its log, or is what came before.
+      if (course.publishedAt && (await this.otherVersions(tx, course)).length)
+        throw errors.conflict(
+          'has_versions',
+          'This course has other versions, so its published ones cannot be deleted',
+        )
       const [{ count }] = (await tx
         .select({ count: sql<number>`count(*)::int` })
         .from(s.enrollments)
@@ -747,18 +811,85 @@ export class CoursesService {
     return this.loadCourseView(courseId)
   }
 
-  /** What publishing the draft will change, and the version it will be. */
+  /**
+   * Starts the next major version, as a copy of what is published. The version on sale stays as it
+   * is until the copy is published. A course has one unpublished version at a time.
+   */
+  async startMajorVersion(actor: ProfileActor, courseId: string): Promise<CourseView> {
+    const id = await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const { course, others } = await this.lockVersions(tx, actor, courseId)
+      if (!course.publishedAt)
+        throw errors.conflict('not_published', 'Publish this version before you start another')
+      if (course.status === 'archived') throw archived('copy')
+      if (course.status === 'replaced') throw replaced('Start the next version from the newest one')
+      if (others.some((other) => !other.publishedAt))
+        throw errors.conflict(
+          'major_version_exists',
+          'The next version of this course is being written already',
+        )
+      const major = course.major + 1
+      const next = await copyAsMajorVersion(tx, course, {
+        major,
+        slug: await this.uniqueSlug(`${course.slug}-v${major}`, tx),
+        now: this.deps.now(),
+      })
+      await recordMove(tx, actor, next, 'course.major_version', {
+        from: `${course.major}.${course.minor}`,
+        courseId,
+      })
+      return next
+    })
+    return this.loadCourseView(id)
+  }
+
+  /** What publishing will change, and the version it will be. */
   async draftChanges(actor: ProfileActor, courseId: string): Promise<DraftChanges> {
     return this.deps.db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
-      const course = await this.lockCourse(tx, actor, courseId)
-      const copy = await findDraft(tx, courseId)
-      if (!copy) throw noDraft()
+      const { course, others } = await this.lockVersions(tx, actor, courseId)
+      if (course.publishedAt) {
+        const copy = await findDraft(tx, courseId)
+        if (!copy) throw noDraft()
+        return {
+          version: { major: course.major, minor: course.minor + 1 },
+          ...(await draftChanges(tx, course, copy)),
+          replaces: null,
+        }
+      }
+      const before = versionBefore(others)
       return {
-        version: { major: course.major, minor: course.minor + 1 },
-        ...(await draftChanges(tx, course, copy)),
+        version: { major: course.major, minor: course.minor },
+        added: [],
+        changed: [],
+        details: [],
+        price: null,
+        order: false,
+        prerequisites: false,
+        replaces: before && {
+          id: before.id,
+          version: { major: before.major, minor: before.minor },
+          enrolCount: before.enrolCount,
+          classes: await this.openClasses(tx, before.id),
+        },
       }
     })
+  }
+
+  /** The published classes of a course that have not ended. */
+  private async openClasses(tx: DraftTx, courseId: string) {
+    const now = this.deps.now()
+    const classes = await tx.query.classes.findMany({
+      where: { courseId, status: 'published' },
+      with: { blocks: { orderBy: { startsAt: 'asc' } } },
+    })
+    return classes
+      .filter((c) => c.blocks.some((block) => block.endsAt > now))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        startsAt: c.blocks[0]?.startsAt.toISOString() ?? null,
+      }))
   }
 
   /** Throws the draft of a published course away. Nothing that was published changes. */
@@ -779,7 +910,9 @@ export class CoursesService {
   /**
    * Publishes the draft. The checklist is the only condition.
    *
-   * - A course that was never published goes on sale, as the first release of its version.
+   * - A course that was never published goes on sale, as the first release of its version. If it is a
+   *   later major version, it takes over the address, and the version before it is `replaced`: still
+   *   there for its learners, and never on sale again.
    * - The draft of a published course becomes its next minor version, and this is the moment its
    *   learners get what changed. A course that is off sale goes back on sale with it; one that
    *   comes back just as it was is no new version.
@@ -791,9 +924,9 @@ export class CoursesService {
   ): Promise<CourseView> {
     const { db, mailer } = this.deps
     const now = this.deps.now()
-    const { first, view } = await db.transaction(async (transaction) => {
+    const { first, before, view } = await db.transaction(async (transaction) => {
       const tx = transaction as DraftTx
-      const course = await this.lockCourse(tx, actor, courseId)
+      const { course, others } = await this.lockVersions(tx, actor, courseId)
       const copy = await findDraft(tx, courseId)
       if (course.status === 'archived') throw archived('publish')
       // Two presses at once: the second waits for the first, finds the draft gone, and sends
@@ -809,6 +942,13 @@ export class CoursesService {
           view.checklist.problems,
         )
       const first = course.publishedAt === null
+      // The first publication of a later major version takes over from the one before.
+      const before = first ? versionBefore(others) : null
+      if (before?.status === 'archived')
+        throw errors.conflict(
+          'previous_version_archived',
+          `Version ${before.major} of this course is archived. Restore it before you publish this one`,
+        )
       const same = !first && (!copy || changesNothing(await draftChanges(tx, course, copy)))
       // Applied before anything is refused for having no changes, since a draft that has lost
       // something published is refused for that.
@@ -816,10 +956,19 @@ export class CoursesService {
       if (same && course.status !== 'draft')
         throw errors.conflict('nothing_changed', 'This draft changes nothing yet')
       const minor = first || same ? course.minor : course.minor + 1
+      if (before)
+        await tx
+          .update(s.courses)
+          .set({
+            status: 'replaced',
+            slug: await this.uniqueSlug(`${before.slug}-v${before.major}`, tx),
+          })
+          .where(eq(s.courses.id, before.id))
       await tx
         .update(s.courses)
         .set({
           ...details,
+          ...(before ? { slug: before.slug } : {}),
           minor,
           status: course.status === 'draft' ? 'live' : course.status,
           publishedAt: course.publishedAt ?? now,
@@ -837,12 +986,14 @@ export class CoursesService {
       await clearDraftLock(tx, courseId)
       await recordMove(tx, actor, courseId, 'course.publish', {
         version: `${course.major}.${minor}`,
+        ...(before ? { replaces: before.id } : {}),
       })
-      return { first, view }
+      return { first, before, view }
     })
     // After the audit row, so a crash while waiting on Mux can't leave a publication unrecorded;
     // before the emails, which are awaited without a catch. `refresh` never throws.
     const preview = await this.previews.refresh(courseId)
+    if (before) await this.previews.remove(before.id)
     // A course that comes back with changes is not news to the people who run it.
     if (first) {
       await trackEvent(this.deps, {
@@ -856,17 +1007,21 @@ export class CoursesService {
         await mailer.send(
           simpleEmail({
             to,
-            title: `"${view.title}" is live on Elevate`,
+            title: before
+              ? `Version ${view.version.major} of "${view.title}" is live on Elevate`
+              : `"${view.title}" is live on Elevate`,
             paragraphs: [
-              `The course is now on ${view.profile.displayName}'s course site, and learners can enrol.`,
+              before
+                ? `It is now what learners who enrol on ${view.profile.displayName}'s course site get. Those who have version ${before.major} keep it.`
+                : `The course is now on ${view.profile.displayName}'s course site, and learners can enrol.`,
               'Share the course page to start enrolments. Earnings appear in Elevate Teach as learners pay.',
               ...(preview === 'made'
                 ? [
-                    "Its course card shows a short silent preview of your course's video when a visitor rests the mouse on it. To change the preview or turn it off, unpublish the course in Elevate Teach and open its Details tab.",
+                    "Its course card shows a short silent preview of your course's video when a visitor rests the mouse on it. To change the preview or turn it off, edit the course in Elevate Teach and open its Details tab.",
                   ]
                 : []),
             ],
-            cta: { href: `${site}/course/${view.slug}`, label: 'View course page' },
+            cta: { href: `${site}/course/${before?.slug ?? view.slug}`, label: 'View course page' },
           }),
         )
       }
@@ -902,6 +1057,8 @@ export class CoursesService {
       const course = await this.lockCourse(tx, actor, courseId)
       if (course.status === 'archived')
         throw errors.conflict('course_archived', 'This course is already archived')
+      if (course.status === 'replaced')
+        throw replaced('It is not on sale, and its learners keep it')
       await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
       await clearDraftLock(tx, courseId)
       await tx.update(s.courses).set({ status: 'archived' }).where(eq(s.courses.id, courseId))
@@ -1171,7 +1328,13 @@ function assertEditable(course: CourseRow, copy: DraftCopy | null): void {
   throw errors.conflict('course_live', 'This course is published. Start a draft before you edit it')
 }
 
-const archived = (what: 'edit' | 'publish') =>
+/** The published version that the next major version takes over from. */
+const versionBefore = (others: CourseRow[]): CourseRow | null =>
+  others.filter((o) => o.publishedAt && o.status !== 'replaced').at(-1) ?? null
+
+const replaced = (then: string) =>
+  errors.conflict('course_replaced', `A newer version replaced this one. ${then}`)
+const archived = (what: 'edit' | 'publish' | 'copy') =>
   errors.conflict('course_archived', `This course is archived. Restore it before you ${what} it`)
 const noDraft = () => errors.conflict('no_draft', 'This course has no draft')
 const notLive = () => errors.conflict('not_live', 'This course is not live')
@@ -1195,7 +1358,8 @@ async function recordMove(
     | 'course.unpublish'
     | 'course.archive'
     | 'course.restore'
-    | 'course.draft_discarded',
+    | 'course.draft_discarded'
+    | 'course.major_version',
   metadata?: Record<string, unknown>,
 ): Promise<void> {
   await tx.insert(s.auditLog).values({

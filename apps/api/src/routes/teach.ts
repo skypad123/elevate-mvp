@@ -405,7 +405,19 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ course }, 200)
         },
       )
-      // ── the draft of a published course (ADR 023) ──
+      // ── versions of a published course (ADR 023) ──
+      .post(
+        '/profiles/:profileId/courses/:id/major-version',
+        on('course.publish'),
+        courseId,
+        async (c) => {
+          const course = await courses.startMajorVersion(
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+          )
+          return c.json({ course }, 200)
+        },
+      )
       .post(
         '/profiles/:profileId/courses/:id/draft',
         on('course.editDraft'),

@@ -235,6 +235,7 @@ describe('publishing a minor version', () => {
       price: null,
       order: false,
       prerequisites: false,
+      replaces: null,
     }
     expect(await changes()).toEqual(nothing)
     await owner('PATCH', `/lessons/${await states.copyOf(c.lessonA)}`, { title: 'Renamed' })

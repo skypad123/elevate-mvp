@@ -122,6 +122,78 @@ export async function openDraft(
   return copy
 }
 
+/**
+ * The next major version of a published course (ADR 023): a course record of its own, with a full
+ * copy of what is published. The files are the same ones. The hover-preview clip, the classes and
+ * the learners stay with the version they belong to.
+ */
+export async function copyAsMajorVersion(
+  tx: DraftTx,
+  course: typeof s.courses.$inferSelect,
+  values: { major: number; slug: string; now: Date },
+): Promise<string> {
+  const { lessons, artefacts, quizzes, links } = await contentOf(tx, course.id, null)
+  const [next] = await tx
+    .insert(s.courses)
+    .values({
+      profileId: course.profileId,
+      versionGroupId: course.versionGroupId,
+      major: values.major,
+      slug: values.slug,
+      title: course.title,
+      summary: course.summary,
+      descriptionJson: course.descriptionJson,
+      category: course.category,
+      priceCents: course.priceCents,
+      currency: course.currency,
+      thumbnailMediaId: course.thumbnailMediaId,
+      previewEnabled: course.previewEnabled,
+      previewMediaId: course.previewMediaId,
+      previewStartSeconds: course.previewStartSeconds,
+      createdAt: values.now,
+    })
+    .returning()
+  if (!next) throw new Error('failed to copy the course')
+  const fresh = { createdAt: values.now, updatedAt: values.now }
+  const lessonCopy = new Map(lessons.map((l) => [l.id, randomUUID() as string]))
+  const artefactCopy = new Map(artefacts.map((a) => [a.id, randomUUID() as string]))
+  if (lessons.length)
+    await tx.insert(s.lessons).values(
+      lessons.map((l) => ({
+        ...l,
+        ...fresh,
+        id: lessonCopy.get(l.id) as string,
+        courseId: next.id,
+      })),
+    )
+  if (artefacts.length)
+    await tx.insert(s.artefacts).values(
+      artefacts.map((a) => ({
+        ...a,
+        ...fresh,
+        id: artefactCopy.get(a.id) as string,
+        lessonId: lessonCopy.get(a.lessonId) as string,
+      })),
+    )
+  if (quizzes.length)
+    await tx.insert(s.quizzes).values(
+      quizzes.map((q) => ({
+        ...q,
+        ...fresh,
+        id: randomUUID() as string,
+        artefactId: artefactCopy.get(q.artefactId) as string,
+      })),
+    )
+  if (links.length)
+    await tx.insert(s.lessonPrerequisites).values(
+      links.map((link) => ({
+        lessonId: lessonCopy.get(link.lessonId) as string,
+        prerequisiteLessonId: lessonCopy.get(link.prerequisiteLessonId) as string,
+      })),
+    )
+  return next.id
+}
+
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 type Content = Awaited<ReturnType<typeof contentOf>>
@@ -157,12 +229,14 @@ const DETAILS: Record<
   previewStartSeconds: 'preview',
 }
 
+type Changes = Omit<DraftChanges, 'version' | 'replaces'>
+
 /** What publishing the copy will change for the people who have the course. */
 export async function draftChanges(
   tx: DraftTx,
   course: typeof s.courses.$inferSelect,
   copy: DraftCopy,
-): Promise<Omit<DraftChanges, 'version'>> {
+): Promise<Changes> {
   const live = await contentOf(tx, course.id, null)
   const draft = await contentOf(tx, course.id, copy.id)
   const liveLesson = new Map(live.lessons.map((l) => [l.id, l]))
@@ -222,7 +296,7 @@ export async function draftChanges(
   }
 }
 
-export const changesNothing = (changes: Omit<DraftChanges, 'version'>): boolean =>
+export const changesNothing = (changes: Changes): boolean =>
   changes.added.length + changes.changed.length + changes.details.length === 0 &&
   !changes.price &&
   !changes.order &&
