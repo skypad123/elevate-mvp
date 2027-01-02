@@ -883,14 +883,17 @@ describe('the Teach class page and edits once seats are sold', () => {
     const reason = async () =>
       (await t.api('GET', classPath(classId), { token })).body.class.notOnSaleReason
     expect(await reason()).toBeNull()
-    // while the course is off sale nobody can buy a seat, and the plan is as it was
-    await states.unpublish(own.courseId)
+    // while the course is on hold nobody can buy a seat, and the plan is as it was
+    await states.holdWithDraft(own.courseId)
     expect(await reason()).toBe('course_not_on_sale')
     const copy = await states.copyOf(own.lessonA)
     const gone = await t.api('DELETE', states.teach(`/lessons/${copy}`), { token })
     expect(gone.body.error.code).toBe('needs_major_version')
     expect(await reason()).toBe('course_not_on_sale')
+    await t.api('PATCH', states.teach(`/lessons/${copy}`), { token, body: { title: 'Fixed' } })
     expect((await states.publish(own.courseId)).status).toBe(200)
+    expect(await reason()).toBe('course_not_on_sale')
+    expect((await states.resume(own.courseId)).status).toBe(200)
     expect(await reason()).toBeNull()
   })
 })

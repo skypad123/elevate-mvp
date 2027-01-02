@@ -246,7 +246,7 @@ describe('the course while someone is editing', () => {
     const { courseId } = await draft()
     const lock = await taken('owner', courseId)
     expect((await states.publish(courseId)).status).toBe(200)
-    await states.unpublish(courseId)
+    await states.draft(courseId)
     expect((await rename('owner', courseId, 'Old lock', lock)).status).toBe(409)
   })
 })

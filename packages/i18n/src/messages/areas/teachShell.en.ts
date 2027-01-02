@@ -48,8 +48,8 @@ export const teachShellEn = {
 
   // The dashboard of an organisation. {name} is the organisation's display name.
   'dashboard.welcome': 'Welcome, {name}',
-  'dashboard.stat.live': 'Live courses',
-  'dashboard.stat.live.hint': 'Published and on sale',
+  'dashboard.stat.live': 'Courses on sale',
+  'dashboard.stat.live.hint': 'Taking new learners',
   'dashboard.stat.sales': 'Sales',
   'dashboard.stat.sales.hint': 'Paid enrolments across your courses',
   'dashboard.stat.net': 'Net earnings',

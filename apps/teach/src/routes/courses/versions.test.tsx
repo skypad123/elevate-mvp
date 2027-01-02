@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/** The versions of a course in the builder (ADR 023), over a small API that keeps one course. */
+/** The list, a course's page and its drafts (ADR 025), over a small API that keeps its courses. */
 const server = vi.hoisted(() => {
   const held = {
     fetch: async (_url: string, _init: RequestInit): Promise<Response> => new Response(),
@@ -30,6 +30,9 @@ vi.mock('../../lib/profile', () => {
 import { PortalAuthProvider } from '@elevate/web-ui/portal'
 import { api, tokenStore } from '../../lib/api'
 import { CourseBuilder } from './builder'
+import { CoursePage } from './course'
+import { InsideCoursePage } from './inside'
+import { CoursesPage } from './list'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 globalThis.ResizeObserver ??= class {
@@ -47,6 +50,7 @@ window.matchMedia ??= ((query: string) => ({
 // biome-ignore lint/suspicious/noExplicitAny: the fake API's courses are loose on purpose
 type Loose = any
 let courses: Record<string, Loose>
+let items: Loose[]
 let changes: Loose
 let log: string[]
 const at = '2027-01-01T00:00:00.000Z'
@@ -84,6 +88,8 @@ const course = (id: string, over: Loose = {}) => ({
   status: 'live',
   version: { major: 1, minor: 2 },
   showing: 'published',
+  draft: null,
+  changes: null,
   thumbnail: null,
   preview: {
     enabled: false,
@@ -107,9 +113,55 @@ const course = (id: string, over: Loose = {}) => ({
 })
 const asDraft = {
   showing: 'draft',
+  draft: { startedAt: at, startedBy: 'Arif' },
+  changes: {
+    added: [{ id: 'new', kind: 'lesson', title: 'Proving' }],
+    changed: [{ id: 'copy', kind: 'lesson', title: 'Kneading' }],
+    details: ['summary'],
+    price: null,
+    order: false,
+    prerequisites: false,
+  },
   lessons: [lesson('copy', 'Kneading', 'l1'), lesson('new', 'Proving', null)],
   versions: [version('c', 1, 2, { enrolCount: 34, hasDraft: true })],
 }
+const v1WithV2 = [
+  version('v2', 2, 0, {
+    status: 'draft',
+    publishedAt: null,
+    copiedFrom: { major: 1, minor: 2 },
+  }),
+  version('c', 1, 2, { enrolCount: 34 }),
+]
+const v2Draft = (versions: Loose[] = v1WithV2) =>
+  course('v2', {
+    title: 'Bread, again',
+    status: 'draft',
+    version: { major: 2, minor: 0 },
+    showing: 'draft',
+    draft: { startedAt: at, startedBy: null },
+    publishedAt: null,
+    enrolCount: 0,
+    versions,
+  })
+const summary = (id: string, over: Loose = {}) => ({
+  id,
+  slug: id,
+  title: id,
+  category: 'food-drink',
+  status: 'live',
+  version: { major: 1, minor: 2 },
+  hasDraft: false,
+  drafts: [],
+  priceCents: 1000,
+  thumbnailUrl: null,
+  lessonCount: 2,
+  artefactCount: 3,
+  enrolCount: 34,
+  publishedAt: at,
+  updatedAt: at,
+  ...over,
+})
 
 const SETTINGS = {
   global: { theme: 'light', locale: 'en' },
@@ -122,6 +174,7 @@ beforeEach(() => {
   access.publish = true
   tokenStore.set('session')
   courses = { c: course('c') }
+  items = []
   changes = {
     version: { major: 1, minor: 3 },
     added: [{ kind: 'lesson', title: 'Proving' }],
@@ -141,7 +194,7 @@ beforeEach(() => {
     if (path === '/auth/me')
       return answer({ user: { id: 'me', roles: [], profiles: [], settings: SETTINGS } })
     const [, id = '', rest = ''] = /^\/courses\/([^/?]+)(.*)$/.exec(path) ?? []
-    if (path === '/courses') return answer({ items: [] })
+    if (path === '/courses') return answer({ items })
     if (rest === '/lock' && method === 'POST') return answer({ token: 't', course: courses[id] })
     if (rest === '/lock') return answer({ ok: true })
     if (rest === '/draft' && method === 'GET') return answer({ changes })
@@ -151,24 +204,18 @@ beforeEach(() => {
     if (rest === '/publish')
       courses[id] = course(id, { version: changes.version, versions: [version(id, 1, 3)] })
     if (rest === '/major-version') {
-      courses.v2 = course('v2', {
-        status: 'draft',
-        version: { major: 2, minor: 0 },
-        showing: 'draft',
-        publishedAt: null,
-        enrolCount: 0,
-        versions: [
-          version('v2', 2, 0, {
-            status: 'draft',
-            publishedAt: null,
-            copiedFrom: { major: 1, minor: 2 },
-          }),
-          version('c', 1, 2, { enrolCount: 34 }),
-        ],
-      })
+      courses.v2 = v2Draft()
+      courses.c.versions = v1WithV2
       return answer({ course: courses.v2 })
     }
-    if (method === 'DELETE') {
+    const status = {
+      '/hold': 'on_hold',
+      '/resume': 'live',
+      '/archive': 'archived',
+      '/restore': 'on_hold',
+    }[rest]
+    if (status) Object.assign(courses[id], { status, versions: [version(id, 1, 2, { status })] })
+    if (method === 'DELETE' && !rest) {
       delete courses[id]
       return answer({ ok: true })
     }
@@ -203,11 +250,17 @@ const press = async (name: string) => {
   await wait()
 }
 let router: ReturnType<typeof createMemoryRouter>
-async function open(id = 'c', tab = '') {
+async function open(at = '/c') {
   root = createRoot(document.body.appendChild(document.createElement('div')))
-  router = createMemoryRouter([{ path: '/p/p/courses/:id', element: <CourseBuilder /> }], {
-    initialEntries: [`/p/p/courses/${id}${tab && `?tab=${tab}`}`],
-  })
+  router = createMemoryRouter(
+    [
+      { path: '/p/p/courses', element: <CoursesPage /> },
+      { path: '/p/p/courses/:id', element: <CoursePage /> },
+      { path: '/p/p/courses/:id/draft', element: <CourseBuilder /> },
+      { path: '/p/p/courses/:id/inside', element: <InsideCoursePage /> },
+    ],
+    { initialEntries: [`/p/p/courses${at}`] },
+  )
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () =>
     root.render(
@@ -225,60 +278,163 @@ async function open(id = 'c', tab = '') {
       </StrictMode>,
     ),
   )
-  await until(() => text().includes('Kneading') || text().includes('Bread'))
+  await until(
+    () => document.querySelector('h1') !== null && !document.querySelector('.animate-pulse'),
+  )
 }
+const where = () => router.state.location.pathname.replace('/p/p/courses', '')
 afterEach(async () => {
   await act(async () => root.unmount())
   await new Promise((resolve) => setTimeout(resolve, 0))
   document.body.replaceChildren()
 })
 
-describe('a live course', () => {
-  it('opens a draft and its lock with one press, and keeps what is published', async () => {
+/** A choice in a dialog, by the start of its text. */
+const choose = async (name: string) => {
+  const label = [...document.querySelectorAll('[role=dialog] label')].find((l) =>
+    l.textContent?.startsWith(name),
+  )
+  await act(async () => label?.querySelector('input')?.click())
+}
+/** Opens a "…" menu, which Radix opens on a key as well as on a pointer. */
+const openMenu = async (name: string) => {
+  const trigger = document.querySelector(`[aria-label="${name}"]`) as HTMLElement
+  await act(async () => {
+    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  })
+  await wait()
+}
+const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
+
+describe("a course's page", () => {
+  it('starts an update and its lock from "New draft", and keeps what is published', async () => {
     await open()
     expect(text()).toContain('v1.2')
-    await press('Edit')
+    expect(text()).not.toContain('Curriculum')
+    await press('New draft')
+    expect(text()).toContain('An update: v1.3')
+    expect(text()).toContain('A new edition: v2.0')
+    await press('Start v1.3')
     await until(() => text().includes('You are editing.'))
+    expect(where()).toBe('/c/draft')
     expect(log).toEqual(['POST /courses/c/draft', 'POST /courses/c/lock {"takeOverFrom":null}'])
-    expect(text()).toContain('draft of v1.3')
+    expect(text()).toContain('Draft v1.3')
+    expect(text()).toContain('Learners have v1.2 until you publish')
     // only the lesson that the draft added can be deleted
     expect(buttons().filter((b) => b === 'Delete lesson')).toHaveLength(1)
   })
 
-  it('lets a writer edit, and do nothing that reaches learners', async () => {
+  it('lets a writer start a draft, and do nothing that reaches learners', async () => {
     access.publish = false
     await open()
-    expect(buttons()).toContain('Edit')
-    for (const label of ['New major version', 'Take off sale', 'Archive'])
-      expect(buttons()).not.toContain(label)
+    for (const label of ['Put on hold', 'Archive']) expect(buttons()).not.toContain(label)
+    await press('New draft')
+    await until(() => text().includes('You are editing.'))
+    expect(log[0]).toBe('POST /courses/c/draft')
   })
 
-  it('shows the published version beside the draft, without the editor', async () => {
+  it('shows the draft with its changes, and what learners have on a page of its own', async () => {
     Object.assign(courses.c, asDraft)
     await open()
-    expect(text()).toContain('Proving')
-    await press('Show v1.2')
-    await until(() => !text().includes('Proving'))
+    for (const part of ['Started by Arif', 'Lesson: Proving', 'Lesson: Kneading', 'Summary'])
+      expect(text()).toContain(part)
+    expect(buttons()).not.toContain('New draft')
+    await press('Look inside')
+    await until(() => text().includes('This is what learners have'))
+    expect(where()).toBe('/c/inside')
+    expect(text()).toContain('Kneading')
+    expect(text()).not.toContain('Proving')
     expect(text()).not.toContain('Start editing')
-    await press('Back to the draft')
-    await until(() => text().includes('Proving'))
+  })
+
+  it('opens the draft to edit it, and only to read it while someone else is editing', async () => {
+    Object.assign(courses.c, asDraft)
+    await open()
+    await press('Continue editing')
+    await until(() => text().includes('You are editing.'))
+    // both lessons say what the draft did to them
+    expect(text()).toContain('New')
+    expect(text()).toContain('Changed')
+    await act(async () => root.unmount())
+    document.body.replaceChildren()
+
+    log = []
+    courses.c.lock = { userId: 'arif', name: 'Arif', acquiredAt: at, lastSavedAt: null }
+    await open()
+    expect(text()).toContain('Arif is editing it now.')
+    await press('Open draft')
+    await until(() => text().includes('Arif is editing.'))
+    expect(log).toEqual([])
   })
 
   it('discards the draft after asking', async () => {
     Object.assign(courses.c, asDraft)
     await open()
-    await press('Discard draft')
+    await press('Discard')
     expect(log).toEqual([])
     await press('Discard draft')
-    await until(() => !text().includes('Proving'))
+    await until(() => buttons().includes('New draft'))
     expect(log).toEqual(['DELETE /courses/c/draft'])
+  })
+
+  it('goes on hold and back, after saying what that means', async () => {
+    await open()
+    await press('Put on hold')
+    expect(text()).toContain('It leaves your course site')
+    expect(log).toEqual([])
+    await press('Put on hold')
+    await until(() => buttons().some((b) => b === 'Take new learners'))
+    expect(text()).toContain('On hold')
+    expect(text()).toContain('nobody new can enrol')
+    expect(buttons()).not.toContain('Put on hold')
+    await press('Take new learners')
+    await press('Take new learners')
+    await until(() => buttons().includes('Put on hold'))
+    expect(log).toEqual(['POST /courses/c/hold', 'POST /courses/c/resume'])
+  })
+
+  it('is archived and restored, and offers nothing else while it is archived', async () => {
+    await open()
+    await press('Archive')
+    expect(text()).toContain('no longer offer')
+    await press('Archive')
+    await until(() => buttons().includes('Restore'))
+    for (const label of ['New draft', 'Put on hold', 'Archive'])
+      expect(buttons()).not.toContain(label)
+    await press('Restore')
+    await until(() => buttons().includes('Take new learners'))
+    expect(log).toEqual(['POST /courses/c/archive', 'POST /courses/c/restore'])
+  })
+
+  it('of a course that was never published is its draft, with what is missing', async () => {
+    courses.c = course('c', {
+      status: 'draft',
+      version: { major: 1, minor: 0 },
+      showing: 'draft',
+      draft: { startedAt: at, startedBy: 'Mei' },
+      publishedAt: null,
+      versions: [version('c', 1, 0, { status: 'draft', publishedAt: null })],
+      checklist: { ok: false, problems: [{ code: 'price', message: 'Set a price' }] },
+    })
+    await open()
+    expect(text()).toContain('v1.0')
+    expect(text()).toContain('Set a price')
+    expect(text()).not.toContain('History')
+    expect(text()).not.toContain('What learners have')
+    expect(buttons()).toContain('Delete')
   })
 })
 
-describe('publishing a minor version', () => {
-  it('lists the changes first, and sends the note', async () => {
+describe('a draft', () => {
+  it('that is gone leads to the page of its course', async () => {
+    await open('/c/draft')
+    await until(() => where() === '/c')
+    expect(text()).toContain('What learners have')
+  })
+
+  it('lists its changes before it is published, sends the note, and goes back to the course', async () => {
     Object.assign(courses.c, asDraft)
-    await open('c', 'publish')
+    await open('/c/draft?tab=publish')
     await press('Publish v1.3')
     await until(() => text().includes('Proving'))
     for (const part of ['Check', 'Summary', 'S$10.00', 'S$20.00', '34 enrolled learners'])
@@ -292,29 +448,41 @@ describe('publishing a minor version', () => {
       note.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await press('Publish v1.3')
-    await until(() => log.length > 0)
+    await until(() => where() === '/c')
     expect(log).toEqual(['POST /courses/c/publish {"note":"New quiz"}'])
+    expect(text()).toContain('v1.3')
   })
 
-  it('has nothing to publish when the draft changes nothing', async () => {
+  it('has nothing to publish when it changes nothing', async () => {
     Object.assign(courses.c, asDraft)
     Object.assign(changes, { added: [], changed: [], details: [], price: null })
-    await open('c', 'publish')
+    await open('/c/draft?tab=publish')
     await press('Publish v1.3')
     await until(() => text().includes('changes nothing yet'))
     await press('Publish v1.3')
     expect(log).toEqual([])
   })
+
+  it('of a course on hold says that publishing does not reopen it', async () => {
+    Object.assign(courses.c, asDraft, {
+      status: 'on_hold',
+      versions: [version('c', 1, 2, { status: 'on_hold', hasDraft: true })],
+    })
+    await open('/c/draft?tab=publish')
+    await press('Publish v1.3')
+    await until(() => text().includes('The course stays on hold'))
+  })
 })
 
 describe('major versions', () => {
-  it('starts one from the course on sale, after saying what it is, and opens it', async () => {
+  it('start from "New draft" too, and open on their own draft', async () => {
     await open()
-    await press('New major version')
-    expect(text()).toContain('keep v1')
-    await press('Create v2')
-    await until(() => text().includes('copied from v1.2'))
-    expect(router.state.location.pathname).toBe('/p/p/courses/v2')
+    await press('New draft')
+    await choose('A new edition')
+    expect(text()).toContain('34 learners keep v1')
+    await press('Start v2.0')
+    await until(() => text().includes('A full copy of v1.2'))
+    expect(where()).toBe('/v2/draft')
     await until(() => text().includes('You are editing.'))
     expect(log).toEqual([
       'POST /courses/c/major-version',
@@ -322,33 +490,27 @@ describe('major versions', () => {
     ])
   })
 
-  it('says what was published since the copy was made', async () => {
-    courses.v2 = course('v2', {
-      status: 'draft',
-      version: { major: 2, minor: 0 },
-      showing: 'draft',
-      publishedAt: null,
-      versions: [
-        version('v2', 2, 0, {
-          status: 'draft',
-          publishedAt: null,
-          copiedFrom: { major: 1, minor: 2 },
-        }),
-        version('c', 1, 3),
-      ],
-    })
-    await open('v2')
-    expect(text()).toContain('v1.3 was published after')
+  it('share one page, which has the draft of the next one and no second', async () => {
+    courses.c.versions = v1WithV2
+    courses.v2 = v2Draft()
+    await open('/v2')
+    await until(() => where() === '/c' && text().includes('v2.0'))
+    expect(text()).toContain('v1.2')
+    // an update can still be started, and a second v2 cannot
+    await press('New draft')
+    await until(() => where() === '/c/draft')
+    expect(log[0]).toBe('POST /courses/c/draft')
   })
 
-  it('names the classes that stop selling before it is published', async () => {
-    courses.v2 = course('v2', {
-      status: 'draft',
-      version: { major: 2, minor: 0 },
-      showing: 'draft',
-      publishedAt: null,
-      versions: [version('v2', 2, 0, { status: 'draft', publishedAt: null }), version('c', 1, 2)],
-    })
+  it('say what was published since the copy was made', async () => {
+    courses.c.versions = [v1WithV2[0], version('c', 1, 3)]
+    courses.v2 = v2Draft(courses.c.versions)
+    await open()
+    await until(() => text().includes('v1.3 was published after'))
+  })
+
+  it('name the classes that stop selling before they are published', async () => {
+    courses.v2 = v2Draft()
     changes = {
       ...changes,
       version: { major: 2, minor: 0 },
@@ -363,34 +525,115 @@ describe('major versions', () => {
         classes: [{ id: 'k', name: 'March weekend', startsAt: null }],
       },
     }
-    await open('v2', 'publish')
+    await open('/v2/draft?tab=publish')
     await press('Publish v2.0')
     await until(() => text().includes('March weekend'))
     expect(text()).toContain('34 enrolled learners')
   })
 
-  it('lists the versions with their log, and links to each', async () => {
-    courses.c.versions = [
-      version('v2', 2, 0, {
-        status: 'draft',
-        publishedAt: null,
-        copiedFrom: { major: 1, minor: 2 },
-      }),
+  it('are in the history with what changed, and a replaced one can be corrected', async () => {
+    const versions = [
+      version('v2', 2, 0, { releases: [{ minor: 0, note: null, changes: null, publishedAt: at }] }),
       version('c', 1, 2, {
+        status: 'replaced',
         enrolCount: 34,
         releases: [
-          { minor: 2, note: 'New quiz in lesson 4', publishedAt: at, publishedBy: 'Mei' },
-          { minor: 0, note: null, publishedAt: at, publishedBy: null },
+          {
+            minor: 2,
+            note: 'New quiz in lesson 4',
+            changes: { ...asDraft.changes, details: [] },
+            publishedAt: at,
+            publishedBy: 'Mei',
+          },
+          { minor: 0, note: null, changes: null, publishedAt: at, publishedBy: null },
         ],
       }),
     ]
-    courses.v2 = course('v2', { title: 'Bread, again', versions: courses.c.versions })
-    await open('c', 'versions')
-    for (const part of ['New quiz in lesson 4', 'First published', 'copied from v1.2'])
+    Object.assign(courses.c, { status: 'replaced', versions })
+    courses.v2 = course('v2', { version: { major: 2, minor: 0 }, versions })
+    await open('/v2')
+    for (const part of [
+      'New quiz in lesson 4',
+      'New lesson: Proving',
+      'First published',
+      '34 learners keep it',
+    ])
       expect(text()).toContain(part)
-    // there is one already
-    expect(buttons()).not.toContain('New major version')
-    await press('Open v2')
-    await until(() => text().includes('Bread, again'))
+    await press('Correct v1')
+    await until(() => where() === '/c/draft')
+    expect(log[0]).toBe('POST /courses/c/draft')
+  })
+})
+
+describe('the list', () => {
+  beforeEach(() => {
+    items = [
+      summary('Bread', {
+        drafts: [
+          {
+            courseId: 'c',
+            version: { major: 1, minor: 3 },
+            startedAt: at,
+            startedBy: 'Arif',
+            editor: null,
+          },
+          {
+            courseId: 'v2',
+            version: { major: 2, minor: 0 },
+            startedAt: at,
+            startedBy: 'Mei',
+            editor: 'Mei',
+          },
+        ],
+      }),
+      summary('Cakes', { status: 'on_hold' }),
+      summary('Pies', { status: 'archived' }),
+    ]
+  })
+  const titles = () =>
+    ['Bread', 'Cakes', 'Pies'].filter((title) => text().includes(title)).join(' ')
+
+  it('has archived courses under their own filter, and finds a course by its title', async () => {
+    await open('')
+    expect(titles()).toBe('Bread Cakes')
+    expect(buttons()).not.toContain('Not published (0)')
+    await press('On hold (1)')
+    expect(titles()).toBe('Cakes')
+    await press('Archived (1)')
+    expect(titles()).toBe('Pies')
+    expect(buttons()).toContain('Restore')
+    await press('Current (2)')
+    const find = document.querySelector('input[type=search]') as HTMLInputElement
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(find, 'cak')
+      find.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(titles()).toBe('Cakes')
+  })
+
+  it('shows each draft, who started it or is in it, and leads to it', async () => {
+    courses.v2 = v2Draft()
+    await open('')
+    expect(text()).toContain('Started by Arif')
+    expect(text()).toContain('Mei is editing now')
+    await press('Draft v2.0')
+    await until(() => where() === '/v2/draft')
+  })
+
+  it('puts a course on hold from its menu, after asking', async () => {
+    courses.Bread = course('Bread')
+    await open('')
+    await openMenu('Actions for Bread')
+    expect(menuItems().map((i) => i.querySelector('.font-semibold')?.textContent)).toEqual([
+      'Put on hold',
+      'Archive',
+      'View course page',
+    ])
+    await act(async () => menuItems()[0]?.click())
+    await wait()
+    expect(log).toEqual([])
+    await press('Put on hold')
+    await until(() => log.length === 1)
+    expect(log).toEqual(['POST /courses/Bread/hold'])
   })
 })

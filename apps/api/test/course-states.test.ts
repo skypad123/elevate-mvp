@@ -1,11 +1,11 @@
 import { schema as s } from '@elevate/db'
-import { eq, isNotNull } from 'drizzle-orm'
+import { isNotNull } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { courseStates } from './helpers/course-states'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
- * Draft, live and archived (ADR 021): a course is edited only as a draft, and whoever has enrolled
+ * Draft, live, on hold and archived (ADR 021, ADR 025): a course is edited only as a draft, and whoever has enrolled
  * keeps the version that was last published. Each case has its own course with a learner on it.
  *
  * The fixture course has two lessons: "First lesson" with a text artefact, and "Second lesson"
@@ -91,37 +91,55 @@ afterAll(async () => {
   await t.close()
 })
 
-describe('the moves between draft, live and archived', () => {
-  it('goes live, back to draft, to the archive and back, and records each move', async () => {
+describe('the moves between live, on hold and archived', () => {
+  it('goes on hold, live again, to the archive and back, and records each move', async () => {
     const c = await liveCourse()
     const status = async () => (await row(c.courseId))?.status
-    expect((await states.unpublish(c.courseId)).body.course.status).toBe('draft')
-    expect((await states.publish(c.courseId)).body.course.status).toBe('live')
+    expect((await states.hold(c.courseId)).body.course).toMatchObject({
+      status: 'on_hold',
+      showing: 'published',
+    })
+    expect((await states.resume(c.courseId)).body.course.status).toBe('live')
     expect((await states.archive(c.courseId)).body.course.status).toBe('archived')
-    // never straight back on sale
-    expect((await states.restore(c.courseId)).body.course.status).toBe('draft')
+    // never straight back to taking learners
+    expect((await states.restore(c.courseId)).body.course.status).toBe('on_hold')
     expect((await states.archive(c.courseId)).body.course.status).toBe('archived')
     expect(await status()).toBe('archived')
     expect(await audits(c.courseId)).toEqual([
-      'course.unpublish',
-      'course.publish',
+      'course.hold',
+      'course.resume',
       'course.archive',
       'course.restore',
       'course.archive',
     ])
+    const draft = await t.createCourse(profileId)
+    await states.archive(draft.courseId)
+    expect((await states.restore(draft.courseId)).body.course.status).toBe('draft')
+  })
+
+  it('takes new learners again only with what its checklist lets through', async () => {
+    const { profile } = await t.createProfile('unpaid@example.com')
+    const token = (await t.signIn('unpaid@example.com', 'teach')).token as string
+    const theirs = courseStates(t, profile.id, token)
+    const c = await t.createCourse(profile.id, { status: 'live', priceCents: 5000 })
+    await t.makePublishable(c)
+    await theirs.hold(c.courseId)
+    const refused = await theirs.resume(c.courseId)
+    expect([refused.status, refused.body.error.code]).toEqual([422, 'not_ready'])
+    expect(refused.body.error.details.map((p: { code: string }) => p.code)).toEqual(['stripe'])
+    expect((await row(c.courseId))?.status).toBe('on_hold')
   })
 
   it('refuses a move from a state it does not start in, and changes nothing', async () => {
     const codes = async (courseId: string) => {
       const out: Record<string, string | undefined> = {}
-      for (const move of ['publish', 'unpublish', 'archive', 'restore'] as const) {
+      for (const move of ['publish', 'hold', 'resume'] as const) {
         const before = await row(courseId)
         const res = await states[move](courseId)
         if (res.status === 200) throw new Error(`${move} was not refused`)
         expect(res.status).toBe(409)
         expect(await row(courseId)).toEqual(before)
         out[move] = res.body.error.code
-        if (move === 'unpublish') break
       }
       return out
     }
@@ -131,18 +149,19 @@ describe('the moves between draft, live and archived', () => {
     await states.archive(live.courseId)
     expect(await codes(live.courseId)).toEqual({
       publish: 'course_archived',
-      unpublish: 'not_live',
+      hold: 'not_live',
+      resume: 'not_on_hold',
     })
     expect((await states.archive(live.courseId)).body.error.code).toBe('course_archived')
     const draft = await t.createCourse(profileId)
-    expect((await states.unpublish(draft.courseId)).body.error.code).toBe('not_live')
+    expect((await states.hold(draft.courseId)).body.error.code).toBe('not_live')
   })
 
   it('keeps every move from a writer, and answers 404 to another organisation', async () => {
     const c = await liveCourse()
     const stranger = (await t.createProfile('stranger@example.com')).profile.id
     const strangerToken = (await t.signIn('stranger@example.com', 'teach')).token as string
-    for (const move of ['publish', 'unpublish', 'archive', 'restore'] as const) {
+    for (const move of ['publish', 'hold', 'resume', 'archive', 'restore'] as const) {
       expect((await states[move](c.courseId, writer)).status, move).toBe(403)
       const res = await t.api(
         'POST',
@@ -156,14 +175,14 @@ describe('the moves between draft, live and archived', () => {
 
   it('publishes only what its checklist lets through, and leaves the learners version as it was', async () => {
     const c = await liveCourse()
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     await as(owner)('POST', `/courses/${c.courseId}/lessons`, { title: 'Nothing in it' })
     const refused = await states.publish(c.courseId)
     expect(refused.status).toBe(422)
     expect(refused.body.error.details.map((p: { code: string }) => p.code)).toContain(
       'empty_lesson',
     )
-    expect((await row(c.courseId))?.status).toBe('draft')
+    expect((await row(c.courseId))?.status).toBe('on_hold')
     expect(titles(await learnerView(c.enrollmentId))).toEqual(['First lesson', 'Second lesson'])
   })
 
@@ -173,6 +192,7 @@ describe('the moves between draft, live and archived', () => {
     const sent = t.mailer.sent.length
     await states.change(c.courseId, async () => {
       t.advanceClock(60 * 60_000)
+      await as(owner)('PATCH', `/courses/${c.courseId}`, { title: 'Renamed' })
     })
     expect(t.mailer.sent).toHaveLength(sent)
     expect((await row(c.courseId))?.publishedAt).toEqual(first)
@@ -180,18 +200,19 @@ describe('the moves between draft, live and archived', () => {
 
   it('lets one of two people publishing at once through', async () => {
     const c = await liveCourse()
-    await states.unpublish(c.courseId)
+    await states.draft(c.courseId)
+    await as(owner)('PATCH', `/courses/${c.courseId}`, { title: 'Renamed' })
     const both = await Promise.all([states.publish(c.courseId), states.publish(c.courseId)])
     expect(both.map((r) => r.status).sort()).toEqual([200, 409])
     expect((await audits(c.courseId)).filter((a) => a === 'course.publish')).toHaveLength(1)
   })
 })
 
-describe('what a learner has while the course is a draft', () => {
+describe('what a learner has while there is a draft', () => {
   it('shows nothing of the draft until it is published, and then all of it', async () => {
     const c = await liveCourse()
     const before = await learnerView(c.enrollmentId)
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     expect(await learnerView(c.enrollmentId)).toEqual(before)
 
     const copyA = await states.copyOf(c.lessonA)
@@ -211,14 +232,21 @@ describe('what a learner has while the course is a draft', () => {
     await as(owner)('PATCH', `/courses/${c.courseId}`, { title: 'A better title' })
     await as(owner)('PUT', `/courses/${c.courseId}/price`, { priceCents: 7000 })
 
-    // the teacher sees the draft, everywhere in Teach
+    // the teacher sees the draft
     const draft = await view(c.courseId)
     expect(draft).toMatchObject({ title: 'A better title', priceCents: 7000, slug: c.slug })
     expect(titles(draft)).toEqual(['First lesson, rewritten', 'Second lesson', 'Third lesson'])
     const listed = (await as(owner)('GET', '/courses')).body.items.find(
       (i: { id: string }) => i.id === c.courseId,
     )
-    expect(listed).toMatchObject({ title: 'A better title', priceCents: 7000, lessonCount: 3 })
+    // and the list has the course as its learners have it, with its draft
+    expect(listed).toMatchObject({
+      title: 'Fixture course',
+      priceCents: 5000,
+      lessonCount: 2,
+      status: 'on_hold',
+      drafts: [{ courseId: c.courseId, version: { major: 1, minor: 1 } }],
+    })
 
     // the learner does not: not in the lesson, not in My Learning, not by naming a draft row
     expect(await learnerView(c.enrollmentId)).toEqual(before)
@@ -234,7 +262,7 @@ describe('what a learner has while the course is a draft', () => {
     await t.grantRole('agent@example.com', 'support_agent')
     const agent = (await t.signIn('agent@example.com', 'support')).token as string
     const support = await t.api('GET', `/api/support/courses/${c.courseId}`, { token: agent })
-    expect(support.body.course).toMatchObject({ title: 'Fixture course', status: 'draft' })
+    expect(support.body.course).toMatchObject({ title: 'Fixture course', status: 'on_hold' })
     expect(titles(support.body.course)).toEqual(['First lesson', 'Second lesson'])
 
     expect((await states.publish(c.courseId)).status).toBe(200)
@@ -246,9 +274,9 @@ describe('what a learner has while the course is a draft', () => {
     expect(await row(c.courseId)).toMatchObject({ priceCents: 7000, slug: c.slug })
   })
 
-  it('keeps progress and quiz attempts, and takes both on while the course is a draft', async () => {
+  it('keeps progress and quiz attempts, and takes both on while there is a draft', async () => {
     const c = await liveCourse()
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     const me = `/api/me/enrollments/${c.enrollmentId}`
     const done = await t.api('POST', `${me}/artefacts/${c.textArtefactId}/progress`, {
       token: learner,
@@ -297,7 +325,7 @@ describe('what a learner has while the course is a draft', () => {
       (await learnerView(c.enrollmentId)).lessons.map((l: { status: string }) => l.status)
     expect(await gated()).toEqual(['available', 'locked'])
 
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     const a = await states.copyOf(c.lessonA)
     const b = await states.copyOf(c.lessonB)
     const added: string[] = []
@@ -345,7 +373,7 @@ describe('what a learner has while the course is a draft', () => {
     ])
   })
 
-  it('leaves no draft rows behind, and a round trip with no edits changes nothing', async () => {
+  it('leaves no draft rows behind, and changes only the rows that were edited', async () => {
     const c = await liveCourse()
     const open = await draftRows()
     const content = () =>
@@ -355,9 +383,10 @@ describe('what a learner has while the course is a draft', () => {
         with: { artefacts: { with: { quiz: true } }, prerequisites: true },
       })
     const before = await content()
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     // 2 lessons, 2 artefacts, 1 quiz
     expect(await draftRows()).toBe(open + 5)
+    await as(owner)('PATCH', `/courses/${c.courseId}`, { title: 'Renamed' })
     await states.publish(c.courseId)
     expect(await draftRows()).toBe(open)
     // not even `updated_at`
@@ -407,14 +436,14 @@ describe('the course site and the checkout', () => {
       (await buy()).status,
     ]
     const onSale = [true, 200, 200, 200, 200, 200]
-    const offSale = [false, 404, 404, 200, 404, 404]
-    await states.unpublish(c.courseId)
-    expect(await answers()).toEqual(offSale)
+    const closed = [false, 404, 404, 200, 404, 404]
+    await states.hold(c.courseId)
+    expect(await answers()).toEqual(closed)
     await states.archive(c.courseId)
-    expect(await answers()).toEqual(offSale)
+    expect(await answers()).toEqual(closed)
     await states.restore(c.courseId)
-    expect(await answers()).toEqual(offSale)
-    await states.publish(c.courseId)
+    expect(await answers()).toEqual(closed)
+    await states.resume(c.courseId)
     expect(await answers()).toEqual(onSale)
   })
 
@@ -429,7 +458,7 @@ describe('the course site and the checkout', () => {
     expect(started.body.kind).toBe('redirect')
     const session: string = started.body.sessionId
 
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     await as(owner)('PUT', `/courses/${c.courseId}/price`, { priceCents: 9000 })
     expect((await t.stripeWebhook(t.payments.completeCheckout(session))).status).toBe(200)
     const payment = await t.db.query.payments.findFirst({
@@ -457,8 +486,9 @@ describe('editing a draft', () => {
 
   it('writes an edit that meets a publication to one version or refuses it, never to both', async () => {
     const c = await liveCourse()
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     const copy = await states.copyOf(c.lessonA)
+    await as(owner)('PATCH', `/lessons/${copy}`, { title: 'In good time' })
     const [published, edited] = await Promise.all([
       states.publish(c.courseId),
       // by the same person: someone else's lock would refuse the publication (draft-lock.test.ts)
@@ -466,12 +496,12 @@ describe('editing a draft', () => {
     ])
     expect(published.status).toBe(200)
     const live = titles(await learnerView(c.enrollmentId))[0]
-    expect(live).toBe(edited.status === 200 ? 'At the last moment' : 'First lesson')
+    expect(live).toBe(edited.status === 200 ? 'At the last moment' : 'In good time')
   })
 
   it('keeps the draft through the archive', async () => {
     const c = await liveCourse()
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     await as(owner)('PATCH', `/courses/${c.courseId}`, { title: 'Half done' })
     await as(owner)('PATCH', `/lessons/${await states.copyOf(c.lessonA)}`, {
       title: 'Half done too',
@@ -504,7 +534,7 @@ describe('editing a draft', () => {
       .returning()
     const nextId = next?.id as string
     expect(await unused()).toContain(nextId)
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     const saved = await as(owner)('PATCH', `/courses/${c.courseId}`, { thumbnailMediaId: nextId })
     expect(saved.body.course.thumbnail.id).toBe(nextId)
     await as(owner)(
@@ -520,9 +550,9 @@ describe('editing a draft', () => {
     expect(await unused()).not.toContain(nextId)
   })
 
-  it('deletes an archived or unpublished course nobody is enrolled in, with its copy', async () => {
+  it('deletes a course on hold or archived that nobody is enrolled in, with its copy', async () => {
     const c = await t.createCourse(profileId, { status: 'live' })
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     const withCopy = await draftRows()
     expect((await as(owner)('DELETE', `/courses/${c.courseId}`)).status).toBe(200)
     expect(await draftRows()).toBe(withCopy - 5)
@@ -541,7 +571,7 @@ describe('classes of a course that is not live', () => {
     const token = (await t.signIn('seat@example.com')).token as string
     const lesson = () => t.api('GET', `/api/me/classes/${seat.id}/lessons/${c.lessonA}`, { token })
     expect((await lesson()).status).toBe(200)
-    await states.unpublish(c.courseId)
+    await states.holdWithDraft(c.courseId)
     await as(owner)('PATCH', `/lessons/${await states.copyOf(c.lessonA)}`, { title: 'Draft' })
     expect((await lesson()).status).toBe(200)
     await states.archive(c.courseId)
@@ -550,13 +580,4 @@ describe('classes of a course that is not live', () => {
       'published',
     )
   })
-})
-
-it('gives a course whose copy is missing one, rather than editing what its learners have', async () => {
-  const c = await liveCourse()
-  await t.db.update(s.courses).set({ status: 'draft' }).where(eq(s.courses.id, c.courseId))
-  const added = await as(owner)('POST', `/courses/${c.courseId}/lessons`, { title: 'Third lesson' })
-  expect(added.status).toBe(200)
-  expect(titles(added.body.course)).toEqual(['First lesson', 'Second lesson', 'Third lesson'])
-  expect(titles(await learnerView(c.enrollmentId))).toEqual(['First lesson', 'Second lesson'])
 })

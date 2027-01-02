@@ -10,7 +10,7 @@ import type {
 import { useToast } from '@elevate/web-ui'
 import { errorMessage, unwrap } from '@elevate/web-ui/portal'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { api } from './api'
 import { courseKeys } from './keys'
 import { useCurrentProfile } from './profile'
@@ -45,11 +45,14 @@ export const stableId = (item: { id: string; sourceId: string | null }): string 
 const FOLLOW_MS = 10_000
 
 /** The course as the builder edits it: its draft if there is one, else the published version. */
-export function useCourse(id: string) {
+export function useCourse(id: string, enabled = true) {
   const { phase } = useEditSession().state
   const { profileId } = useCurrentProfile()
   return useQuery({
     queryKey: courseKeys.detail(profileId, id),
+    enabled,
+    // Someone else may have opened, published or discarded its draft since.
+    refetchOnMount: 'always',
     queryFn: async () =>
       (await unwrap(await scoped.courses[':id'].$get({ param: { profileId, id }, query: {} })))
         .course as CourseView,
@@ -59,7 +62,7 @@ export function useCourse(id: string) {
   })
 }
 
-/** The published version of a course that has a draft. */
+/** A course as its learners have it, whatever draft there is beside it. */
 export function usePublishedCourse(id: string, enabled: boolean) {
   const { profileId } = useCurrentProfile()
   return useQuery({
@@ -90,35 +93,128 @@ export function useDraftChanges(id: string) {
   })
 }
 
-/** Starting and deleting a major version, which is a course record of its own. */
-export function useVersionActions() {
+/** Every cached view of a course, and the list: a move on one version shows on all of them. */
+function useRefreshCourses() {
   const { profileId } = useCurrentProfile()
   const queryClient = useQueryClient()
-  return useMemo(() => {
-    /** Each version's view lists all of them, so all of them are read again. */
-    const refresh = (course: CourseView, but?: string) => {
+  return useCallback(
+    (course?: CourseView) => {
       void queryClient.invalidateQueries({ queryKey: courseKeys.list(profileId) })
-      for (const { id } of course.versions)
-        if (id !== but)
-          void queryClient.invalidateQueries({ queryKey: courseKeys.detail(profileId, id) })
+      if (course) queryClient.setQueryData(courseKeys.detail(profileId, course.id), course)
+      return queryClient.invalidateQueries({
+        queryKey: courseKeys.all(profileId),
+        predicate: ({ queryKey }) => !course || queryKey.at(-1) !== course.id,
+      })
+    },
+    [profileId, queryClient],
+  )
+}
+
+/** Starting a draft: of the next minor version, or of the next major one. Toasts a failure. */
+export function useVersionActions() {
+  const { profileId } = useCurrentProfile()
+  const refresh = useRefreshCourses()
+  const { toast } = useToast()
+  return useMemo(() => {
+    const started = async (request: () => Promise<{ course: CourseView }>) => {
+      try {
+        const { course } = await request()
+        void refresh(course)
+        return course
+      } catch (error) {
+        toast({
+          tone: 'danger',
+          title: 'Could not start the draft',
+          description: errorMessage(error),
+        })
+        void refresh()
+        return null
+      }
     }
     return {
-      async startMajorVersion(from: CourseView): Promise<CourseView> {
-        const { course } = await unwrap(
-          await scoped.courses[':id']['major-version'].$post({ param: { profileId, id: from.id } }),
-        )
-        const next = course as CourseView
-        queryClient.setQueryData(courseKeys.detail(profileId, next.id), next)
-        refresh(next, next.id)
-        return next
-      },
-      async deleteVersion(id: string, course: CourseView): Promise<void> {
-        await unwrap(await scoped.courses[':id'].$delete({ param: { profileId, id } }))
-        queryClient.removeQueries({ queryKey: courseKeys.detail(profileId, id) })
-        refresh(course, id)
-      },
+      /** Opens the draft of a published course, or answers the one there is. */
+      startDraft: (id: string) =>
+        started(async () =>
+          unwrap(await scoped.courses[':id'].draft.$post({ param: { profileId, id } })),
+        ),
+      startMajorVersion: (id: string) =>
+        started(async () =>
+          unwrap(await scoped.courses[':id']['major-version'].$post({ param: { profileId, id } })),
+        ),
     }
-  }, [profileId, queryClient])
+  }, [profileId, refresh, toast])
+}
+
+/** `hold` and `resume` are only about new learners. `discard` is for the draft beside a course. */
+export type CourseMove = 'hold' | 'resume' | 'archive' | 'restore' | 'delete' | 'discard'
+
+const MOVED: Record<CourseMove, { done: string; about?: string; failed: string }> = {
+  hold: {
+    done: 'The course is on hold',
+    about: 'Nobody new can enrol until you reopen it.',
+    failed: 'Could not put the course on hold',
+  },
+  resume: {
+    done: 'The course takes new learners again',
+    about: 'It is back on your course site.',
+    failed: 'Could not reopen the course',
+  },
+  archive: {
+    done: 'The course is archived',
+    about: 'You find it under Archived on the Courses page.',
+    failed: 'Could not archive the course',
+  },
+  restore: { done: 'The course is restored', failed: 'Could not restore the course' },
+  delete: { done: 'Deleted', failed: 'Could not delete it' },
+  discard: { done: 'The draft is discarded', failed: 'Could not discard the draft' },
+}
+
+/** Makes a move and says how it went. Answers whether it was made. */
+export function useCourseMove() {
+  const { profileId } = useCurrentProfile()
+  const queryClient = useQueryClient()
+  const refresh = useRefreshCourses()
+  const { toast } = useToast()
+  return useCallback(
+    async (move: CourseMove, { id, publishedAt }: Pick<CourseView, 'id' | 'publishedAt'>) => {
+      const course = scoped.courses[':id']
+      const param = { profileId, id }
+      const { done, about, failed } = MOVED[move]
+      try {
+        if (move === 'delete') {
+          await unwrap(await course.$delete({ param }))
+          queryClient.removeQueries({ queryKey: courseKeys.detail(profileId, id) })
+          void refresh()
+        } else {
+          const response =
+            move === 'hold'
+              ? await course.hold.$post({ param })
+              : move === 'resume'
+                ? await course.resume.$post({ param })
+                : move === 'archive'
+                  ? await course.archive.$post({ param })
+                  : move === 'restore'
+                    ? await course.restore.$post({ param })
+                    : await course.draft.$delete({ param })
+          void refresh((await unwrap(response)).course as CourseView)
+        }
+        const back = publishedAt
+          ? 'It is on hold until you take new learners again.'
+          : 'It is a draft again.'
+        toast({
+          tone: 'success',
+          title: done,
+          description: move === 'restore' ? back : about,
+        })
+        return true
+      } catch (error) {
+        toast({ tone: 'danger', title: failed, description: errorMessage(error) })
+        void refresh()
+        return false
+      }
+    },
+    [profileId, queryClient, refresh, toast],
+  )
 }
 
 export async function createCourse(profileId: string, input: CreateCourse): Promise<CourseView> {
@@ -200,32 +296,14 @@ export function useCourseActions(courseId: string) {
         queryClient.removeQueries({ queryKey: courseKeys.published(profileId, courseId) })
         return published
       },
-      /** Opens the draft of a published course, or answers the one there is. */
-      startDraft: () =>
-        run('Could not start a draft', async () =>
-          unwrap(await scoped.courses[':id'].draft.$post({ param: course }, sent())),
-        ),
-      discardDraft: () =>
-        run('Could not discard the draft', async () =>
-          unwrap(await scoped.courses[':id'].draft.$delete({ param: course }, sent())),
-        ),
-      unpublishCourse: () =>
-        run('Could not unpublish', async () =>
-          unwrap(await scoped.courses[':id'].unpublish.$post({ param: course }, sent())),
-        ),
-      archiveCourse: () =>
-        run('Could not archive', async () =>
-          unwrap(await scoped.courses[':id'].archive.$post({ param: course }, sent())),
-        ),
-      restoreCourse: () =>
-        run('Could not restore', async () =>
-          unwrap(await scoped.courses[':id'].restore.$post({ param: course }, sent())),
-        ),
       /** Tries again to make the hover-preview clip of a live course. */
-      makeClip: () =>
-        run('Could not make the clip', async () =>
+      makeClip: async () => {
+        const made = await run('Could not make the clip', async () =>
           unwrap(await scoped.courses[':id']['preview-clip'].$post({ param: course }, sent())),
-        ),
+        )
+        void queryClient.invalidateQueries({ queryKey: courseKeys.published(profileId, courseId) })
+        return made
+      },
       addLesson: (title = 'Untitled lesson') =>
         run('Could not add lesson', async () =>
           unwrap(

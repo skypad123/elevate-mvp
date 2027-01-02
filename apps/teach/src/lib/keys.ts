@@ -16,6 +16,8 @@ export const teachKeys = {
 
 export const courseKeys = {
   list: (profileId: string) => ['teach', profileId, 'courses'] as const,
+  /** Every view of every course below. */
+  all: (profileId: string) => ['teach', profileId, 'course'] as const,
   detail: (profileId: string, courseId: string) =>
     ['teach', profileId, 'course', courseId] as const,
   /** What learners have, beside a draft. Under `detail`, so it goes with it. */

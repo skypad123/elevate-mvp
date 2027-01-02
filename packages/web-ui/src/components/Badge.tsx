@@ -38,6 +38,7 @@ export type StatusTone = NonNullable<BadgeProps['tone']>
 export const statusTone: Record<string, StatusTone> = {
   draft: 'neutral',
   live: 'success',
+  on_hold: 'warning',
   archived: 'neutral',
   replaced: 'neutral',
   rejected: 'danger',

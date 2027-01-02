@@ -12,15 +12,16 @@ export const domainEn = {
   'profileRole.manager.summary':
     'Runs the organisation with the owner: courses, prices, publishing, writers and earnings. Payout settings and managers stay with the owner.',
   'profileRole.writer.summary':
-    'Creates courses and edits drafts. Cannot change prices, publish or unpublish courses, or see earnings.',
+    'Creates courses and edits drafts. Cannot change prices, publish courses or put them on hold, or see earnings.',
   // A role and what it can do, with the role in bold: fill both slots with `fillSlots`.
   'profileRole.note': '{role}. {summary}',
 
   'status.profile.applied': 'Closed',
   'status.profile.approved': 'Open',
   'status.profile.rejected': 'Closed',
-  'status.course.draft': 'Draft',
-  'status.course.live': 'Live',
+  'status.course.draft': 'Not published',
+  'status.course.live': 'On sale',
+  'status.course.on_hold': 'On hold',
   'status.course.archived': 'Archived',
   'status.course.replaced': 'Replaced',
   'status.payout.onboarding': 'Onboarding',

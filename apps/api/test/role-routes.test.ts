@@ -563,9 +563,15 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
-    pattern: 'courses/:id/unpublish',
+    pattern: 'courses/:id/hold',
     capability: 'course.publish',
-    path: (f) => `/courses/${f.courseId}/unpublish`,
+    path: (f) => `/courses/${f.courseId}/hold`,
+  },
+  {
+    method: 'POST',
+    pattern: 'courses/:id/resume',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/resume`,
   },
   {
     method: 'POST',
@@ -849,7 +855,8 @@ const STRIPE_LINKS = [
 const PUBLISHING = [
   'PUT courses/:id/price',
   'POST courses/:id/publish',
-  'POST courses/:id/unpublish',
+  'POST courses/:id/hold',
+  'POST courses/:id/resume',
   'POST courses/:id/archive',
   'POST courses/:id/restore',
   'DELETE courses/:id/draft',

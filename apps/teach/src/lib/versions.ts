@@ -22,6 +22,11 @@ export function publishedSince(course: CourseView): CourseVersion | null {
   return source && source.version.minor > from.minor ? source.version : null
 }
 
+/** The version that the course's own page is about: the newest one that was published, if any was. */
+export const currentVersion = (course: CourseView): CourseVersionView | undefined =>
+  course.versions.find((v) => v.publishedAt && v.status !== 'replaced') ??
+  course.versions.find((v) => v.id === course.id)
+
 /** The next major version, while it is being written. */
 export const unpublishedMajor = (course: CourseView): CourseVersionView | undefined =>
   course.versions.find((v) => !v.publishedAt)

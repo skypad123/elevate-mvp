@@ -21,6 +21,26 @@ const find = async (db: Db, courseId: string): Promise<Lock | null> =>
 const isHolder = (lock: Lock | null, actor: ProfileActor): lock is Lock =>
   lock !== null && lock.userId === actor.userId && lock.token === actor.draftLock
 
+/** What an organisation calls someone who edits its course. Elevate's staff go without a name. */
+export async function editorName(db: Db, profileId: string, userId: string): Promise<string> {
+  const user = await db.query.users.findFirst({
+    where: { id: userId },
+    columns: teachingNameColumns,
+  })
+  const staff = await db.query.userRoles.findFirst({ where: { userId } })
+  const belongs =
+    !staff ||
+    (await db.query.profiles.findFirst({
+      where: { id: profileId, ownerUserId: userId },
+      columns: { id: true },
+    })) ||
+    (await db.query.profileMemberships.findFirst({
+      where: { profileId, userId },
+      columns: { userId: true },
+    }))
+  return user && belongs ? teachingName(user) : 'Elevate Support'
+}
+
 /** What the organisation sees of who is editing. Elevate's own staff are not named to it. */
 export async function draftLockView(
   db: Db,
@@ -30,24 +50,9 @@ export async function draftLockView(
 ): Promise<DraftLockView | null> {
   const lock = await find(db, courseId)
   if (!draftLockIsActive(lock, now)) return null
-  const user = await db.query.users.findFirst({
-    where: { id: lock.userId },
-    columns: teachingNameColumns,
-  })
-  const staff = await db.query.userRoles.findFirst({ where: { userId: lock.userId } })
-  const belongs =
-    !staff ||
-    (await db.query.profiles.findFirst({
-      where: { id: profileId, ownerUserId: lock.userId },
-      columns: { id: true },
-    })) ||
-    (await db.query.profileMemberships.findFirst({
-      where: { profileId, userId: lock.userId },
-      columns: { userId: true },
-    }))
   return {
     userId: lock.userId,
-    name: user && belongs ? teachingName(user) : 'Elevate Support',
+    name: await editorName(db, profileId, lock.userId),
     acquiredAt: lock.acquiredAt.toISOString(),
     lastSavedAt: lock.lastSavedAt?.toISOString() ?? null,
   }

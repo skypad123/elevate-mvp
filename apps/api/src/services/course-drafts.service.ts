@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { DraftChanges } from '@elevate/core'
+import type { CourseChanges } from '@elevate/core'
 import { type AnyDb, type DraftDetails, schema as s } from '@elevate/db'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { errors } from '../lib/errors'
@@ -217,7 +217,7 @@ const quizDiffers = (a: QuizRow, b: QuizRow) =>
 /** The fields of the course that a draft can change, by the name the publish dialog gives them. */
 const DETAILS: Record<
   Exclude<keyof DraftDetails, 'priceCents'>,
-  DraftChanges['details'][number]
+  CourseChanges['details'][number]
 > = {
   title: 'title',
   summary: 'summary',
@@ -229,26 +229,24 @@ const DETAILS: Record<
   previewStartSeconds: 'preview',
 }
 
-type Changes = Omit<DraftChanges, 'version' | 'replaces'>
-
 /** What publishing the copy will change for the people who have the course. */
 export async function draftChanges(
   tx: DraftTx,
   course: typeof s.courses.$inferSelect,
   copy: DraftCopy,
-): Promise<Changes> {
+): Promise<CourseChanges> {
   const live = await contentOf(tx, course.id, null)
   const draft = await contentOf(tx, course.id, copy.id)
   const liveLesson = new Map(live.lessons.map((l) => [l.id, l]))
   const liveArtefact = new Map(live.artefacts.map((a) => [a.id, a]))
   const liveQuiz = new Map(live.quizzes.map((q) => [q.artefactId, q]))
   const quizOf = new Map(draft.quizzes.map((q) => [q.artefactId, q]))
-  const added: DraftChanges['added'] = []
-  const changed: DraftChanges['changed'] = []
+  const added: CourseChanges['added'] = []
+  const changed: CourseChanges['changed'] = []
   let order = false
   for (const lesson of [...draft.lessons].sort((a, b) => a.position - b.position)) {
     const was = lesson.sourceId ? liveLesson.get(lesson.sourceId) : undefined
-    const entry = { kind: 'lesson' as const, title: lesson.title }
+    const entry = { id: lesson.id, kind: 'lesson' as const, title: lesson.title }
     if (!was) added.push(entry)
     else if (lessonDiffers(was, lesson)) changed.push(entry)
     if (was && was.position !== lesson.position) order = true
@@ -257,7 +255,7 @@ export async function draftChanges(
       .sort((a, b) => a.position - b.position)
     for (const item of items) {
       const before = item.sourceId ? liveArtefact.get(item.sourceId) : undefined
-      const entry = { kind: item.type, title: item.title }
+      const entry = { id: item.id, kind: item.type, title: item.title }
       if (!before) {
         // A new lesson stands for everything in it.
         if (was) added.push(entry)
@@ -296,7 +294,13 @@ export async function draftChanges(
   }
 }
 
-export const changesNothing = (changes: Changes): boolean =>
+/** The same for the log: a draft's rows are gone once it is published. */
+export const withoutIds = ({ added, changed, ...rest }: CourseChanges): CourseChanges => {
+  const plain = (items: CourseChanges['added']) => items.map(({ kind, title }) => ({ kind, title }))
+  return { added: plain(added), changed: plain(changed), ...rest }
+}
+
+export const changesNothing = (changes: CourseChanges): boolean =>
   changes.added.length + changes.changed.length + changes.details.length === 0 &&
   !changes.price &&
   !changes.order &&

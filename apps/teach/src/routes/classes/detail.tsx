@@ -66,7 +66,7 @@ export const MIX_LABEL: Record<Exclude<keyof CheckInMix, 'enrolled'>, string> = 
 }
 
 const PUBLISH_PROBLEM: Record<string, string> = {
-  course_not_published: 'The course is not published.',
+  course_not_published: 'The course is not on sale.',
   no_blocks: 'The class has no blocks.',
   block_ended: 'A block has already ended. Move it or remove it.',
   instructor_not_member: 'The instructor is no longer the owner or a member of this organisation.',
@@ -88,7 +88,7 @@ const NOT_ON_SALE: Record<NotOnSaleReason, string> = {
   profile_leaving: 'This organisation has stopped selling classes.',
   account_not_payable:
     'The organisation’s Stripe account cannot take payments. The owner can finish it from Settings.',
-  course_not_on_sale: 'The course is not published, so no seats are sold.',
+  course_not_on_sale: 'The course is not taking new learners, so no seats are sold.',
   plan_below_minimum:
     'No block covers a lesson, so no seats are sold. On the plan page, put at least one lesson in a block.',
 }

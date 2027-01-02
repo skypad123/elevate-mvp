@@ -4,16 +4,7 @@ import {
   formatPreviewStart,
   type PublishProblem,
 } from '@elevate/core'
-import {
-  Badge,
-  Button,
-  Card,
-  CardHeader,
-  statusLabel,
-  statusTone,
-  useToast,
-  WithAside,
-} from '@elevate/web-ui'
+import { Button, Card, CardHeader, useToast, WithAside } from '@elevate/web-ui'
 import { CheckCircle2, Send, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -21,7 +12,7 @@ import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
 import { useEditSession } from '../lib/use-edit-session'
-import { isDraft, nextVersion, versionLabel } from '../lib/versions'
+import { nextVersion, versionLabel } from '../lib/versions'
 import { PublishDialog } from './publish-dialog'
 
 type Tab = 'curriculum' | 'map' | 'details' | 'publish'
@@ -59,7 +50,6 @@ export function PublishPanel({
   const editor = state.phase === 'reading' && course.lock ? course.lock.name : null
   const [busy, setBusy] = useState(false)
   const { checklist } = course
-  const draft = isDraft(course)
   // The first publication of a course needs no list of changes.
   const asks = course.publishedAt !== null || course.version.major > 1
   const [asking, setAsking] = useState(false)
@@ -107,9 +97,11 @@ export function PublishPanel({
         description:
           done.status === 'replaced'
             ? 'The learners who have this version have your changes.'
-            : asks
-              ? 'It is on your course site now.'
-              : 'Learners can find it on your course site now.',
+            : done.status === 'on_hold'
+              ? 'The course is still on hold, so nobody new can enrol yet.'
+              : asks
+                ? 'It is on your course site now.'
+                : 'Learners can find it on your course site now.',
       })
     } catch {
       // toasted by actions
@@ -122,10 +114,7 @@ export function PublishPanel({
     <WithAside
       aside={
         <Card as="section" className="space-y-4">
-          <CardHeader
-            title="Status"
-            action={<Badge tone={statusTone[course.status]}>{statusLabel(course.status)}</Badge>}
-          />
+          <CardHeader title={`Draft ${versionLabel(nextVersion(course))}`} />
           <p className="text-small text-ink-secondary">
             {course.lessons.length} lesson{course.lessons.length === 1 ? '' : 's'} · {totalItems}{' '}
             item{totalItems === 1 ? '' : 's'}
@@ -139,15 +128,7 @@ export function PublishPanel({
               </Button>
             </div>
           ) : null}
-          {!draft ? (
-            <p className="text-small text-ink-secondary">
-              {course.status === 'live'
-                ? 'Learners find it on your course site and can enrol.'
-                : course.status === 'replaced'
-                  ? 'Only the learners who already have this version see it.'
-                  : 'It is not on your course site. Restore it to draft before you publish it.'}
-            </p>
-          ) : can('course.publish') ? (
+          {can('course.publish') ? (
             <div className="space-y-2">
               <Button
                 variant="accent"
@@ -184,7 +165,7 @@ export function PublishPanel({
         />
         {checklist.ok ? (
           <p className="flex items-center gap-2 text-body text-success">
-            <CheckCircle2 className="size-5" /> {draft ? 'Ready to publish.' : 'Everything passes.'}
+            <CheckCircle2 className="size-5" /> Ready to publish.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -236,7 +217,6 @@ export function PublishPanel({
  * and `resolved`, not `state`, so it is the same while Elevate has previews switched off. No line when no clip would be made.
  */
 function cardPreviewLine(course: CourseView): string | null {
-  if (!isDraft(course)) return null
   const { preview } = course
   if (!preview.enabled) return 'Card preview: off.'
   const resolved = preview.resolved

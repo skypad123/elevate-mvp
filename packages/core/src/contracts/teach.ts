@@ -309,11 +309,13 @@ import type { RichTextDoc } from '../domain/richtext'
 import type { MediaAssetView } from './media'
 
 /**
- * A course's three states (ADR 021). Only a draft can be edited. Publishing makes it live;
- * unpublishing a live course makes it a draft again; an archived course is put away, and comes back
- * as a draft. Nobody reviews a course in between (ADR 017).
+ * What state a course is in (ADR 021, ADR 023, ADR 025). `draft` is a course that was never
+ * published, and publishing it makes it `live`. A live course can be put `on_hold`: it takes no new
+ * learners and leaves the course site, until it is live again. An `archived` course is put away, and
+ * comes back on hold, or as a draft if it was never published. A `replaced` one has a newer major
+ * version. Nobody reviews a course in between (ADR 017).
  */
-export const COURSE_STATUSES = ['draft', 'live', 'archived', 'replaced'] as const
+export const COURSE_STATUSES = ['draft', 'live', 'on_hold', 'archived', 'replaced'] as const
 export type CourseStatus = (typeof COURSE_STATUSES)[number]
 
 /** A major version is a course record of its own; a minor one updates it in place (ADR 023). */
@@ -325,17 +327,28 @@ export const courseViewQuerySchema = z.object({ version: z.literal('published').
 export const publishCourseSchema = z.object({ note: z.string().trim().max(500).optional() })
 export type PublishInput = z.infer<typeof publishCourseSchema>
 
-/** What publishing a course's draft will change, for the person about to do it. */
-export type DraftChanges = {
-  /** The version it will be. */
-  version: CourseVersion
-  added: Array<{ kind: 'lesson' | ArtefactType; title: string }>
-  changed: Array<{ kind: 'lesson' | ArtefactType; title: string }>
+export type ChangedItem = {
+  /** The row in the draft. Absent in the log of what was published, which outlives the draft. */
+  id?: string
+  kind: 'lesson' | ArtefactType
+  title: string
+}
+
+/** How a draft differs from what is published, or what a version that was published changed. */
+export type CourseChanges = {
+  added: ChangedItem[]
+  changed: ChangedItem[]
   details: Array<'title' | 'summary' | 'description' | 'category' | 'thumbnail' | 'preview'>
   price: { from: number; to: number } | null
   /** Lessons or items are in another order. */
   order: boolean
   prerequisites: boolean
+}
+
+/** What publishing a course's draft will change, for the person about to do it. */
+export type DraftChanges = CourseChanges & {
+  /** The version it will be. */
+  version: CourseVersion
   /** On the first publication of a major version: the version that it takes over from. */
   replaces: {
     id: string
@@ -351,6 +364,8 @@ export type DraftChanges = {
 export type CourseReleaseView = {
   minor: number
   note: string | null
+  /** Null for the first of a major version, and for one from before changes were logged. */
+  changes: CourseChanges | null
   publishedAt: string
   /** Null for one from before releases were logged, and for someone whose account is gone. */
   publishedBy: string | null
@@ -445,6 +460,10 @@ export type CourseView = {
    * published is all draft; a published one has a draft while a minor version is being written.
    */
   showing: 'draft' | 'published'
+  /** When the draft in this view was started, and by whom if it is known. Null without one. */
+  draft: DraftStart | null
+  /** What the draft in this view changes; null without one, and before the first publication. */
+  changes: CourseChanges | null
   thumbnail: MediaAssetView | null
   preview: CoursePreviewView
   /** `payable`: the profile has an active payout account that can take charges. */
@@ -456,13 +475,22 @@ export type CourseView = {
   /** Who is editing the course now, if anyone (ADR 022). Always null in Support. */
   lock: DraftLockView | null
   enrolCount: number
-  /**
-   * When it was first published, and null if it never was. A draft with a date here was unpublished:
-   * its learners keep the published version until it is published again.
-   */
+  /** When it was first published, and null if it never was. */
   publishedAt: string | null
   createdAt: string
   updatedAt: string
+}
+
+export type DraftStart = { startedAt: string; startedBy: string | null }
+
+/** A draft in Teach's list: of a course that was never published, or of its next version. */
+export type CourseDraftSummary = DraftStart & {
+  /** A major version is a course record of its own, so this is not always the listed course. */
+  courseId: string
+  /** The version it will be. */
+  version: CourseVersion
+  /** Who is editing it now, if anyone (ADR 022). */
+  editor: string | null
 }
 
 export type CourseSummary = {
@@ -474,8 +502,8 @@ export type CourseSummary = {
   version: CourseVersion
   /** Changes to the published version are being written. */
   hasDraft: boolean
-  /** The next major version, while it is being written. Only in Teach's list. */
-  nextVersionId: string | null
+  /** Every draft there is of the course, in order of version. Only in Teach's list. */
+  drafts: CourseDraftSummary[]
   priceCents: number
   thumbnailUrl: string | null
   lessonCount: number
@@ -533,7 +561,7 @@ export type EarningsView = {
       courseId: string
       title: string
       slug: string
-      status: string
+      status: CourseStatus
       /** Which major version it is; null when the course has only one. */
       major: number | null
     }
@@ -572,7 +600,7 @@ export type CourseEarningsView = {
     courseId: string
     title: string
     slug: string
-    status: string
+    status: CourseStatus
     /** As on `EarningsView`. */
     major: number | null
     priceCents: number

@@ -71,6 +71,7 @@ export async function versionsView(db: Deps['db'], groupId: string): Promise<Cou
       releases: row.releases.map((r) => ({
         minor: r.minor,
         note: r.note,
+        changes: r.changes,
         publishedAt: r.publishedAt.toISOString(),
         publishedBy: r.publisher ? teachingNameOnly(r.publisher) : null,
       })),

@@ -455,12 +455,16 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ course }, 200)
         },
       )
+      .post('/profiles/:profileId/courses/:id/hold', on('course.publish'), courseId, async (c) => {
+        const course = await courses.hold(ensureActor(c.get('actor')), c.req.param('id'))
+        return c.json({ course }, 200)
+      })
       .post(
-        '/profiles/:profileId/courses/:id/unpublish',
+        '/profiles/:profileId/courses/:id/resume',
         on('course.publish'),
         courseId,
         async (c) => {
-          const course = await courses.unpublish(ensureActor(c.get('actor')), c.req.param('id'))
+          const course = await courses.resume(ensureActor(c.get('actor')), c.req.param('id'))
           return c.json({ course }, 200)
         },
       )

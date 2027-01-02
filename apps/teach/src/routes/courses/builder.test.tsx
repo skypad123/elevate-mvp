@@ -208,10 +208,10 @@ beforeEach(async () => {
   root = createRoot(document.body.appendChild(document.createElement('div')))
   const router = createMemoryRouter(
     [
-      { path: '/p/p/courses/:id', element: <CourseBuilder /> },
+      { path: '/p/p/courses/:id/draft', element: <CourseBuilder /> },
       { path: '/elsewhere', element: <p>elsewhere</p> },
     ],
-    { initialEntries: ['/p/p/courses/c'] },
+    { initialEntries: ['/p/p/courses/c/draft'] },
   )
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () =>

@@ -23,6 +23,7 @@ import {
   WithAside,
 } from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
+import { useT } from '@elevate/web-ui/preferences'
 import {
   ArrowLeft,
   CheckCircle2,
@@ -52,6 +53,7 @@ export function CourseView() {
 }
 
 function CourseBody({ course }: { course: Course }) {
+  const t = useT()
   const lessonTitle = new Map(course.lessons.map((l) => [l.id, l.title]))
   const pictures = [course.thumbnail?.url, course.preview.clipUrl].flatMap((url) => url ?? [])
 
@@ -73,7 +75,7 @@ function CourseBody({ course }: { course: Course }) {
             <span>
               by {course.profile.displayName} · {formatSgd(course.priceCents, { showFree: true })}
             </span>
-            <Badge tone={statusTone[course.status]}>{statusLabel(course.status)}</Badge>
+            <Badge tone={statusTone[course.status]}>{t(`status.course.${course.status}`)}</Badge>
             <span className="tabular-nums">
               v{course.version.major}.{course.version.minor}
             </span>
@@ -92,7 +94,7 @@ function CourseBody({ course }: { course: Course }) {
         >
           {course.status === 'replaced'
             ? 'A newer version replaced this one. The learners enrolled in it keep it, and it is never on sale again.'
-            : 'This is the version published last, which enrolled learners still have. The course is off its course site, and any changes its teacher is making are not shown here.'}
+            : `This is the version published last, which enrolled learners still have. The course is ${course.status === 'archived' ? 'archived' : 'on hold'}, so it is off its course site and takes no new learners.`}
         </p>
       ) : null}
 

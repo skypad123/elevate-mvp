@@ -8,14 +8,15 @@ export const domainZh = {
   'profileRole.manager.summary':
     '与所有者一起运营机构，包括课程、价格、发布、撰稿人和收入。收款设置和管理员的任免仍由所有者负责。',
   'profileRole.writer.summary':
-    '创建课程并编辑草稿。不能修改价格、发布或下线课程，也不能查看收入。',
+    '创建课程并编辑草稿。不能修改价格、发布课程或暂停招生，也不能查看收入。',
   'profileRole.note': '{role}：{summary}',
 
   'status.profile.applied': '未开放',
   'status.profile.approved': '已开放',
   'status.profile.rejected': '未开放',
-  'status.course.draft': '草稿',
-  'status.course.live': '已上线',
+  'status.course.draft': '未发布',
+  'status.course.live': '在售',
+  'status.course.on_hold': '暂停招生',
   'status.course.archived': '已归档',
   'status.course.replaced': '已被新版本取代',
   'status.payout.onboarding': '开通中',

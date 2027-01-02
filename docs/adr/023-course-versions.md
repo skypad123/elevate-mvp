@@ -6,6 +6,9 @@ Amends [ADR 021](021-course-states.md): a live course can have a draft beside it
 state. The second part of [Course Versions](../designs/course-versions.md), on top of the lock of
 [ADR 022](022-course-edit-lock.md).
 
+> **Since [ADR 025](025-course-on-hold-and-versions-page.md):** a published course off sale is `on_hold`, a
+> course opens on its versions with one "New draft" button, and `course_releases` keeps what changed.
+
 ## Context
 
 A published course could be changed only by taking it off sale. And whatever changed reached everyone

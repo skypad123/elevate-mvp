@@ -63,7 +63,7 @@ function bind(app: TestApp, profileId: string, owner: string) {
       (await app.api('GET', teach(`/courses/${courseId}`), { token })).body.course.preview,
     patch: (courseId: string, body: Record<string, unknown>, token = owner) =>
       app.api('PATCH', teach(`/courses/${courseId}`), { token, body }),
-    /** Unpublishes the course, saves these details, and publishes it again. */
+    /** Saves these details in a draft of the course, and publishes it. */
     async save(courseId: string, ...patches: Record<string, unknown>[]) {
       return states.change(courseId, async () => {
         for (const body of patches) expect((await helpers.patch(courseId, body)).status).toBe(200)
@@ -206,7 +206,7 @@ describe('making the clip', () => {
   it('keeps the choice in the draft, with its audit row, and asks Mux only on publishing', async () => {
     const c = await h.live()
     const calls = h.calls().length
-    await h.unpublish(c.courseId)
+    await h.draft(c.courseId)
     const saved = await h.patch(c.courseId, { previewStartSeconds: 30 })
     expect(saved.body.course.preview).toMatchObject({ startSeconds: 30, state: 'not_live' })
     expect(await h.audits(c.courseId)).toHaveLength(1)
@@ -241,7 +241,11 @@ describe('making the clip', () => {
     expect(saved.body.course.preview.state).toBe('ready')
 
     const calls = h.calls().length
-    await h.save(c.courseId, { previewMediaId: second, previewStartSeconds: 30 })
+    await h.save(
+      c.courseId,
+      { previewMediaId: second, previewStartSeconds: 30 },
+      { title: 'Renamed' },
+    )
     expect(h.calls()).toHaveLength(calls)
     expect(await h.audits(c.courseId)).toHaveLength(1)
     expect((await h.row(c.courseId)).previewKey).toBe(row.previewKey)
@@ -486,7 +490,7 @@ describe('the allowance', () => {
 describe('a draft that changes the clip video', () => {
   it('keeps the clip until the draft is published, then makes one from the next video', async () => {
     const c = await h.live({ videos: 2 })
-    await h.unpublish(c.courseId)
+    await h.draft(c.courseId)
     const removed = await t.api(
       'PATCH',
       h.teach(`/artefacts/${await h.copyOf(c.videos[0]?.artefactId as string)}`),
@@ -542,13 +546,15 @@ describe('a draft that changes the clip video', () => {
     expect(await h.previewUrl(spent)).toBeNull()
   })
 
-  it('keeps the clip through other edits, and through a round trip with none', async () => {
+  it('keeps the clip through other edits, and through a time on hold', async () => {
     const c = await h.live()
     const url = await h.previewUrl(c)
-    await h.unpublish(c.courseId)
-    // not listed, so no card shows the clip; the file waits for the next publication
+    await h.draft(c.courseId)
+    await h.hold(c.courseId)
+    // not listed, so no card shows the clip; the file waits until the course is back
     expect(await h.previewUrl(c)).toBeUndefined()
     expect(t.storage.objects.has(c.key)).toBe(true)
+    await h.resume(c.courseId)
     const renamed = await t.api(
       'PATCH',
       h.teach(`/artefacts/${await h.copyOf(c.videos[0]?.artefactId as string)}`),
@@ -579,13 +585,13 @@ describe('a draft that changes the clip video', () => {
 })
 
 describe('archiving', () => {
-  it('deletes the public clip, and a restored course gets one when it is published', async () => {
+  it('deletes the public clip, and a restored course gets one when it takes learners again', async () => {
     const c = await h.live()
     expect((await h.archive(c.courseId)).status).toBe(200)
     expect(h.objects(c.courseId)).toEqual([])
     expect((await h.row(c.courseId)).previewKey).toBeNull()
     await h.restore(c.courseId)
-    expect((await h.publish(c.courseId)).body.course.preview.state).toBe('ready')
+    expect((await h.resume(c.courseId)).body.course.preview.state).toBe('ready')
     expect(h.objects(c.courseId)).toHaveLength(1)
   })
 })
