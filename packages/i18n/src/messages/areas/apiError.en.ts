@@ -23,6 +23,7 @@ export const apiErrorEn = {
 
   'apiError.promo_invalid': 'That promo code is not valid.',
   'apiError.promo_wrong_course': 'That promo code does not apply to this course.',
+  'apiError.promo_not_for_class': 'That promo code is for a course, and cannot be used on a class.',
   'apiError.promo_not_started': 'That promo code is not active yet.',
   'apiError.promo_expired': 'That promo code has expired.',
   'apiError.promo_exhausted': 'That promo code has been fully redeemed.',

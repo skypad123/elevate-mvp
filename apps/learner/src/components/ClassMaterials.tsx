@@ -19,7 +19,7 @@ import { Button, Card, ProgressBar, Text } from '@/ui'
  * shows what the API answered.
  */
 
-/** The heading card: a notice, the progress over the planned lessons, or that nothing is planned. */
+/** The heading card: a notice, and the progress over the planned lessons. */
 export function ClassMaterialsSummary({ page }: { page: LearnerClassPage }) {
   const theme = useTheme()
   const { t } = usePreferences()
@@ -31,6 +31,9 @@ export function ClassMaterialsSummary({ page }: { page: LearnerClassPage }) {
       ? t('learnerClass.materials.cancelled')
       : null
   const empty = sets.every((set) => set.lessons.length === 0 && set.files.length === 0)
+
+  // A class need not have lessons or files (ADR 027), so an empty card would only look unfinished.
+  if (notice === null && empty && progress.totalLessons === 0) return null
 
   return (
     <Card style={{ gap: theme.space[3] }} testID="class-materials">
@@ -57,24 +60,27 @@ export function ClassMaterialsSummary({ page }: { page: LearnerClassPage }) {
           </Text>
         </View>
       ) : null}
-      {!inactive && empty ? (
-        <Text tone="secondary" testID="class-materials-empty">
-          {t('learnerClass.materials.empty')}
-        </Text>
-      ) : null}
     </Card>
   )
 }
+
+/** Whether the class plans lessons of more than one course. */
+export const hasSeveralCourses = (page: LearnerClassPage): boolean =>
+  new Set(page.materials.sets.flatMap((set) => set.lessons.map((lesson) => lesson.courseTitle)))
+    .size > 1
 
 /** One set: "before the class" or a session's. Nothing when it has no lessons and no files. */
 export function ClassSet({
   enrollmentId,
   set,
   heading,
+  nameCourses = false,
 }: {
   enrollmentId: string
   set: LearnerClassSet
   heading: string
+  /** The lessons of the class are from more than one course, so each says which. */
+  nameCourses?: boolean
 }) {
   const theme = useTheme()
   const { t } = usePreferences()
@@ -82,14 +88,16 @@ export function ClassSet({
   const suffix = set.blockId ?? 'before'
 
   // The fields are set one by one: a seat never shows `requires` (S2).
-  const items: TrailItem[] = set.lessons.map((lesson) => ({
+  const items: TrailItem[] = set.lessons.map((lesson, index) => ({
     id: lesson.id,
     title: lesson.title,
     summary: lesson.summary,
-    number: lesson.position + 1,
+    // Its place in its course, or in the set when the class has lessons of several courses
+    number: (nameCourses ? index : lesson.position) + 1,
     status: lesson.status,
     disabled: !lesson.open,
     meta: [
+      nameCourses ? lesson.courseTitle : '',
       t(
         lesson.artefacts.length === 1
           ? 'learnerLearn.overview.items.one'

@@ -25,17 +25,22 @@ const ENROLLMENT_ID = '7a1f2c3e-0000-4000-8000-0000000000e1'
 const forSale: ClassForSale = {
   id: CLASS_ID,
   name: 'Saturday mornings',
+  description: 'Two mornings at the wheel.',
+  category: 'craft-making',
+  thumbnailUrl: null,
   delivery: 'in_person',
   venueAddress: '1 Fixture Road',
   timeZone: 'Asia/Singapore',
   blocks: [
-    { startsAt: '2026-12-19T01:00:00.000Z', endsAt: '2026-12-19T04:00:00.000Z' },
-    { startsAt: '2026-12-26T01:00:00.000Z', endsAt: '2026-12-26T04:00:00.000Z' },
+    { name: 'Centring', startsAt: '2026-12-19T01:00:00.000Z', endsAt: '2026-12-19T04:00:00.000Z' },
+    { name: null, startsAt: '2026-12-26T01:00:00.000Z', endsAt: '2026-12-26T04:00:00.000Z' },
   ],
+  seats: 8,
   seatsLeft: 4,
   instructorName: 'Mei Lin',
   plannedLessons: 13,
-  courseLessons: 16,
+  files: 0,
+  courses: [{ id: 'course-1', slug: 'wheel-throwing', title: 'Wheel throwing' }],
   priceCents: 50000,
 }
 
@@ -54,20 +59,10 @@ const quote = {
 
 const view = (overrides: Partial<ClassForSale> = {}, version = '2026-12'): ClassCheckoutView => ({
   class: { ...forSale, ...overrides },
-  courseSlug: 'wheel-throwing',
-  courseTitle: 'Wheel throwing',
   quote: {
     quote,
     paymentSkipped: false,
     promo: null,
-    course: {
-      id: 'course-1',
-      slug: 'wheel-throwing',
-      title: 'Wheel throwing',
-      priceCents: 50_000,
-      thumbnailUrl: null,
-      teacherName: 'Clay Studio',
-    },
   },
   refundTermsVersion: version,
   stripeFeeBps: 340,
@@ -148,12 +143,11 @@ describe('class checkout', () => {
     await signIn()
     await renderCheckout()
     expect(await screen.findByText('Saturday mornings')).toBeTruthy()
-    expect(screen.getByText('A class of Wheel throwing')).toBeTruthy()
     expect(screen.getByText('Taught by Mei Lin')).toBeTruthy()
     expect(screen.getByText('Venue: 1 Fixture Road')).toBeTruthy()
     expect(screen.getByText('4 seats left')).toBeTruthy()
     expect(screen.getByTestId('class-checkout-covers').props.children).toBe(
-      'Covers 13 of 16 lessons',
+      '13 lessons to go with it',
     )
     expect(screen.getByText('Version 2026-12')).toBeTruthy()
     expect(
@@ -198,12 +192,12 @@ describe('class checkout', () => {
     expect(await screen.findByText('Class screen')).toBeTruthy()
   })
 
-  it('says how many of the course’s lessons a one-lesson class covers', async () => {
+  it('says how many lessons go with the class', async () => {
     await signIn()
-    getCheckout.mockResolvedValue(jsonResponse(view({ plannedLessons: 1, courseLessons: 1 })))
+    getCheckout.mockResolvedValue(jsonResponse(view({ plannedLessons: 1 })))
     await renderCheckout()
     expect((await screen.findByTestId('class-checkout-covers')).props.children).toBe(
-      'Covers 1 of 1 lesson',
+      '1 lesson to go with it',
     )
   })
 
@@ -324,33 +318,50 @@ const course: CoursePublicView = {
   viewerClassSeats: [],
 }
 
-const renderChoice = (value: CoursePublicView, chosen?: string) =>
+const renderChoice = (value: CoursePublicView) =>
   renderRouter(
     {
-      index: () => <ClassChoice course={value} chosenClassId={chosen} cancelled={false} />,
+      index: () => <ClassChoice course={value} />,
       'checkout/class/[classId]': () => <Text>Class checkout</Text>,
       'class/[enrollmentId]': () => <Text>Class screen</Text>,
+      'classes/[id]': () => <Text>Class page</Text>,
+      'sign-in': () => <Text>Sign in</Text>,
     },
     { initialUrl: '/', wrapper: TestProviders },
   )
 
 describe('the class choice on the course page', () => {
   it('lists a class with its seats and books it on the web', async () => {
+    await signIn()
     await renderChoice({ ...course, classes: [{ ...forSale, priceCents: 65_000 }] })
-    expect(await screen.findByText('Take it as a class')).toBeTruthy()
+    expect(await screen.findByText('Classes with this course')).toBeTruthy()
     expect(screen.getByText('4 seats left')).toBeTruthy()
-    // the price of the class, which may be of a newer version than the course on the page
+    // the class's own price, whatever the course costs
     expect(screen.getByText('Book this class · S$650.00')).toBeTruthy()
     expect(screen.getByTestId(`class-covers-${CLASS_ID}`).props.children).toBe(
-      'Covers 13 of 16 lessons',
+      '13 lessons to go with it',
     )
     expect(
       screen.getByText(
-        'A class is this course taught live by an instructor on the dates shown. A seat is bought on its own. It includes the lessons the class covers, on your class page, and not the self-paced course.',
+        'These classes go with this course and meet live on the dates shown. A seat is bought on its own and does not include the self-paced course.',
       ),
     ).toBeTruthy()
     await fireEvent.press(screen.getByTestId(`class-book-${CLASS_ID}`))
     expect(await screen.findByText('Class checkout')).toBeTruthy()
+  })
+
+  it('sends a visitor who books through sign-in first', async () => {
+    await renderChoice({ ...course, classes: [forSale] })
+    await fireEvent.press(await screen.findByTestId(`class-book-${CLASS_ID}`))
+    expect(await screen.findByText('Sign in')).toBeTruthy()
+    expect(screen).toHaveSearchParams({ redirect: `/checkout/class/${CLASS_ID}` })
+  })
+
+  it('opens the class’s own page', async () => {
+    os.restore()
+    await renderChoice({ ...course, classes: [forSale] })
+    await fireEvent.press(await screen.findByTestId(`class-open-${CLASS_ID}`))
+    expect(await screen.findByText('Class page')).toBeTruthy()
   })
 
   it('shows a full class as full, with no button', async () => {
@@ -383,7 +394,7 @@ const learnerClass: LearnerClass = {
   class: {
     id: CLASS_ID,
     name: 'Saturday mornings',
-    courseTitle: 'Wheel throwing',
+    thumbnailUrl: null,
     delivery: 'in_person',
     venueAddress: '1 Fixture Road',
     timeZone: 'Asia/Singapore',
@@ -391,6 +402,7 @@ const learnerClass: LearnerClass = {
   blocks: [
     {
       id: 'b1',
+      name: null,
       startsAt: '2026-12-19T01:00:00.000Z',
       endsAt: '2026-12-19T04:00:00.000Z',
       checkInOpen: false,
@@ -416,7 +428,7 @@ const renderSuccess = () =>
   renderRouter(
     {
       'checkout/success': CheckoutSuccess,
-      'course/[slug]': () => <Text>Course page</Text>,
+      'classes/index': () => <Text>All classes</Text>,
       'class/[enrollmentId]': () => <Text>Class screen</Text>,
       index: () => null,
     },
@@ -426,15 +438,13 @@ const renderSuccess = () =>
 describe('the confirmation page for a seat', () => {
   it('says the seat was lost and the payment is being returned in full', async () => {
     await signIn()
-    getSync.mockResolvedValue(
-      jsonResponse({ status: 'seat_lost', classId: CLASS_ID, courseSlug: 'wheel-throwing' }),
-    )
+    getSync.mockResolvedValue(jsonResponse({ status: 'seat_lost', classId: CLASS_ID }))
     await renderSuccess()
     expect(await screen.findByText('The seat was taken while you paid')).toBeTruthy()
     expect(screen.getByText(/We are returning the price you paid in full/)).toBeTruthy()
     expect(screen.queryByText('Start learning')).toBeNull()
-    await fireEvent.press(screen.getByText('Back to the course'))
-    expect(await screen.findByText('Course page')).toBeTruthy()
+    await fireEvent.press(screen.getByText('See the classes'))
+    expect(await screen.findByText('All classes')).toBeTruthy()
   })
 
   it('shows a booked seat with its sessions and place, and links to the class screen', async () => {
@@ -443,7 +453,6 @@ describe('the confirmation page for a seat', () => {
       jsonResponse({
         status: 'paid',
         enrollmentId: ENROLLMENT_ID,
-        courseSlug: 'wheel-throwing',
         classId: CLASS_ID,
       }),
     )
@@ -463,7 +472,6 @@ describe('the confirmation page for a seat', () => {
       jsonResponse({
         status: 'paid',
         enrollmentId: ENROLLMENT_ID,
-        courseSlug: 'wheel-throwing',
         classId: CLASS_ID,
       }),
     )

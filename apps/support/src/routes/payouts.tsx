@@ -143,7 +143,7 @@ function OverviewBody({ o }: { o: Overview }) {
                 <TD className="whitespace-nowrap text-ink-secondary">
                   {formatDate(c.createdAt, dateTime)}
                 </TD>
-                <TD>{c.afterStart ? 'After the first block started' : 'Before it started'}</TD>
+                <TD>{c.afterStart ? 'After the first session started' : 'Before it started'}</TD>
                 <TD className="text-right tabular-nums">{c.rowsLeft}</TD>
               </TR>
             ))}

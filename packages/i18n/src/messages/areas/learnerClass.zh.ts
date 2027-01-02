@@ -12,7 +12,8 @@ export const learnerClassZh = {
   'learnerClass.class.backToLearning': '我的学习',
   'learnerClass.class.loadError': '无法打开这个班级',
   'learnerClass.class.notFound': '您的班级中没有这个班级。',
-  'learnerClass.class.course': '课程：{course}',
+  'learnerClass.class.course': '课程：{courses}',
+  'learnerClass.class.courses': '课程：{courses}',
   'learnerClass.class.venue': '上课地点：{address}',
   'learnerClass.class.remote': '线上班级',
   'learnerClass.class.sessions': '课节',
@@ -158,6 +159,8 @@ export const learnerClassZh = {
   'learnerClass.certificate.title': '班级证书',
   'learnerClass.certificate.rule':
     '班级结束后，如果您被计为出席了全部课节，并完成了所有课时，即可获得证书。',
+  'learnerClass.certificate.ruleNoLessons':
+    '班级结束后，如果您被计为出席了全部课节，即可获得证书。',
   'learnerClass.certificate.ready': '您的证书已可下载和分享。',
   'learnerClass.certificate.preparing': '您已获得证书。证书正在准备中，稍后会显示在这里。',
   'learnerClass.certificate.needs.seat_inactive': '您已不再拥有这个班级的名额，因此无法获得证书。',
@@ -181,7 +184,4 @@ export const learnerClassZh = {
     '如果您对该标记提出申诉，无论结果如何，这节课都不会计入您的班级证书。',
 
   // Class materials (Part 3), new sentences: drafted by Claude; signed off by the author on 2026-11-28.
-  'learnerClass.materials.empty': '教师尚未为这个班级添加课时或文件。',
-  'learnerClass.certificate.needs.lessons.none':
-    '这个班级尚无课时。班级有了课时且您全部完成后，才能获得证书。',
 } satisfies Record<keyof typeof learnerClassEn, string>

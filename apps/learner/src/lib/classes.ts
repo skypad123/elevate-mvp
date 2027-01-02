@@ -299,6 +299,16 @@ export function formatClassDay(iso: string, zoned: Zoned): string {
   return day(iso, zoned, true)
 }
 
+/** A day without its year: "Tue, 2 Dec". */
+export function formatShortDay(iso: string, zoned: Zoned): string {
+  return day(iso, zoned, false)
+}
+
+/** A time alone: "9:00 am". */
+export function formatTimeOfDay(iso: string, zoned: Zoned): string {
+  return time(iso, zoned, false)
+}
+
 // ── A refused check-in ──────────────────────────────────────────────────────
 
 /** The codes after which the screen empties the code field: the learner types the next one. */

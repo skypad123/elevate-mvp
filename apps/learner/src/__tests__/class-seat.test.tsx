@@ -34,6 +34,7 @@ type Block = LearnerClass['blocks'][number]
 
 const block = (overrides: Partial<Block> = {}): Block => ({
   id: 'b1',
+  name: null,
   startsAt: '2026-12-19T01:00:00.000Z',
   endsAt: '2026-12-19T04:00:00.000Z',
   checkInOpen: false,
@@ -73,7 +74,7 @@ const classWith = (seat: Partial<LearnerSeat>, blocks: Block[] = [block()]): Lea
   class: {
     id: 'c1',
     name: 'Saturday mornings',
-    courseTitle: 'Wheel throwing',
+    thumbnailUrl: null,
     delivery: 'in_person',
     venueAddress: '1 Fixture Road',
     timeZone: 'Asia/Singapore',

@@ -66,6 +66,7 @@ jest.mock('@/lib/api', () => ({
       site: { $get: jest.fn() },
       categories: { $get: jest.fn() },
       courses: { $get: jest.fn(), ':slug': { $get: jest.fn() } },
+      classes: { $get: jest.fn(), ':id': { $get: jest.fn() } },
     },
     checkout: {
       classes: { ':classId': { $get: jest.fn(), $post: jest.fn() } },

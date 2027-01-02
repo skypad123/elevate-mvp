@@ -45,6 +45,7 @@ import { learnerAuthZh } from './areas/learnerAuth.zh'
 import { learnerCertificateZh } from './areas/learnerCertificate.zh'
 import { learnerCheckoutZh } from './areas/learnerCheckout.zh'
 import { learnerClassZh } from './areas/learnerClass.zh'
+import { learnerClassesZh } from './areas/learnerClasses.zh'
 import { learnerCommonZh } from './areas/learnerCommon.zh'
 import { learnerCourseZh } from './areas/learnerCourse.zh'
 import { learnerExploreZh } from './areas/learnerExplore.zh'
@@ -104,6 +105,7 @@ export const zhAreas: readonly Readonly<Record<string, string>>[] = [
   learnerLearnZh,
   learnerCertificateZh,
   learnerClassZh,
+  learnerClassesZh,
   emailZh,
 ]
 
@@ -141,5 +143,6 @@ export const zh: Partial<Messages> = {
   ...learnerLearnZh,
   ...learnerCertificateZh,
   ...learnerClassZh,
+  ...learnerClassesZh,
   ...emailZh,
 }

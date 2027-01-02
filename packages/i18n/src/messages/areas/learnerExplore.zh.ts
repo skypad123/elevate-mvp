@@ -8,6 +8,9 @@ export const learnerExploreZh = {
   'learnerExplore.search.placeholder': '搜索课程',
   'learnerExplore.search.label': '搜索课程',
 
+  'learnerExplore.search.both': '搜索班级和课程',
+  'learnerExplore.courses.title': '课程',
+
   'learnerExplore.category.all': '全部',
   'learnerExplore.category.withCount': '{category} · {count}',
 
@@ -24,7 +27,7 @@ export const learnerExploreZh = {
   'learnerExplore.none.title': '暂无课程',
   'learnerExplore.none.body': '新课程会显示在这里。',
 
-  'learnerExplore.empty.title': '没有符合条件的课程',
+  'learnerExplore.empty.title': '没有符合条件的内容',
   'learnerExplore.empty.body': '请尝试其他搜索词或分类。',
   'learnerExplore.empty.clear': '清除筛选',
 

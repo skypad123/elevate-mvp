@@ -205,8 +205,10 @@ function YourClasses({ items }: { items: LearnerClass[] }) {
                     </Text>
                     <ArrowRight size={16} color={theme.colors.inkTertiary} />
                   </View>
-                  <Text variant="small" tone="secondary">
-                    {item.class.courseTitle}
+                  <Text variant="small" tone="secondary" numberOfLines={1}>
+                    {item.class.delivery === 'remote' || !item.class.venueAddress
+                      ? t('learnerClass.class.remote')
+                      : item.class.venueAddress}
                   </Text>
                   <Text variant="note" tone="tertiary">
                     {next

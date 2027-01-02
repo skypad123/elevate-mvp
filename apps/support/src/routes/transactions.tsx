@@ -113,7 +113,7 @@ function PaymentsTable() {
     <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Input
-          placeholder="Search learner email, course or payment intent"
+          placeholder="Search learner email, course, class or payment intent"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           wrapperClassName="w-full sm:w-96 2xl:w-[32rem]"
@@ -155,7 +155,7 @@ function PaymentsTable() {
               <TR>
                 <TH>Date</TH>
                 <TH>Learner</TH>
-                <TH>Course</TH>
+                <TH>Course or class</TH>
                 <TH>Organisation</TH>
                 <TH className="text-right">Charged</TH>
                 <TH className="text-right">Platform fee</TH>
@@ -174,7 +174,12 @@ function PaymentsTable() {
                     {formatDate(t.paidAt, dateTime)}
                   </TD>
                   <TD className="text-ink-secondary">{t.learnerEmail}</TD>
-                  <TD className="font-semibold">{t.courseTitle}</TD>
+                  <TD className="font-semibold">
+                    {t.title}
+                    {t.kind === 'class' ? (
+                      <span className="ml-2 font-normal text-note text-ink-tertiary">Class</span>
+                    ) : null}
+                  </TD>
                   <TD className="text-ink-secondary">{t.profileName}</TD>
                   <TD className="text-right">
                     <Money cents={t.amountCents} />
@@ -487,7 +492,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
       </Link>
       <PageHeader
         eyebrow={`Payment · ${formatDate(t.paidAt, dateTime)}`}
-        title={t.courseTitle}
+        title={t.title}
         description={`${t.learnerEmail} · sold by ${t.profileName}`}
       />
       <div className="mb-6 flex flex-wrap items-center gap-3">
@@ -670,7 +675,7 @@ function TransactionView({ t }: { t: TransactionDetail }) {
         <Card as="section">
           <CardHeader
             title="Refunds"
-            description="A full refund reverses the transfer and the application fee, and removes course access."
+            description="A full refund reverses the transfer and the application fee, and removes access."
           />
           {t.refunds.length === 0 ? (
             <p className="text-small text-ink-secondary">No refunds on this payment.</p>

@@ -15,12 +15,18 @@ export type CertificateCardData = Pick<
   'learnerName' | 'courseTitle' | 'teacherName' | 'issuedAt' | 'token' | 'class'
 >
 
+type CertificateClass = NonNullable<CertificateView['class']>
+
 /** The name and the course in the statement, each laid out as its own large line. */
 const STATEMENT_LINE = /(\{name\}|\{course\})/
 
-/** A class certificate's class line: its name and its first and last days, in its own time zone. */
+/**
+ * A class certificate's class line: its name and its first and last days, in its own time zone. Only
+ * the days when the certificate is for the class itself, whose name is then the large line; one
+ * issued before classes stood on their own names the course there (ADR 027).
+ */
 function classLine(
-  cls: NonNullable<CertificateCardData['class']>,
+  { class: cls, courseTitle }: CertificateCardData & { class: CertificateClass },
   locale: Locale,
   t: Translator,
 ): string {
@@ -39,6 +45,9 @@ function classLine(
   }
   const start = day(first)
   const end = day(last)
+  if (cls.name === courseTitle) {
+    return start === end ? start : t('learnerCertificate.card.classDates', { start, end })
+  }
   return start === end
     ? t('learnerCertificate.card.classOneDay', { name: cls.name, date: start })
     : t('learnerCertificate.card.class', { name: cls.name, start, end })
@@ -55,7 +64,11 @@ export function CertificateCard({ certificate: c }: { certificate: CertificateCa
   // the course; the text between them is the small lines. A translation can repeat a small
   // fragment, so each part's key counts the earlier parts with the same text.
   const seen = new Map<string, number>()
-  const statement = t('learnerCertificate.card.statement')
+  const statement = t(
+    c.class?.name === c.courseTitle
+      ? 'learnerCertificate.card.classStatement'
+      : 'learnerCertificate.card.statement',
+  )
     .split(STATEMENT_LINE)
     .map((part) => part.trim())
     .filter(Boolean)
@@ -109,7 +122,7 @@ export function CertificateCard({ certificate: c }: { certificate: CertificateCa
         {c.class && c.class.sessions.length > 0 ? (
           <>
             <Text variant="small" style={quiet} testID="certificate-class">
-              {classLine(c.class, locale, t)}
+              {classLine({ ...c, class: c.class }, locale, t)}
             </Text>
             <Text variant="small" style={quiet} testID="certificate-class-sessions">
               {t(

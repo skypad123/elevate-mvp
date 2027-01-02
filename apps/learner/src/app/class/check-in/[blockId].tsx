@@ -238,6 +238,7 @@ function CheckInForm({
         {t('learnerClass.checkIn.title')}
       </Text>
       <Text variant="h1">{context.className}</Text>
+      {context.sessionName ? <Text variant="bodyStrong">{context.sessionName}</Text> : null}
       <Text tone="secondary">{formatBlockTime(context, zoned, t)}</Text>
     </View>
   )

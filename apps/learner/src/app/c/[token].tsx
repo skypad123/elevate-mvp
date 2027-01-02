@@ -9,8 +9,8 @@ import { usePreferences } from '@/lib/preferences'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Button, EmptyState, Logo, Screen, Skeleton, Split, Text } from '@/ui'
 
-/** The course is on its teacher's own site, another address than this page's. */
-function openCourse(url: string) {
+/** The course or class is on its teacher's own site, another address than this page's. */
+function openPage(url: string) {
   if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.assign(url)
   else Linking.openURL(url).catch(() => {})
 }
@@ -64,7 +64,7 @@ export default function VerifyCertificate() {
       />
     )
   } else {
-    const { certificate, courseUrl } = query.data
+    const { certificate, pageUrl } = query.data
     body = (
       <View style={{ gap: theme.space[5] }}>
         <View style={{ gap: theme.space[2] }}>
@@ -85,11 +85,18 @@ export default function VerifyCertificate() {
           aside={
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[3] }}>
               <CertificateActions certificate={certificate} share={false} />
-              <Button
-                label={t('learnerCertificate.verify.viewCourse')}
-                variant="ghost"
-                onPress={() => openCourse(`${courseUrl}?lang=${locale}`)}
-              />
+              {/* A class that was cancelled or is on hold has no page to open. */}
+              {pageUrl ? (
+                <Button
+                  label={t(
+                    certificate.class
+                      ? 'learnerCertificate.verify.viewClass'
+                      : 'learnerCertificate.verify.viewCourse',
+                  )}
+                  variant="ghost"
+                  onPress={() => openPage(`${pageUrl}?lang=${locale}`)}
+                />
+              ) : null}
             </View>
           }
         >

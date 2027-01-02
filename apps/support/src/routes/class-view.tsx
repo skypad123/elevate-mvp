@@ -4,6 +4,7 @@ import {
   ELEVATE_CANCEL_REASONS,
   type ElevateCancelReason,
   type FlagReason,
+  formatSgd,
   type ManualMarkSubState,
   REFUSAL_REASONS,
   type RefusalReason,
@@ -47,7 +48,7 @@ import {
   useSupportBlock,
   useSupportClass,
 } from '../lib/queries'
-import { dateRange, deliveryLabel } from './classes'
+import { ClassBadge, coursesLine, dateRange, deliveryLabel } from './classes'
 
 type Learner = SupportClassBlock['learners'][number]
 type LearnerEvent = Learner['events'][number]
@@ -135,13 +136,27 @@ function flagLabel(reason: FlagReason, distanceM: number | null): string {
   }
 }
 
-/** The chosen block: `?block=`, else the one open for check-in now, else the next, else the last. */
-function defaultBlockId(blocks: SupportClass['blocks'], now: number): string {
-  const open = blocks.find(
-    (b) => Date.parse(b.checkInOpensAt) <= now && now <= Date.parse(b.checkInClosesAt),
+/** The sessions with a date. A draft's may have none yet, and then there is nothing to read of it. */
+const datedOf = (c: SupportClass) =>
+  c.blocks.flatMap((b, index) =>
+    b.startsAt && b.checkInOpensAt && b.checkInClosesAt
+      ? [
+          {
+            id: b.id,
+            label: b.name ?? `Session ${index + 1}`,
+            startsAt: b.startsAt,
+            opens: Date.parse(b.checkInOpensAt),
+            closes: Date.parse(b.checkInClosesAt),
+          },
+        ]
+      : [],
   )
-  const next = blocks.find((b) => Date.parse(b.checkInOpensAt) > now)
-  return (open ?? next ?? blocks.at(-1))?.id ?? ''
+
+/** The chosen session: `?block=`, else the one open for check-in now, else the next, else the last. */
+function defaultBlockId(sessions: ReturnType<typeof datedOf>, now: number): string {
+  const open = sessions.find((b) => b.opens <= now && now <= b.closes)
+  const next = sessions.find((b) => b.opens > now)
+  return (open ?? next ?? sessions.at(-1))?.id ?? ''
 }
 
 export function ClassView() {
@@ -175,8 +190,9 @@ export function ClassView() {
 function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => unknown }) {
   const [params, setParams] = useSearchParams()
   const asked = params.get('block')
+  const sessions = datedOf(c)
   const blockId =
-    asked && c.blocks.some((b) => b.id === asked) ? asked : defaultBlockId(c.blocks, Date.now())
+    asked && sessions.some((b) => b.id === asked) ? asked : defaultBlockId(sessions, Date.now())
   const block = useSupportBlock(c.id, blockId)
   const { hasRole } = usePortalAuth()
   const [cancelling, setCancelling] = useState(false)
@@ -198,7 +214,7 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
       <PageHeader
         eyebrow={`Class · ${c.profile.displayName}`}
         title={c.name}
-        description={c.courseTitle}
+        description={coursesLine(c.courses)}
         actions={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -263,8 +279,9 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
             spread
             items={[
               { label: 'Organisation', value: c.profile.displayName },
-              { label: 'Course', value: c.courseTitle },
-              { label: 'Status', value: statusLabel(c.status) },
+              { label: c.courses.length > 1 ? 'Courses' : 'Course', value: coursesLine(c.courses) },
+              { label: 'Price', value: formatSgd(c.priceCents) },
+              { label: 'Status', value: <ClassBadge c={c} /> },
               { label: 'Delivery', value: deliveryLabel[c.delivery] },
               { label: 'Dates', value: dateRange(c) },
               { label: 'Time zone', value: c.timeZone },
@@ -285,30 +302,30 @@ function ClassBody({ c, refetchClass }: { c: SupportClass; refetchClass: () => u
 
       <section className="mt-8">
         <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-h2 font-semibold text-ink">Block</h2>
-          {c.blocks.length > 0 ? (
+          <h2 className="text-h2 font-semibold text-ink">Session</h2>
+          {sessions.length > 0 ? (
             <NativeSelect
-              aria-label="Block"
+              aria-label="Session"
               value={blockId}
               onChange={(e) => setParams({ block: e.target.value }, { replace: true })}
               wrapperClassName="w-full sm:w-96"
             >
-              {c.blocks.map((b, i) => (
+              {sessions.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {`Block ${i + 1} · ${time(b.startsAt)}`}
+                  {`${b.label} · ${time(b.startsAt)}`}
                 </option>
               ))}
             </NativeSelect>
           ) : null}
         </div>
-        {c.blocks.length === 0 ? (
-          <EmptyState title="No blocks" body="This class has no blocks yet." />
+        {sessions.length === 0 ? (
+          <EmptyState title="No sessions" body="No session of this class has a date yet." />
         ) : block.isPending ? (
           <Skeleton className="h-64 w-full" />
         ) : block.isError ? (
           <EmptyState
             tone="danger"
-            title="Could not load this block"
+            title="Could not load this session"
             body={errorMessage(block.error)}
           />
         ) : (
@@ -496,7 +513,7 @@ function BlockBody({ b, time }: { b: SupportClassBlock; time: (iso: string | nul
           description="With the disputes of a mark and their decisions, oldest first."
         />
         {corrections.length === 0 ? (
-          <p className="text-small text-ink-secondary">None for this block.</p>
+          <p className="text-small text-ink-secondary">None for this session.</p>
         ) : (
           <Table>
             <THead>

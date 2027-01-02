@@ -225,17 +225,65 @@ describe('the class materials', () => {
     expect(lineText('class-progress')).toBe('31% · 4 of 13 lessons complete')
   })
 
-  it('says when nothing has been added yet, and that the certificate needs lessons', async () => {
-    await renderPage(classPage())
-    expect(
-      screen.getByText('Your teacher has not added lessons or files to this class yet.'),
-    ).toBeTruthy()
+  it('shows no materials for a class without any, and a certificate for attendance alone', async () => {
+    await renderPage(
+      classPage({
+        materials: materials({
+          certificate: { issued: null, needs: ['class_not_ended'], uncountedBlocks: [] },
+        }),
+      }),
+    )
+    expect(screen.queryByTestId('class-materials')).toBeNull()
     expect(screen.queryByTestId('class-progress')).toBeNull()
     expect(
       within(screen.getByTestId('class-certificate')).getByText(
-        'This class has no lessons yet. You can earn the certificate only once it has lessons and you have finished them.',
+        'You earn it when the class has ended and you are counted as attending every session.',
       ),
     ).toBeTruthy()
+  })
+
+  it('says which course a lesson is from when the class has lessons of several', async () => {
+    await renderPage(
+      withSets([
+        classSet({
+          lessons: [
+            setLesson({ id: 'l1', position: 4 }),
+            setLesson({
+              id: 'l2',
+              title: 'Mixing',
+              position: 7,
+              courseTitle: 'Glazing and Colour',
+            }),
+          ],
+        }),
+      ]),
+    )
+    const set = within(screen.getByTestId('class-set-before'))
+    expect(set.getByText(/^Wheel throwing/)).toBeTruthy()
+    expect(set.getByText(/^Glazing and Colour/)).toBeTruthy()
+    // numbered by their place in the set: two courses each have a lesson 1
+    expect(set.getByText('1')).toBeTruthy()
+    expect(set.getByText('2')).toBeTruthy()
+  })
+
+  it('names the linked courses and the sessions', async () => {
+    await renderPage(
+      classPage({
+        courses: [
+          { id: 'c-1', slug: 'wheel', title: 'Wheel throwing' },
+          { id: 'c-2', slug: 'glaze', title: 'Glazing and Colour' },
+        ],
+        blocks: [block({ name: 'Centring' }), block({ id: 'b2', name: null })],
+      }),
+    )
+    expect(screen.getByText('Courses: Wheel throwing, Glazing and Colour')).toBeTruthy()
+    expect(screen.getByText('Centring')).toBeTruthy()
+    expect(screen.getByText('Session 2')).toBeTruthy()
+  })
+
+  it('names no course for a class that has none', async () => {
+    await renderPage(classPage({ courses: [] }))
+    expect(screen.queryByTestId('class-courses')).toBeNull()
   })
 })
 
@@ -586,7 +634,7 @@ describe('disputing a manual mark', () => {
       ),
     ).toBeTruthy()
 
-    const { course, classStatus, instructorName, joining, materials: _m, ...learnerClass } = page
+    const { courses, classStatus, instructorName, joining, materials: _m, ...learnerClass } = page
     postDispute.mockResolvedValue(
       jsonResponse({
         class: {

@@ -7,9 +7,10 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { ClassCertificateCard } from '@/components/ClassCertificateCard'
 import { ClassJoining } from '@/components/ClassJoining'
-import { ClassMaterialsSummary, ClassSet } from '@/components/ClassMaterials'
+import { ClassMaterialsSummary, ClassSet, hasSeveralCourses } from '@/components/ClassMaterials'
 import { ClassSeat } from '@/components/ClassSeat'
 import { ApiError, useErrorMessage } from '@/lib/api-error'
+import { sessionName } from '@/lib/class-sale'
 import {
   applyClassUpdate,
   disputeMark,
@@ -19,6 +20,7 @@ import {
   seatState,
   useClassPage,
 } from '@/lib/classes'
+import { formatList } from '@/lib/format'
 import { usePreferences } from '@/lib/preferences'
 import { useBreakpoint } from '@/lib/responsive'
 import { useTheme } from '@/theme/ThemeProvider'
@@ -103,6 +105,7 @@ export default function ClassScreen() {
   const page = query.data
   const c = page.class
   const inactive = seatInactive(page)
+  const nameCourses = hasSeveralCourses(page)
   const setOf = (blockId: string | null) =>
     page.materials.sets.find((set) => set.blockId === blockId)
   const beforeSet = setOf(null)
@@ -127,10 +130,22 @@ export default function ClassScreen() {
         </Link>
 
         <View style={{ gap: theme.space[2] }}>
-          <Text variant="eyebrow" tone="secondary">
-            {t('learnerClass.class.course', { course: c.courseTitle })}
-          </Text>
           <Text variant="h1">{c.name}</Text>
+          {page.courses.length > 0 ? (
+            <Text variant="small" tone="secondary" testID="class-courses">
+              {t(
+                page.courses.length === 1
+                  ? 'learnerClass.class.course'
+                  : 'learnerClass.class.courses',
+                {
+                  courses: formatList(
+                    page.courses.map((course) => course.title),
+                    t,
+                  ),
+                },
+              )}
+            </Text>
+          ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
             {c.delivery === 'remote' ? (
               <Video size={16} color={theme.colors.inkSecondary} />
@@ -182,17 +197,20 @@ export default function ClassScreen() {
               enrollmentId={page.enrollmentId}
               set={beforeSet}
               heading={t('learnerClass.materials.before')}
+              nameCourses={nameCourses}
             />
           ) : null}
 
           <View style={{ gap: theme.space[3] }}>
             <Text variant="h2">{t('learnerClass.class.sessions')}</Text>
             <Grid columns={is2xl ? 2 : 1} gap={theme.space[4]}>
-              {page.blocks.map((block) => (
+              {page.blocks.map((block, index) => (
                 <BlockCard
                   key={block.id}
                   item={page}
                   block={block}
+                  name={sessionName(block, index, t)}
+                  nameCourses={nameCourses}
                   seatEnded={seatEnded}
                   set={inactive ? undefined : setOf(block.id)}
                 />
@@ -210,11 +228,16 @@ export default function ClassScreen() {
 function BlockCard({
   item,
   block,
+  name,
+  nameCourses,
   seatEnded,
   set,
 }: {
   item: LearnerClass
   block: Block
+  /** The session's name, or its number. */
+  name: string
+  nameCourses: boolean
   seatEnded: boolean
   /** The session's materials; left out while the seat is not active. */
   set?: LearnerClassSet
@@ -238,9 +261,12 @@ function BlockCard({
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2], flex: 1 }}>
           <CalendarDays size={16} color={theme.colors.inkSecondary} />
-          <Text variant="bodyStrong" style={{ flex: 1 }}>
-            {formatBlockTime(block, zoned, t)}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">{name}</Text>
+            <Text variant="small" tone="secondary">
+              {formatBlockTime(block, zoned, t)}
+            </Text>
+          </View>
         </View>
         <Badge label={t(`learnerClass.state.${block.state}`)} tone={STATE_TONE[block.state]} />
       </View>
@@ -266,6 +292,7 @@ function BlockCard({
           enrollmentId={item.enrollmentId}
           set={set}
           heading={t('learnerClass.materials.session')}
+          nameCourses={nameCourses}
         />
       ) : null}
 

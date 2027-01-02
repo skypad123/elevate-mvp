@@ -64,8 +64,8 @@ export const learnerCheckoutEn = {
 
   // ── A seat in a class (checkout/class/[classId]) ──────────────────────────
   'learnerCheckout.class.title': 'Book a seat',
-  // The summary card. {course} is the course title, {name} the instructor's name.
-  'learnerCheckout.class.course': 'A class of {course}',
+  'learnerCheckout.class.back': 'Back to the class',
+  // The summary card. {name} is the instructor's name.
   'learnerCheckout.class.instructor': 'Taught by {name}',
   // The heading of the session list; each session follows on its own line with its time zone
   'learnerCheckout.class.sessions': 'Sessions',
@@ -74,8 +74,6 @@ export const learnerCheckoutEn = {
   'learnerCheckout.class.remote': 'Remote class',
   // {planned} is the number of lessons in the class's plan, {course} the number of lessons in the
   // course; the plural follows {course}
-  'learnerCheckout.class.covers.one': 'Covers {planned} of {course} lesson',
-  'learnerCheckout.class.covers.other': 'Covers {planned} of {course} lessons',
   // {count} is the number of seats still free
   'learnerCheckout.class.seatsLeft.one': '{count} seat left',
   'learnerCheckout.class.seatsLeft.other': '{count} seats left',
@@ -147,9 +145,9 @@ export const learnerCheckoutEn = {
   // The success page for a seat. {address} is the venue the teacher typed.
   'learnerCheckout.classSuccess.eyebrow': 'Seat booked',
   'learnerCheckout.classSuccess.title': 'Your seat is booked',
-  // {name} is the class's name, {course} the course title
+  // {name} is the class's name
   'learnerCheckout.classSuccess.body':
-    'You have a seat in {name}, a class of {course}. A receipt with the dates and the refund terms is on its way by email.',
+    'You have a seat in {name}. A receipt with the dates and the refund terms is on its way by email.',
   'learnerCheckout.classSuccess.when': 'Sessions',
   'learnerCheckout.classSuccess.venue': 'Venue: {address}',
   'learnerCheckout.classSuccess.remote':
@@ -159,5 +157,5 @@ export const learnerCheckoutEn = {
   'learnerCheckout.seatLost.title': 'The seat was taken while you paid',
   'learnerCheckout.seatLost.body':
     'Your payment arrived after the seat was no longer available, so you do not have a seat in this class. We are returning the price you paid in full, and we email you when the refund has been sent.',
-  'learnerCheckout.seatLost.back': 'Back to the course',
+  'learnerCheckout.seatLost.back': 'See the classes',
 } as const
