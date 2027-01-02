@@ -399,6 +399,9 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
                       >
                         {c.title}
                       </Link>
+                      <span className="ml-2 font-normal text-ink-tertiary tabular-nums">
+                        v{c.version.major}.{c.version.minor}
+                      </span>
                     </TD>
                     <TD>
                       <Badge tone={statusTone[c.status]}>{t(`status.course.${c.status}`)}</Badge>

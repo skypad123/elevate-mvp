@@ -227,9 +227,29 @@ const ROUTES: Route[] = [
   },
   {
     method: 'POST',
+    pattern: 'courses/:id/lock',
+    capability: 'course.editDraft',
+    path: (f) => `/courses/${f.courseId}/lock`,
+    body: () => ({}),
+  },
+  {
+    method: 'PUT',
+    pattern: 'courses/:id/lock',
+    capability: 'course.editDraft',
+    path: (f) => `/courses/${f.courseId}/lock`,
+  },
+  {
+    method: 'DELETE',
+    pattern: 'courses/:id/lock',
+    capability: 'course.editDraft',
+    path: (f) => `/courses/${f.courseId}/lock`,
+  },
+  {
+    method: 'POST',
     pattern: 'courses/:id/publish',
     capability: 'course.publish',
     path: (f) => `/courses/${f.courseId}/publish`,
+    body: () => ({}),
   },
   {
     method: 'POST',
@@ -508,7 +528,31 @@ const ROUTES: Route[] = [
     capability: 'course.editDraft',
     path: (f) => `/lessons/${f.lessonA}`,
   },
-  // After every content route: unpublishing a live course gives its lessons and items new IDs.
+  // After every content route: a draft of a live course has lessons and items with new IDs.
+  {
+    method: 'POST',
+    pattern: 'courses/:id/major-version',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/major-version`,
+  },
+  {
+    method: 'POST',
+    pattern: 'courses/:id/draft',
+    capability: 'course.editDraft',
+    path: (f) => `/courses/${f.courseId}/draft`,
+  },
+  {
+    method: 'GET',
+    pattern: 'courses/:id/draft',
+    capability: 'profile.read',
+    path: (f) => `/courses/${f.courseId}/draft`,
+  },
+  {
+    method: 'DELETE',
+    pattern: 'courses/:id/draft',
+    capability: 'course.publish',
+    path: (f) => `/courses/${f.courseId}/draft`,
+  },
   {
     method: 'POST',
     pattern: 'courses/:id/unpublish',
@@ -800,6 +844,8 @@ const PUBLISHING = [
   'POST courses/:id/unpublish',
   'POST courses/:id/archive',
   'POST courses/:id/restore',
+  'DELETE courses/:id/draft',
+  'POST courses/:id/major-version',
   'POST courses/:id/preview-clip',
   'DELETE courses/:id',
 ]
@@ -943,6 +989,7 @@ describe('the role table, route by route', () => {
         'GET class-sales',
         'GET courses',
         'GET courses/:id',
+        'GET courses/:id/draft',
       ].sort(),
     )
   })
@@ -961,6 +1008,7 @@ describe('the role table, route by route', () => {
         'GET class-sales',
         'GET courses',
         'GET courses/:id',
+        'GET courses/:id/draft',
       ].sort(),
     )
   })
@@ -1066,7 +1114,9 @@ describe('the role table, route by route', () => {
 
   it('refuses every edit of a live and of an archived course, whoever makes it', async () => {
     const edits = ROUTES.filter(
-      (route) => route.capability === 'course.editDraft' || route.capability === 'course.setPrice',
+      (route) =>
+        (route.capability === 'course.editDraft' && !/\/(lock|draft)$/.test(route.pattern)) ||
+        route.capability === 'course.setPrice',
     )
     expect(edits).toHaveLength(12)
     for (const status of ['live', 'archived'] as const) {

@@ -876,6 +876,11 @@ export class ClassesService {
       columns: { id: true, status: true },
     })
     if (!course) throw errors.notFound('Course')
+    if (course.status === 'replaced')
+      throw errors.conflict(
+        'course_replaced',
+        'A newer version replaced this one. Make the class for the newest version',
+      )
     return course
   }
 

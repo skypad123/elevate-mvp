@@ -25,6 +25,7 @@ import type { SessionUser } from '../middleware/auth'
 import type { CheckoutSessionResult } from '../providers/payments/types'
 import { recordAudit, trackEvent } from './audit.service'
 import { seatsTaken } from './class-checkout.service'
+import { versionIds } from './course-versions'
 import { MediaService } from './media.service'
 import { SeatRefundsService, type Tx } from './seat-refunds.service'
 import { profileSiteUrl, type Site } from './sites.service'
@@ -159,7 +160,12 @@ export class PaymentsService {
     const promo = await this.deps.db.query.promoCodes.findFirst({ where: { code } })
     const now = this.deps.now()
     if (!promo?.active) throw errors.badRequest('promo_invalid', 'That promo code is not valid')
-    if (promo.courseId && promo.courseId !== courseId)
+    // A code of the course works for every version of it (ADR 023).
+    if (
+      promo.courseId &&
+      promo.courseId !== courseId &&
+      !(await versionIds(this.deps.db, courseId)).includes(promo.courseId)
+    )
       throw errors.badRequest('promo_wrong_course', 'That code does not apply to this course')
     if (promo.startsAt && promo.startsAt > now)
       throw errors.badRequest('promo_not_started', 'That code is not active yet')
@@ -208,11 +214,34 @@ export class PaymentsService {
     if (course.status !== 'live') throw errors.notFound('Course')
     // The self-paced enrollment only: a class enrollment for the same course is neither
     // "already enrolled" nor a row to reuse.
-    const existing = await db.query.enrollments.findFirst({
-      where: { userId: user.id, courseId, classId: { isNull: true } },
+    const enrolments = await db.query.enrollments.findMany({
+      where: {
+        userId: user.id,
+        courseId: { in: await versionIds(db, courseId) },
+        classId: { isNull: true },
+      },
     })
-    if (existing?.status === 'active')
+    // Whichever version of the course it is (ADR 023).
+    if (enrolments.some((e) => e.status === 'active'))
       throw errors.conflict('already_enrolled', 'You are already enrolled in this course')
+    const existing = enrolments.find((e) => e.courseId === courseId)
+    // They were paying for an earlier version when this one was published. If they have paid, that
+    // is the one they get; if not, it can no longer be paid as well.
+    for (const other of enrolments) {
+      if (other === existing || other.status !== 'pending_payment') continue
+      const session = other.stripeCheckoutSessionId
+      if (!session) continue
+      const closed = await this.expireReplaced(session)
+      if (closed?.paymentStatus === 'paid' && (await this.fulfilled(closed, other.id)))
+        return { kind: 'enrolled', enrollmentId: other.id }
+      // Fulfilment knows a second payment only within one enrolment, and each version has its own.
+      // So nothing new is opened until Stripe says that this page is closed.
+      if (closed?.status !== 'expired')
+        throw errors.conflict(
+          'earlier_payment_open',
+          'We could not close the payment page you opened earlier. Try again in a moment.',
+        )
+    }
 
     const { quote: q, promo, paymentSkipped } = await this.quoteFor(courseId, promoCode)
     const promoRow = promo
@@ -401,15 +430,20 @@ export class PaymentsService {
    * logged and ignored; fulfilment refunds a second payment if one gets through.
    */
   private async closeReplacedSession(sessionId: string, enrollmentId: string): Promise<boolean> {
-    const closed = await this.deps.payments.expireCheckoutSession(sessionId).catch((error) => {
+    const closed = await this.expireReplaced(sessionId)
+    if (closed?.paymentStatus !== 'paid') return false
+    return this.fulfilled(closed, enrollmentId)
+  }
+
+  /** Closes a session and answers it as it is then, or null when that failed, which is logged. */
+  private expireReplaced(sessionId: string): Promise<CheckoutSessionResult | null> {
+    return this.deps.payments.expireCheckoutSession(sessionId).catch((error) => {
       this.deps.log.warn('could not expire a replaced checkout session', {
         sessionId,
         error: error instanceof Error ? error.message : String(error),
       })
       return null
     })
-    if (closed?.paymentStatus !== 'paid') return false
-    return this.fulfilled(closed, enrollmentId)
   }
 
   /** Fulfils a paid session and says whether the enrolment is now active. */

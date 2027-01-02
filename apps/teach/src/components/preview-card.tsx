@@ -10,6 +10,7 @@ import { useState } from 'react'
 import { useCourseActions } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
+import { useUnsaved } from '../lib/use-edit-session'
 
 /** The state's sentence. `pending`, which only a live course can be, adds "Make clip". */
 const STATE_SENTENCE: Record<CoursePreviewState, string> = {
@@ -33,6 +34,38 @@ function startOption(saved: number | null, video: Video | undefined): string {
   return best === null ? '' : String(best)
 }
 
+type Choice = { enabled: boolean; mediaId: string; start: string }
+
+/**
+ * The saved choice as the card shows it. One whose video has left the course starts on "Default",
+ * with the start emptied too: it was chosen for the removed video. That is not a change.
+ */
+function choiceOf(preview: CourseView['preview']): Choice & { stale: boolean } {
+  const { enabled, videos } = preview
+  const video = videos.find((v) => v.mediaId === preview.mediaId)
+  if (preview.mediaId !== null && !video) return { enabled, mediaId: '', start: '', stale: true }
+  return {
+    enabled,
+    mediaId: preview.mediaId ?? '',
+    start: startOption(preview.startSeconds, video ?? videos[0]),
+    stale: false,
+  }
+}
+
+/** Turning it off saves only the switch, so a video or start picked before does not count. */
+const choiceDiffers = (now: Choice, saved: Choice) =>
+  now.enabled !== saved.enabled ||
+  (now.enabled && (now.mediaId !== saved.mediaId || now.start !== saved.start))
+
+const patchOf = ({ enabled, mediaId, start }: Choice): UpdateCourse =>
+  enabled
+    ? {
+        previewEnabled: true,
+        previewMediaId: mediaId || null,
+        previewStartSeconds: start === '' ? null : Number(start),
+      }
+    : { previewEnabled: false }
+
 function changesLeftLine(changesLeft: number): string {
   if (changesLeft === 0)
     return "This video has no clip changes left. If you turn the preview off, this video can't be used for a clip again."
@@ -54,45 +87,40 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
   const { videos } = preview
   const videoOf = (mediaId: string) => videos.find((v) => v.mediaId === mediaId)
 
-  // A saved choice whose video has left the course starts the card on "Default", with the start
-  // emptied too: it was chosen for the removed video. That is not a change.
-  const stale = preview.mediaId !== null && !videoOf(preview.mediaId)
-  const startMediaId = stale ? '' : (preview.mediaId ?? '')
-  const startStart = stale
-    ? ''
-    : startOption(preview.startSeconds, startMediaId ? videoOf(startMediaId) : videos[0])
-
-  const [enabled, setEnabled] = useState(preview.enabled)
-  const [mediaId, setMediaId] = useState(startMediaId)
-  const [start, setStart] = useState(startStart)
-  const [busy, setBusy] = useState(false)
+  const { stale, ...saved } = choiceOf(preview)
+  const choice = useUnsaved<Choice>('preview', () => saved, {
+    label: 'Hover preview',
+    save: (now) => {
+      const course = actions.current()
+      return {
+        request:
+          course && choiceDiffers(now, choiceOf(course.preview))
+            ? track(actions.updateCourse(patchOf(now)))
+            : null,
+        complete: true,
+      }
+    },
+  })
+  const { enabled, mediaId, start } = choice.value
+  const [making, setMaking] = useState(false)
+  const busy = making || choice.status === 'saving'
 
   // The video that supplies the starts: the one selected, or the default video.
   const startsVideo = mediaId ? videoOf(mediaId) : videos[0]
-  const changed = enabled !== preview.enabled || mediaId !== startMediaId || start !== startStart
+  const changed = !locked && choiceDiffers(choice.value, saved)
   const makeClip = preview.state === 'pending' && can('course.publish')
   const resolvedVideo = preview.resolved ? videoOf(preview.resolved.mediaId) : undefined
 
-  async function send(request: () => Promise<unknown>) {
-    setBusy(true)
+  async function onPress() {
+    if (!makeClip) return choice.flush()
+    setMaking(true)
     try {
-      await track(request())
+      await track(actions.makeClip())
     } catch {
       // toasted by actions
     } finally {
-      setBusy(false)
+      setMaking(false)
     }
-  }
-
-  function onPress() {
-    const patch: UpdateCourse = enabled
-      ? {
-          previewEnabled: true,
-          previewMediaId: mediaId || null,
-          previewStartSeconds: start === '' ? null : Number(start),
-        }
-      : { previewEnabled: false }
-    void send(makeClip ? actions.makeClip : () => actions.updateCourse(patch))
   }
 
   return (
@@ -108,7 +136,7 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
             className="size-4 accent-[var(--brand)]"
             checked={enabled}
             disabled={locked}
-            onChange={(e) => setEnabled(e.target.checked)}
+            onChange={(e) => choice.set((now) => ({ ...now, enabled: e.target.checked }))}
           />
           Show a hover preview on the course card
         </label>
@@ -121,10 +149,7 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
         label="Video"
         value={mediaId}
         disabled={locked || !enabled}
-        onChange={(e) => {
-          setMediaId(e.target.value)
-          setStart('')
-        }}
+        onChange={(e) => choice.set((now) => ({ ...now, mediaId: e.target.value, start: '' }))}
       >
         <option value="">Default: the course's first video</option>
         {videos.map((v) => (
@@ -143,7 +168,7 @@ export function PreviewCard({ course, locked }: { course: CourseView; locked: bo
           label="Start"
           value={start}
           disabled={locked || !enabled || startsVideo?.changesLeft === 0}
-          onChange={(e) => setStart(e.target.value)}
+          onChange={(e) => choice.set((now) => ({ ...now, start: e.target.value }))}
         >
           <option value="">Default</option>
           {(startsVideo?.starts ?? []).map((s) => (

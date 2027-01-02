@@ -17,7 +17,7 @@ import {
   Redo2,
   Undo2,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { cn } from '../lib/cn'
 
 export type RichTextEditorProps = {
@@ -29,6 +29,8 @@ export type RichTextEditorProps = {
   onPickImage?: () => Promise<string | null>
   minHeight?: number
   className?: string
+  /** Set to a function that emits at once what was just typed; false when it cannot be saved. */
+  flushRef?: RefObject<(() => boolean) | null>
 }
 
 /**
@@ -43,8 +45,11 @@ export function RichTextEditor({
   onPickImage,
   minHeight = 220,
   className,
+  flushRef,
 }: RichTextEditorProps) {
   const timer = useRef<number | null>(null)
+  const waiting = useRef(false)
+  const emit = useRef<() => boolean>(() => true)
   const [invalid, setInvalid] = useState(false)
 
   const editor = useEditor({
@@ -65,25 +70,36 @@ export function RichTextEditor({
         style: `min-height:${minHeight}px`,
       },
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: () => {
+      waiting.current = true
       if (timer.current) window.clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => {
-        const parsed = richTextDocSchema.safeParse(editor.getJSON())
-        setInvalid(!parsed.success)
-        if (parsed.success) onChange(parsed.data)
-      }, 600)
+      timer.current = window.setTimeout(() => emit.current(), 600)
     },
   })
-
-  useEffect(
-    () => () => {
-      if (timer.current) window.clearTimeout(timer.current)
-    },
-    [],
-  )
+  emit.current = () => {
+    if (timer.current) window.clearTimeout(timer.current)
+    if (!waiting.current || !editor) return true
+    const parsed = richTextDocSchema.safeParse(editor.getJSON())
+    setInvalid(!parsed.success)
+    if (!parsed.success) return false
+    waiting.current = false
+    onChange(parsed.data)
+    return true
+  }
 
   useEffect(() => {
-    editor?.setEditable(!disabled)
+    const flush = () => emit.current()
+    if (flushRef) flushRef.current = flush
+    return () => {
+      // What was typed last is not lost when the editor goes.
+      flush()
+      if (flushRef) flushRef.current = null
+    }
+  }, [flushRef])
+
+  useEffect(() => {
+    // Without an update event: turning editing on or off changes nothing in the text.
+    editor?.setEditable(!disabled, false)
   }, [editor, disabled])
 
   if (!editor)

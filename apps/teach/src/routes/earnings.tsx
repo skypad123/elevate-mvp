@@ -318,6 +318,7 @@ function CoursesTable({ courses }: { courses: EarningsView['courses'] }) {
                     className="font-semibold hover:text-brand-fg"
                   >
                     {c.title}
+                    {c.major ? ` · v${c.major}` : null}
                   </Link>
                   <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
                 </div>
@@ -525,7 +526,7 @@ export function CourseEarningsPage() {
       </Link>
       <PageHeader
         eyebrow="Course earnings"
-        title={course.title}
+        title={course.major ? `${course.title} · v${course.major}` : course.title}
         description={`Listed at ${formatSgd(course.priceCents)} · ${statusLabel(course.status)}`}
       />
       {course.paymentCount > 0 ? <NetEarningsCard b={course} /> : null}

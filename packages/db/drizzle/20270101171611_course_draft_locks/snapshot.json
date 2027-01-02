@@ -1,0 +1,236 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "346d71fc-76de-4c28-a0b4-4a5d5cce81cc",
+  "prevIds": [
+    "79359ebf-da64-4bea-b198-43336da7f17f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "course_draft_locks"
+      ],
+      "writes": [
+        "s|tbl|public.course_draft_locks",
+        "n|tbl|public.course_draft_locks",
+        "e|tbl|public.course_draft_locks",
+        "n|rel|public.course_draft_locks",
+        "n|type|public.course_draft_locks",
+        "n|rel|public.course_draft_locks_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "course_draft_locks"
+      ],
+      "writes": [
+        "s|fk|public.course_draft_locks.course_draft_locks_course_id_courses_id_fkey",
+        "n|fk|public.course_draft_locks.course_draft_locks_course_id_courses_id_fkey",
+        "e|fk|public.course_draft_locks.course_draft_locks_course_id_courses_id_fkey",
+        "n|con|public.course_draft_locks.course_draft_locks_course_id_courses_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.course_draft_locks",
+        "n|sch|public",
+        "n|tbl|public.courses",
+        "n|sch|public",
+        "n|col|public.course_draft_locks.course_id",
+        "n|col|public.courses.id",
+        "e|uniqueness|public.courses.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "course_draft_locks"
+      ],
+      "writes": [
+        "s|fk|public.course_draft_locks.course_draft_locks_user_id_users_id_fkey",
+        "n|fk|public.course_draft_locks.course_draft_locks_user_id_users_id_fkey",
+        "e|fk|public.course_draft_locks.course_draft_locks_user_id_users_id_fkey",
+        "n|con|public.course_draft_locks.course_draft_locks_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.course_draft_locks",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.course_draft_locks.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "course_draft_locks",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "course_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "token",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "acquired_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "renewed_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "last_saved_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "course_draft_locks_course_id_courses_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "course_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "courses",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "course_draft_locks_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_draft_locks",
+        "name": "course_draft_locks_pkey",
+        "columns": [
+          "course_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

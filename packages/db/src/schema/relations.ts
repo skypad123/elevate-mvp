@@ -6,6 +6,8 @@ import { enrollments, payments, promoCodes, refunds } from './commerce'
 import {
   artefacts,
   courseChangeSets,
+  courseDraftLocks,
+  courseReleases,
   courses,
   lessonPrerequisites,
   lessons,
@@ -44,6 +46,8 @@ const tables = {
   mediaAssets,
   courses,
   courseChangeSets,
+  courseDraftLocks,
+  courseReleases,
   lessons,
   lessonPrerequisites,
   artefacts,
@@ -184,8 +188,19 @@ export const relations = defineRelations(tables, (r) => ({
     /** Published and draft rows alike: filter on `changeSetId` to pick one. */
     lessons: r.many.lessons({ from: r.courses.id, to: r.lessons.courseId }),
     changeSets: r.many.courseChangeSets({ from: r.courses.id, to: r.courseChangeSets.courseId }),
+    releases: r.many.courseReleases({ from: r.courses.id, to: r.courseReleases.courseId }),
     enrollments: r.many.enrollments({ from: r.courses.id, to: r.enrollments.courseId }),
     payments: r.many.payments({ from: r.courses.id, to: r.payments.courseId }),
+  },
+  courseDraftLocks: {
+    user: r.one.users({
+      from: r.courseDraftLocks.userId,
+      to: r.users.id,
+      optional: false,
+    }),
+  },
+  courseReleases: {
+    publisher: r.one.users({ from: r.courseReleases.publishedBy, to: r.users.id }),
   },
   courseChangeSets: {
     course: r.one.courses({

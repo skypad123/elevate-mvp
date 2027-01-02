@@ -31,11 +31,32 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Nobody at Elevate vets a teaching profile or a course (ADR 017). Sending the form opens the profile
   (`approved`), and a course reaches `live` only through Teach's publish route (`course.publish`,
   `CoursesService.publish`), which needs the readiness checklist to pass.
-- A course is `draft`, `live` or `archived`, and only a draft is edited, whoever edits it (ADR 021): every
-  edit goes through `CoursesService.editing`, `editingLesson` or `editingArtefact`, which lock the course
-  and answer 409 `course_live` or `course_archived`. Unpublished means `draft` with `published_at`
-  set. Its learners keep the version published last, so nothing they have may depend on
-  `courses.status` being `live`: that decides only what is listed, shown to visitors and sold.
+- A course is `draft`, `live`, `archived` or `replaced`, and only a draft is edited, whoever edits it (ADR
+  021, ADR 023): every edit goes through `CoursesService.editing`, `editingLesson` or
+  `editingArtefact`, which lock the course. A live or `replaced` course is edited in the draft copy
+  beside it, which `startDraft` opens, and without one they answer 409 `course_live`; an archived one
+  answers 409 `course_archived`. So `live` never means "has no draft": ask `findDraft`, or `showing`
+  on a `CourseView`. Off sale means `draft` with `published_at` set. Its learners keep the version
+  published last, so nothing they have may depend on `courses.status` being `live`: that decides only
+  what is listed, shown to visitors and sold.
+- Publishing a draft copy makes the next minor version, and a minor version deletes nothing that is
+  published (409 `needs_major_version`, in the edit and again in `applyDraft`). Each publication
+  adds a `course_releases` row, and only `CoursesService.publish` writes one.
+- Each major version is a course row of its own with the same `version_group_id`, so a course ID means
+  one major version. What belongs to the whole course (its address, its number of learners, its promo
+  codes, "already enrolled") goes through `course-versions.ts` or `CatalogService.versionFor`. Only
+  `CoursesService.publish` sets `replaced` or moves an address, in the transaction that locks every
+  version (`lockVersions`, in order of `major`). A replaced version never goes back on sale.
+- A quiz attempt is graded on the quiz it started with (`quizOfAttempt` in `learning-core.ts`), never on
+  the quiz as it is now.
+- One browser tab edits a draft at a time (ADR 022). Those same three functions check the lock's token
+  (`X-Elevate-Draft-Lock`) and answer 409 `draft_locked`; only `draft-lock.service.ts` names
+  `courseDraftLocks` (`apps/api/test/draft-lock.test.ts`). In Teach the token is only ever in memory, in
+  `EditSession`, and so is everything typed and not saved yet: a field of the builder keeps its value
+  with `useUnsaved`, never in state of its own, since it can be closed before its save arrives. It is
+  read-only while `locked` and takes its key from `useEditorKey`; an uploader gets `useUploadHold`.
+- A draft may hold an unfinished quiz (`draftQuizSchema`). Only the publish checklist asks for a
+  finished one (`quizDefinitionSchema`).
 - What people read is "organisation"; the code, database and routes say `profile`, and both mean the
   same (ADR 018). No text says "profile" for it, except the held-payout terms, whose text is
   versioned. An organisation is not a person's or a company's: nothing reads `profiles.type`. Who is
@@ -110,7 +131,7 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   a new route also needs a row in `apps/api/test/role-routes.test.ts`.
 - A lookup of a course, lesson or artefact for Teach filters by the actor's profile in the same
   query and answers 404 when it is not there. Money queries select payments by `payout_account_id`.
-- `lessons`, `artefacts`, `quizzes` and `lesson_prerequisites` hold an unpublished course's draft rows
+- `lessons`, `artefacts`, `quizzes` and `lesson_prerequisites` hold a published course's draft rows
   beside the published ones (a row with a `change_set_id` is a draft), and its changed details and price are in
   `course_change_sets.details`. Only `courses.service.ts` and `course-drafts.service.ts` touch those
   tables. Everything a learner is shown or sold reads the live
@@ -141,8 +162,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   code email uses the request's `locale`. See ADR 010. A new string in a learner email is a key in
   the `email` area. Teacher and Support emails stay English.
 - A course's hover-preview clip is made, replaced or cleared only by `CoursePreviewService`. A clip
-  always gets a new `public/previews/` key, because public files are cached as immutable. Publishing makes or replaces it and
-  archiving deletes it; nothing checks it again when the catalog is read (ADR 011, ADR 021).
+  always gets a new `public/previews/` key, because public files are cached as immutable. Publishing makes or replaces it, and
+  archiving or a newer major version deletes it; nothing checks it again when the catalog is read (ADR 011, ADR 021).
 - Only `attendance.service.ts` inserts into `attendance_events` and `attendance_event_locations`,
   and nothing updates or deletes `attendance_events`; a correction is a new row
   (`apps/api/test/class-guards.test.ts`, ADR 012). The one delete is `eraseCoordinates`, which
@@ -233,10 +254,9 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   after the commit; a failure there is logged and the certificate is still answered. Nothing in
   the product revokes a class certificate, and it is read whatever the seat's state.
   `issueForEnrollment` is for self-paced enrollments only.
-- A path that deletes a published lesson (`CoursesService.removeLesson`, `applyDraft` when a course is
-  published)
-  first writes one `class.plan_lesson_deleted` audit entry for each class that plans the lesson,
-  in the deleting transaction. The database removes the plan rows.
+- A published lesson is never deleted (ADR 023). Deleting a lesson of a course that was never published
+  (`CoursesService.removeLesson`) first writes one `class.plan_lesson_deleted` audit entry for
+  each class that plans the lesson, in the same transaction. The database removes the plan rows.
 - The certificates task (`apps/api/src/class-certificates.ts`) has its own lock, schedule,
   scheduler role and log events (`class_certificates_run_finished`,
   `class_certificates_run_failed`, `class_certificates_run_locked`). It shares the image, the

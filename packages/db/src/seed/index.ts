@@ -279,6 +279,10 @@ async function seedCourse(
     })
     .returning()
   if (!created) throw new Error(`failed to create course ${course.slug}`)
+  if (created.publishedAt)
+    await db
+      .insert(s.courseReleases)
+      .values({ courseId: created.id, major: 1, minor: 0, publishedAt: created.publishedAt })
 
   const lessonIds = new Map<string, string>()
   for (const [index, lesson] of course.lessons.entries()) {

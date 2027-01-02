@@ -443,7 +443,7 @@ export class ProfilesService {
         owner: true,
         payoutAccount: true,
         legalEntity: true,
-        courses: { columns: { status: true, enrolCount: true } },
+        courses: { columns: { status: true, enrolCount: true, versionGroupId: true } },
         memberships: { columns: { userId: true } },
         subscriptions: {
           where: { endedAt: { isNull: true } },
@@ -469,7 +469,8 @@ export class ProfilesService {
           payable: isPayable(p.payoutAccount),
           uen: paidCompany(p)?.uen ?? null,
           legalName: paidCompany(p)?.legalName ?? null,
-          courseCount: p.courses.length,
+          // All the versions of a course are one course.
+          courseCount: new Set(p.courses.map((c) => c.versionGroupId)).size,
           liveCourseCount: p.courses.filter((c) => c.status === 'live').length,
           enrolCount: p.courses.reduce((n, c) => n + c.enrolCount, 0),
           memberCount: p.memberships.length,

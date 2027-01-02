@@ -1,0 +1,608 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "cb13587d-f7a4-41ec-b26e-719cb1c6dab2",
+  "prevIds": [
+    "346d71fc-76de-4c28-a0b4-4a5d5cce81cc"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "course_status"
+      ],
+      "writes": [
+        "s|enum|public.course_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "course_releases"
+      ],
+      "writes": [
+        "s|tbl|public.course_releases",
+        "n|tbl|public.course_releases",
+        "e|tbl|public.course_releases",
+        "n|rel|public.course_releases",
+        "n|type|public.course_releases",
+        "n|rel|public.course_releases_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "courses",
+        "version_group_id"
+      ],
+      "writes": [
+        "s|col|public.courses.version_group_id",
+        "n|col|public.courses.version_group_id",
+        "e|col|public.courses.version_group_id"
+      ],
+      "reads": [
+        "n|tbl|public.courses",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "courses",
+        "major"
+      ],
+      "writes": [
+        "s|col|public.courses.major",
+        "n|col|public.courses.major",
+        "e|col|public.courses.major"
+      ],
+      "reads": [
+        "n|tbl|public.courses",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "courses",
+        "minor"
+      ],
+      "writes": [
+        "s|col|public.courses.minor",
+        "n|col|public.courses.minor",
+        "e|col|public.courses.minor"
+      ],
+      "reads": [
+        "n|tbl|public.courses",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "quiz_attempts",
+        "quiz_json"
+      ],
+      "writes": [
+        "s|col|public.quiz_attempts.quiz_json",
+        "n|col|public.quiz_attempts.quiz_json",
+        "e|col|public.quiz_attempts.quiz_json"
+      ],
+      "reads": [
+        "n|tbl|public.quiz_attempts",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "course_releases",
+        "course_releases_one_of_each_minor"
+      ],
+      "writes": [
+        "s|idx|public.course_releases_one_of_each_minor",
+        "n|idx|public.course_releases_one_of_each_minor",
+        "e|idx|public.course_releases_one_of_each_minor",
+        "n|rel|public.course_releases_one_of_each_minor"
+      ],
+      "reads": [
+        "n|tbl|public.course_releases",
+        "n|sch|public",
+        "n|col|public.course_releases.course_id",
+        "n|col|public.course_releases.minor"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "courses",
+        "courses_one_of_each_major"
+      ],
+      "writes": [
+        "s|idx|public.courses_one_of_each_major",
+        "n|idx|public.courses_one_of_each_major",
+        "e|idx|public.courses_one_of_each_major",
+        "n|rel|public.courses_one_of_each_major"
+      ],
+      "reads": [
+        "n|tbl|public.courses",
+        "n|sch|public",
+        "n|col|public.courses.version_group_id",
+        "n|col|public.courses.major"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "courses",
+        "courses_one_live_per_group"
+      ],
+      "writes": [
+        "s|idx|public.courses_one_live_per_group",
+        "n|idx|public.courses_one_live_per_group",
+        "e|idx|public.courses_one_live_per_group",
+        "n|rel|public.courses_one_live_per_group"
+      ],
+      "reads": [
+        "n|tbl|public.courses",
+        "n|sch|public",
+        "n|col|public.courses.version_group_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "courses",
+        "courses_one_unpublished_per_group"
+      ],
+      "writes": [
+        "s|idx|public.courses_one_unpublished_per_group",
+        "n|idx|public.courses_one_unpublished_per_group",
+        "e|idx|public.courses_one_unpublished_per_group",
+        "n|rel|public.courses_one_unpublished_per_group"
+      ],
+      "reads": [
+        "n|tbl|public.courses",
+        "n|sch|public",
+        "n|col|public.courses.version_group_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "course_releases"
+      ],
+      "writes": [
+        "s|fk|public.course_releases.course_releases_course_id_courses_id_fkey",
+        "n|fk|public.course_releases.course_releases_course_id_courses_id_fkey",
+        "e|fk|public.course_releases.course_releases_course_id_courses_id_fkey",
+        "n|con|public.course_releases.course_releases_course_id_courses_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.course_releases",
+        "n|sch|public",
+        "n|tbl|public.courses",
+        "n|sch|public",
+        "n|col|public.course_releases.course_id",
+        "n|col|public.courses.id",
+        "e|uniqueness|public.courses.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "course_releases"
+      ],
+      "writes": [
+        "s|fk|public.course_releases.course_releases_published_by_users_id_fkey",
+        "n|fk|public.course_releases.course_releases_published_by_users_id_fkey",
+        "e|fk|public.course_releases.course_releases_published_by_users_id_fkey",
+        "n|con|public.course_releases.course_releases_published_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.course_releases",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.course_releases.published_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "course_releases",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "course_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "major",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "minor",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "note",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "published_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "published_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "courses",
+        "name": "version_group_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "courses",
+        "name": "major",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "courses",
+        "name": "minor",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "quiz_attempts",
+        "name": "quiz_json",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "course_releases_one_of_each_minor",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "course_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "minor",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "courses",
+        "name": "courses_one_of_each_major",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "version_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "major",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "courses",
+        "name": "courses_one_live_per_group",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "version_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\" = 'live'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "courses",
+        "name": "courses_one_unpublished_per_group",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "version_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"published_at\" is null",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "course_releases_course_id_courses_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "course_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "courses",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "course_releases_published_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "published_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "course_releases_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"course_status\"]",
+      "set": {
+        "values": [
+          "draft",
+          "pending_review",
+          "live",
+          "rejected",
+          "archived",
+          "replaced"
+        ]
+      }
+    }
+  ]
+}

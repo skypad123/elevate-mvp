@@ -1,4 +1,4 @@
-import type { QuizAnswers } from '@elevate/core'
+import type { QuizAnswers, QuizDefinition } from '@elevate/core'
 import { sql } from 'drizzle-orm'
 import {
   boolean,
@@ -46,6 +46,11 @@ export const quizAttempts = snakeCase.table(
     quizId: uuid()
       .notNull()
       .references(() => quizzes.id, { onDelete: 'cascade' }),
+    /**
+     * The quiz as it was when the attempt started, which it is answered and graded on (ADR 023).
+     * Null on an attempt from before this was kept: that one uses the quiz as it is.
+     */
+    quizJson: jsonb().$type<QuizDefinition>(),
     answersJson: jsonb().$type<QuizAnswers>().notNull().default(sql`'{}'::jsonb`),
     scorePercent: integer(),
     passed: boolean(),

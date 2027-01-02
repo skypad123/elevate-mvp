@@ -23,6 +23,7 @@ import {
   seatsTaken,
   toClassForSale,
 } from './class-checkout.service'
+import { enrolCountOf, enrolCounts, versionIds } from './course-versions'
 import { MediaService } from './media.service'
 import { profileAvatarUrl } from './profiles.service'
 import type { Site } from './sites.service'
@@ -108,13 +109,17 @@ export class CatalogService {
         profile: true,
         liveLessons: { columns: { id: true } },
       },
-      orderBy:
+      orderBy: (course, { desc }) =>
         query.sort === 'popular'
-          ? { enrolCount: 'desc', publishedAt: 'desc' }
-          : { publishedAt: 'desc', createdAt: 'desc' },
+          ? [desc(enrolCountOf(course.versionGroupId)), desc(course.publishedAt)]
+          : [desc(course.publishedAt), desc(course.createdAt)],
       limit: query.limit + 1,
       offset,
     })
+    const counts = await enrolCounts(
+      this.deps.db,
+      rows.map((row) => row.versionGroupId),
+    )
     const items: CourseCard[] = []
     const previewsOn = this.deps.env.COURSE_PREVIEWS
     for (const row of rows.slice(0, query.limit)) {
@@ -128,7 +133,12 @@ export class CatalogService {
         previewsOn,
       })
       const previewUrl = shown && previewKey ? await this.deps.storage.getUrl(previewKey) : null
-      items.push(await this.toCard(row, previewUrl))
+      items.push(
+        await this.toCard(
+          { ...row, enrolCount: counts.get(row.versionGroupId) ?? row.enrolCount },
+          previewUrl,
+        ),
+      )
     }
     return {
       items,
@@ -136,10 +146,49 @@ export class CatalogService {
     }
   }
 
+  /**
+   * The version of the course that an address opens (ADR 023): the one the learner has, then for the
+   * people on its profile and for staff the one they asked for, and for everyone else the one on
+   * sale. So an old link to an earlier version never ends nowhere.
+   */
+  private async versionFor(site: Site, slug: string, viewer: Viewer | null): Promise<string> {
+    const { learnerDb } = this.deps
+    const asked = await learnerDb.query.courses.findFirst({
+      where: { slug, profileId: site.profileId },
+      columns: { id: true, profileId: true, versionGroupId: true },
+    })
+    if (!asked) throw errors.notFound('Course')
+    const versions = await learnerDb.query.courses.findMany({
+      where: { versionGroupId: asked.versionGroupId },
+      columns: { id: true, status: true },
+      orderBy: { major: 'desc' },
+    })
+    if (versions.length === 1) return asked.id
+    const ids = versions.map((v) => v.id)
+    if (viewer) {
+      const mine = await learnerDb.query.enrollments.findMany({
+        where: { userId: viewer.id, status: 'active', courseId: { in: ids } },
+        columns: { courseId: true },
+      })
+      const has = ids.find((id) => mine.some((e) => e.courseId === id))
+      if (has) return has
+      if (await this.maySeeAll(viewer, asked.profileId)) return asked.id
+    }
+    return versions.find((v) => v.status === 'live')?.id ?? asked.id
+  }
+
+  /** Staff, and the people on the profile, also see a course that is not on sale. */
+  private async maySeeAll(viewer: Viewer, profileId: string): Promise<boolean> {
+    return (
+      hasRole(viewer, 'support_agent') || (await loadActor(this.deps, viewer, profileId)) !== null
+    )
+  }
+
   async detail(site: Site, slug: string, viewer: Viewer | null): Promise<CoursePublicView> {
     const { learnerDb } = this.deps
+    const courseId = await this.versionFor(site, slug, viewer)
     const course = await learnerDb.query.courses.findFirst({
-      where: { slug, profileId: site.profileId },
+      where: { id: courseId, profileId: site.profileId },
       with: {
         thumbnail: true,
         profile: { with: { owner: true, avatar: true } },
@@ -167,11 +216,8 @@ export class CatalogService {
     // published, and for the people on its profile and staff; for everyone else there is no such
     // page.
     if (course.status !== 'live' && enrollment?.status !== 'active') {
-      const allowed =
-        viewer &&
-        (hasRole(viewer, 'support_agent') ||
-          (await loadActor(this.deps, viewer, course.profileId)) !== null)
-      if (!allowed) throw errors.notFound('Course')
+      if (!viewer || !(await this.maySeeAll(viewer, course.profileId)))
+        throw errors.notFound('Course')
     }
     const lessons = course.liveLessons.map((l) => ({
       id: l.id,
@@ -186,7 +232,10 @@ export class CatalogService {
         durationSeconds: a.durationSeconds ?? a.media?.durationSeconds ?? null,
       })),
     }))
-    const { classes, viewerClassSeats } = await this.classesOf(course.id, viewer)
+    const { classes, viewerClassSeats } = await this.classesOf(
+      await versionIds(this.deps.db, course.id),
+      viewer,
+    )
     const artefactCount = lessons.reduce((n, l) => n + l.artefacts.length, 0)
     const durationSeconds = lessons.reduce(
       (n, l) => n + l.artefacts.reduce((m, a) => m + (a.durationSeconds ?? 0), 0),
@@ -203,7 +252,9 @@ export class CatalogService {
       currency: course.currency,
       thumbnailUrl: await this.media.publicUrl(course.thumbnail),
       publishedAt: course.publishedAt?.toISOString() ?? null,
-      enrolCount: course.enrolCount,
+      enrolCount:
+        (await enrolCounts(this.deps.db, [course.versionGroupId])).get(course.versionGroupId) ??
+        course.enrolCount,
       lessonCount: lessons.length,
       artefactCount,
       durationSeconds,
@@ -229,18 +280,18 @@ export class CatalogService {
   }
 
   /**
-   * The course's classes that are on sale, with seats left (a full class is listed, with none),
+   * The classes of every version of the course that are on sale, with seats left (a full class is listed, with none),
    * and the signed-in learner's seats in classes of the course. Class rows are not course
    * content, so they are read with `db`; the self-paced `viewer` is left as it is.
    */
   private async classesOf(
-    courseId: string,
+    courseIds: string[],
     viewer: Viewer | null,
   ): Promise<{ classes: ClassForSale[]; viewerClassSeats: ViewerClassSeat[] }> {
     const { db } = this.deps
     const now = this.deps.now()
     const rows = await db.query.classes.findMany({
-      where: { courseId, status: 'published' },
+      where: { courseId: { in: courseIds }, status: 'published' },
       with: FOR_SALE_RELATIONS,
     })
     const coverage = await planCoverage(db, rows)
@@ -254,7 +305,12 @@ export class CatalogService {
     classes.sort((a, b) => (a.blocks[0]?.startsAt ?? '').localeCompare(b.blocks[0]?.startsAt ?? ''))
     const seats = viewer
       ? await db.query.enrollments.findMany({
-          where: { userId: viewer.id, courseId, classId: { isNotNull: true }, status: 'active' },
+          where: {
+            userId: viewer.id,
+            courseId: { in: courseIds },
+            classId: { isNotNull: true },
+            status: 'active',
+          },
           columns: { id: true, classId: true, status: true },
           orderBy: { createdAt: 'asc' },
         })

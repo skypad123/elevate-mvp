@@ -27,6 +27,8 @@ export const apiErrorEn = {
   'apiError.promo_expired': 'That promo code has expired.',
   'apiError.promo_exhausted': 'That promo code has been fully redeemed.',
   'apiError.already_enrolled': 'You are already enrolled in this course.',
+  'apiError.earlier_payment_open':
+    'We could not close the payment page you opened earlier. Try again in a moment.',
   'apiError.teacher_not_payable':
     'This teacher cannot accept payments yet. Please try again later.',
   // {amount} is the minimum charge, like "S$1.00"

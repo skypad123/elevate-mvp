@@ -307,7 +307,8 @@ export class CoursePreviewService {
   }
 
   /**
-   * Deletes the clip of a course that is put away (`CoursesService.archive`). Never asks Mux and
+   * Deletes the clip of a course that is put away (`CoursesService.archive`) or replaced by its next
+   * major version. Never asks Mux and
    * never throws. Runs whether or not previews are switched on. A file that could not be deleted
    * is hidden, and goes with the next refresh.
    */
@@ -317,7 +318,8 @@ export class CoursePreviewService {
         where: { id: courseId },
         columns: { status: true, previewKey: true },
       })
-      if (course?.status !== 'archived' || !course.previewKey) return
+      const gone = course?.status === 'archived' || course?.status === 'replaced'
+      if (!gone || !course.previewKey) return
       await this.retire(
         courseId,
         course.previewKey,
