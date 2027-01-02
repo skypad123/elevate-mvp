@@ -197,7 +197,7 @@ function ClassRow({
           testID={`class-book-${item.id}`}
           label={
             Platform.OS === 'web'
-              ? t('learnerCourse.class.book', { price: formatSgd(course.priceCents) })
+              ? t('learnerCourse.class.book', { price: formatSgd(item.priceCents) })
               : t('learnerCourse.class.bookOnWeb')
           }
           variant={chosen ? 'accent' : 'secondary'}

@@ -222,7 +222,8 @@ export class CoursesService {
       prerequisites: lessons.flatMap((l) =>
         l.prerequisiteIds.map((prerequisiteId) => ({ lessonId: l.id, prerequisiteId })),
       ),
-      payable,
+      // Nobody buys a replaced version, and the people who have it still need its corrections.
+      payable: payable || course.status === 'replaced',
     })
 
     return {
@@ -904,6 +905,12 @@ export class CoursesService {
       const course = await this.lockCourse(tx, actor, courseId)
       const copy = await findDraft(tx, course.id)
       if (!copy) throw noDraft()
+      // Off sale the draft is the only thing to edit, and without it the course could not go back.
+      if (course.status !== 'live' && course.status !== 'replaced')
+        throw errors.conflict(
+          'course_off_sale',
+          'This course was taken off sale or archived, so its draft cannot be discarded',
+        )
       await assertNobodyElseEdits(tx, actor, courseId, this.deps.now())
       await closeDraft(tx, copy.id, 'discarded', actor.userId, this.deps.now())
       await clearDraftLock(tx, courseId)

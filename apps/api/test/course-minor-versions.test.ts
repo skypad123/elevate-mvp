@@ -306,4 +306,15 @@ describe('discarding a draft', () => {
     })
     expect(audit).toHaveLength(1)
   })
+
+  it('is refused once the course is off sale, where the draft is all there is to edit', async () => {
+    const c = await liveCourse()
+    await owner('PATCH', `/lessons/${await states.copyOf(c.lessonA)}`, { title: 'Kept' })
+    expect((await states.unpublish(c.courseId)).status).toBe(200)
+    const res = await owner('DELETE', `/courses/${c.courseId}/draft`)
+    expect([res.status, res.body.error?.code]).toEqual([409, 'course_off_sale'])
+    const { course } = (await owner('GET', `/courses/${c.courseId}`)).body
+    expect(course.showing).toBe('draft')
+    expect(titles(course)[0]).toBe('Kept')
+  })
 })

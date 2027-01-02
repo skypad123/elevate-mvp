@@ -105,6 +105,8 @@ export type ClassForSale = {
   plannedLessons: number
   /** The live lessons of the course, counted when the page is read. */
   courseLessons: number
+  /** The list price of a seat: that of the version of the course the class teaches (ADR 023). */
+  priceCents: number
 }
 
 /** The signed-in learner's seat in a class of the course. */

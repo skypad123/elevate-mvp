@@ -31,7 +31,8 @@ who was halfway through it, with their progress deleted in each lesson that was 
 - **An address opens the version a learner has**, and the one on sale for everyone else, whichever version
   the link named. So old links and certificates lead somewhere.
 - **A learner buys a course once**, whichever version. Someone who was at Stripe's page for v1 when v2 came
-  out gets v1. If they start again for v2, the payment page for v1 is closed first.
+  out gets v1. If they start again for v2, the payment page for v1 is closed first,
+  and if Stripe does not confirm that, they are asked to try again.
 - **The number of learners and a promo code are the course's**, and cover all its versions. Earnings keep one
   line for each version.
 - **An attempt keeps the quiz it was given** (`quiz_attempts.quiz_json`), and is graded on it, so a new minor

@@ -484,4 +484,55 @@ describe('the versions of a course in Teach', () => {
     const one = (await owner('GET', `/earnings/courses/${next.id}`)).body.earnings.course
     expect(one.major).toBe(2)
   })
+
+  it('opens no second payment page while the one of the earlier version can still be paid', async () => {
+    const c = await v1({ priceCents: 5000 })
+    const token = (await t.signIn('stuck@example.com')).token as string
+    const first = (await buy(c.courseId, token)).body.sessionId as string
+    const next = await v2(c.courseId)
+    const expire = t.payments.expireCheckoutSession
+    t.payments.expireCheckoutSession = async () => {
+      throw new Error('Stripe timed out')
+    }
+    try {
+      expect(code(await buy(next.id, token))).toEqual([409, 'earlier_payment_open'])
+    } finally {
+      t.payments.expireCheckoutSession = expire
+    }
+    const again = await buy(next.id, token)
+    expect(again.body.kind).toBe('redirect')
+    expect(() => t.payments.completeCheckout(first)).toThrow('has expired')
+  })
+
+  it('gives each class the price of its own version', async () => {
+    const c = await v1({ priceCents: 5000 })
+    const next = await start(c.courseId)
+    await owner('PUT', `/courses/${next.id}/price`, { priceCents: 90000 })
+    expect((await states.publish(next.id)).status).toBe(200)
+    await t.optIn(profileId)
+    const DAY = 86_400_000
+    const { classId } = await t.createClass(profileId, next.id, {
+      blocks: [{ startMs: 14 * DAY, endMs: 14.1 * DAY }],
+    })
+    const { course } = (await page(c.slug, who.learner)).body
+    expect(course).toMatchObject({ id: c.courseId, priceCents: 5000 })
+    expect(course.classes).toMatchObject([{ id: classId, priceCents: 90000 }])
+  })
+
+  it('corrects a replaced version while the organisation cannot be paid', async () => {
+    const c = await v1()
+    await v2(c.courseId)
+    const account = eq(s.payoutAccounts.profileId, profileId)
+    await t.db.update(s.payoutAccounts).set({ chargesEnabled: false }).where(account)
+    try {
+      await owner('POST', `/courses/${c.courseId}/draft`)
+      await owner('PATCH', `/courses/${c.courseId}`, { summary: 'A correction for them.' })
+      expect((await states.publish(c.courseId)).body.course).toMatchObject({
+        status: 'replaced',
+        version: { major: 1, minor: 1 },
+      })
+    } finally {
+      await t.db.update(s.payoutAccounts).set({ chargesEnabled: true }).where(account)
+    }
+  })
 })

@@ -230,8 +230,17 @@ export class PaymentsService {
     for (const other of enrolments) {
       if (other === existing || other.status !== 'pending_payment') continue
       const session = other.stripeCheckoutSessionId
-      if (session && (await this.closeReplacedSession(session, other.id)))
+      if (!session) continue
+      const closed = await this.expireReplaced(session)
+      if (closed?.paymentStatus === 'paid' && (await this.fulfilled(closed, other.id)))
         return { kind: 'enrolled', enrollmentId: other.id }
+      // Fulfilment knows a second payment only within one enrolment, and each version has its own.
+      // So nothing new is opened until Stripe says that this page is closed.
+      if (closed?.status !== 'expired')
+        throw errors.conflict(
+          'earlier_payment_open',
+          'We could not close the payment page you opened earlier. Try again in a moment.',
+        )
     }
 
     const { quote: q, promo, paymentSkipped } = await this.quoteFor(courseId, promoCode)
@@ -421,15 +430,20 @@ export class PaymentsService {
    * logged and ignored; fulfilment refunds a second payment if one gets through.
    */
   private async closeReplacedSession(sessionId: string, enrollmentId: string): Promise<boolean> {
-    const closed = await this.deps.payments.expireCheckoutSession(sessionId).catch((error) => {
+    const closed = await this.expireReplaced(sessionId)
+    if (closed?.paymentStatus !== 'paid') return false
+    return this.fulfilled(closed, enrollmentId)
+  }
+
+  /** Closes a session and answers it as it is then, or null when that failed, which is logged. */
+  private expireReplaced(sessionId: string): Promise<CheckoutSessionResult | null> {
+    return this.deps.payments.expireCheckoutSession(sessionId).catch((error) => {
       this.deps.log.warn('could not expire a replaced checkout session', {
         sessionId,
         error: error instanceof Error ? error.message : String(error),
       })
       return null
     })
-    if (closed?.paymentStatus !== 'paid') return false
-    return this.fulfilled(closed, enrollmentId)
   }
 
   /** Fulfils a paid session and says whether the enrolment is now active. */
