@@ -6,9 +6,10 @@ import type pg from 'pg'
  * same statements, so a missing grant fails the tests.
  *
  * The user can read and write every table except that it can never change or remove an attendance
- * row, and can erase a reading's coordinates but not alter them.
+ * row or an acceptance of terms (ADR 024), and can erase a reading's coordinates but not alter them.
  *
- * Only `attendance_events` and `attendance_event_locations` are restricted. Every other table is
+ * Only `attendance_events`, `attendance_event_locations` and `terms_acceptances` are restricted.
+ * Every other table is
  * an ordinary table for this user, covered by the default privileges below: so the class-sales
  * tables (`seat_refunds`, `class_cancellations`, `payout_runs`, `payouts`, `payout_adjustments`)
  * and a view the migrations recreate, such as `self_paced_enrollments`, need no grant here.
@@ -35,6 +36,7 @@ export function apiRoleGrantStatements(role: string): string[] {
     `grant usage on all sequences in schema public to ${role};`,
     `revoke update, delete, truncate on attendance_events from ${role};`,
     `revoke update, truncate on attendance_event_locations from ${role};`,
+    `revoke update, delete, truncate on terms_acceptances from ${role};`,
     `alter default privileges in schema public grant select, insert, update, delete on tables to ${role};`,
     `alter default privileges in schema public grant usage on sequences to ${role};`,
   ]

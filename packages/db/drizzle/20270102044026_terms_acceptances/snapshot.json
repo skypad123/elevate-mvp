@@ -1,0 +1,304 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "99a35cfa-953d-4398-b00e-f529dea6c3b3",
+  "prevIds": [
+    "cb13587d-f7a4-41ec-b26e-719cb1c6dab2"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "terms_acceptances"
+      ],
+      "writes": [
+        "s|tbl|public.terms_acceptances",
+        "n|tbl|public.terms_acceptances",
+        "e|tbl|public.terms_acceptances",
+        "n|rel|public.terms_acceptances",
+        "n|type|public.terms_acceptances",
+        "n|rel|public.terms_acceptances_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "terms_acceptances",
+        "terms_acceptances_profile_id_version_index"
+      ],
+      "writes": [
+        "s|idx|public.terms_acceptances_profile_id_version_index",
+        "n|idx|public.terms_acceptances_profile_id_version_index",
+        "e|idx|public.terms_acceptances_profile_id_version_index",
+        "n|rel|public.terms_acceptances_profile_id_version_index"
+      ],
+      "reads": [
+        "n|tbl|public.terms_acceptances",
+        "n|sch|public",
+        "n|col|public.terms_acceptances.profile_id",
+        "n|col|public.terms_acceptances.version"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "terms_acceptances"
+      ],
+      "writes": [
+        "s|fk|public.terms_acceptances.terms_acceptances_profile_id_profiles_id_fkey",
+        "n|fk|public.terms_acceptances.terms_acceptances_profile_id_profiles_id_fkey",
+        "e|fk|public.terms_acceptances.terms_acceptances_profile_id_profiles_id_fkey",
+        "n|con|public.terms_acceptances.terms_acceptances_profile_id_profiles_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.terms_acceptances",
+        "n|sch|public",
+        "n|tbl|public.profiles",
+        "n|sch|public",
+        "n|col|public.terms_acceptances.profile_id",
+        "n|col|public.profiles.id",
+        "e|uniqueness|public.profiles.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "terms_acceptances"
+      ],
+      "writes": [
+        "s|fk|public.terms_acceptances.terms_acceptances_user_id_users_id_fkey",
+        "n|fk|public.terms_acceptances.terms_acceptances_user_id_users_id_fkey",
+        "e|fk|public.terms_acceptances.terms_acceptances_user_id_users_id_fkey",
+        "n|con|public.terms_acceptances.terms_acceptances_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.terms_acceptances",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.terms_acceptances.user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "terms_acceptances",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "profile_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "version",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "locale",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "content_hash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "accepted_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "terms_acceptances_profile_id_version_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "profile_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "version",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "terms_acceptances_profile_id_profiles_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "profile_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "profiles",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "terms_acceptances_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "terms_acceptances",
+        "name": "terms_acceptances_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

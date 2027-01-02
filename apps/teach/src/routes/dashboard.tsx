@@ -33,7 +33,7 @@ export function StripeCard() {
   const [askPayee, setAskPayee] = useState(false)
   const status = stripe.data
   const canManage = can('stripe.links')
-  // Once the profile has accepted the held-payout terms, Elevate times its payouts, not Stripe.
+  // Once the profile has started selling classes, Elevate times its payouts, not Stripe.
   const classSales = useClassSales(profile?.classesEnabled ?? false)
   const held =
     classSales.data?.payoutMode === 'manual' || classSales.data?.payoutMode === 'switching'

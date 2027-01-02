@@ -75,9 +75,10 @@ export const profiles = snakeCase.table(
     reviewedAt: ts(),
     reviewedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     updatedAt: updatedAt(),
-    /** The owner's acceptance of the held-payout terms, which lets the profile sell classes. */
+    /** When the owner started selling classes, and who did. */
     classSalesAcceptedAt: ts(),
     classSalesAcceptedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    /** From the held-payout terms (ADR 024 replaced them). No longer written or read. */
     classSalesTermsVersion: text(),
   },
   (t) => [
@@ -203,4 +204,29 @@ export const profileInvitations = snakeCase.table(
       .where(sql`${t.status} = 'pending'`),
     index().on(t.profileId, t.createdAt),
   ],
+)
+
+/**
+ * Each acceptance of a set of terms by an organisation (ADR 024). Rows are only ever added: the
+ * API's database user can neither change nor delete one. Whether an organisation still has to
+ * accept is never stored: it has to when it has no row for the current version.
+ */
+export const termsAcceptances = snakeCase.table(
+  'terms_acceptances',
+  {
+    id: id(),
+    profileId: uuid()
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'restrict' }),
+    version: text().notNull(),
+    /**
+     * Who accepted, in which language, and the hash of the text shown. Null only on the rows
+     * copied from the held-payout acceptances, which did not record them.
+     */
+    userId: uuid().references(() => users.id, { onDelete: 'restrict' }),
+    locale: text(),
+    contentHash: text(),
+    acceptedAt: ts().notNull(),
+  },
+  (t) => [uniqueIndex().on(t.profileId, t.version)],
 )

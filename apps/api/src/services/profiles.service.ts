@@ -28,6 +28,7 @@ import { LegalEntitiesService, legalEntityView } from './legal-entities.service'
 import { MediaService } from './media.service'
 import { MembersService } from './members.service'
 import { PlansService } from './plans.service'
+import { TermsService } from './terms.service'
 
 type ProfileRow = typeof s.profiles.$inferSelect
 type PayoutAccountRow = typeof s.payoutAccounts.$inferSelect
@@ -134,6 +135,7 @@ export class ProfilesService {
   private readonly entities: LegalEntitiesService
   private readonly members: MembersService
   private readonly plans: PlansService
+  private readonly terms: TermsService
   constructor(private readonly deps: Deps) {
     this.media = new MediaService(deps)
     this.courses = new CoursesService(deps)
@@ -141,6 +143,7 @@ export class ProfilesService {
     this.entities = new LegalEntitiesService(deps)
     this.members = new MembersService(deps)
     this.plans = new PlansService(deps)
+    this.terms = new TermsService(deps)
   }
 
   private async load(profileId: string): Promise<ProfileWithRelations> {
@@ -198,6 +201,7 @@ export class ProfilesService {
       actingAsStaff,
       classesEnabled: this.deps.env.CLASSES,
       openedAt: openedAt(profile)?.toISOString() ?? null,
+      terms: await this.terms.status(profile.id),
     }
   }
 
@@ -218,6 +222,7 @@ export class ProfilesService {
    */
   async open(user: SessionUser, input: OpenOrganisation): Promise<ProfileView> {
     const { db, env } = this.deps
+    this.terms.assertCurrent(input.termsVersion)
     const values = await this.openValues(input, null)
     const profileId = await db.transaction(async (tx) => {
       const [saved] = await tx
@@ -230,6 +235,7 @@ export class ProfilesService {
         .returning()
       if (!saved) throw new Error('failed to save the profile')
       await this.plans.start(tx, saved.id)
+      await this.terms.record(tx, saved.id, user.id, input)
       return saved.id
     })
     return this.opened(user, profileId)
@@ -251,10 +257,12 @@ export class ProfilesService {
     if (profile.status === 'approved') {
       throw errors.conflict('already_open', 'This organisation is already open')
     }
-    await this.deps.db
-      .update(s.profiles)
-      .set(await this.openValues(input, profile))
-      .where(eq(s.profiles.id, profile.id))
+    this.terms.assertCurrent(input.termsVersion)
+    const values = await this.openValues(input, profile)
+    await this.deps.db.transaction(async (tx) => {
+      await tx.update(s.profiles).set(values).where(eq(s.profiles.id, profile.id))
+      await this.terms.record(tx, profile.id, user.id, input)
+    })
     return this.opened(user, profile.id)
   }
 

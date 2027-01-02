@@ -15,6 +15,7 @@ import { extensionFor, isPublicKey } from '../providers/storage'
 import { patchForVideoEvent, type VideoWebhookEvent, videoEventRef } from '../providers/video'
 import { loadActor } from './auth.service'
 import { PlansService } from './plans.service'
+import { TermsService } from './terms.service'
 
 type MediaAssetRow = typeof s.mediaAssets.$inferSelect
 
@@ -44,6 +45,7 @@ export class MediaService {
       const actor = await loadActor(this.deps, user, profileId)
       if (!actor) throw errors.notFound('Organisation')
       if (!can(actor, 'media.upload')) throw errors.forbidden()
+      await new TermsService(this.deps).assertAccepted(profileId)
       await new PlansService(this.deps).assertStorage(profileId, input.sizeBytes)
     }
     const id = randomUUID()

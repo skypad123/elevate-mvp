@@ -48,6 +48,7 @@ import { supportRecoveryEn } from './areas/supportRecovery.en'
 import { supportStaffEn } from './areas/supportStaff.en'
 import { teachSettingsEn } from './areas/teachSettings.en'
 import { teachShellEn } from './areas/teachShell.en'
+import { termsEn } from './areas/terms.en'
 import { uiEn } from './areas/ui.en'
 import { userSettingsEn } from './areas/userSettings.en'
 
@@ -59,6 +60,7 @@ export const enAreas: readonly Readonly<Record<string, string>>[] = [
   uiEn,
   teachShellEn,
   teachSettingsEn,
+  termsEn,
   userSettingsEn,
   paymentsEn,
   membersEn,
@@ -95,6 +97,7 @@ export const en = {
   ...uiEn,
   ...teachShellEn,
   ...teachSettingsEn,
+  ...termsEn,
   ...userSettingsEn,
   ...paymentsEn,
   ...membersEn,

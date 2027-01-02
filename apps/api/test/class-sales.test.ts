@@ -1,4 +1,4 @@
-import { CLASS_SALES_TERMS_VERSION, SWITCHING_STALE_MS } from '@elevate/core'
+import { SWITCHING_STALE_MS } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -71,8 +71,8 @@ async function notOnSale(classId: string) {
   return res.body.error.details.reason as string
 }
 
-describe('opting in', () => {
-  it('records the acceptance, switches the account to manual payouts and writes both opening amounts', async () => {
+describe('starting to sell classes', () => {
+  it('records who started, switches the account to manual payouts and writes both opening amounts', async () => {
     const f = await seller()
     // money earned before opting in: some available, some pending
     const money = t.payments.moneyOf(f.stripeAccountId)
@@ -83,19 +83,16 @@ describe('opting in', () => {
       payoutMode: 'automatic',
       payable: true,
       acceptedAt: null,
-      currentTermsVersion: CLASS_SALES_TERMS_VERSION,
     })
     expect(await notOnSale(f.classId)).toBe('profile_not_opted_in')
 
-    const res = await t.api('POST', `${f.base}/accept`, {
+    const res = await t.api('POST', `${f.base}/start`, {
       token,
-      body: { termsVersion: CLASS_SALES_TERMS_VERSION },
     })
     expect(res.status).toBe(200)
     expect(res.body.classSales).toMatchObject({
       payoutMode: 'manual',
       acceptedAt: t.now().toISOString(),
-      termsVersion: CLASS_SALES_TERMS_VERSION,
       leaveOn: null,
     })
     expect(money.payoutMode).toBe('manual')
@@ -103,7 +100,6 @@ describe('opting in', () => {
     const profile = await t.db.query.profiles.findFirst({ where: { id: f.profileId } })
     expect(profile).toMatchObject({
       classSalesAcceptedBy: owner.id,
-      classSalesTermsVersion: CLASS_SALES_TERMS_VERSION,
     })
     expect((await account(f.payoutAccountId))?.manualSince?.toISOString()).toBe(
       t.now().toISOString(),
@@ -131,10 +127,9 @@ describe('opting in', () => {
     await t.addMember(f.profileId, `sales-writer-${n}@example.com`, 'writer')
     for (const email of [`sales-manager-${n}@example.com`, `sales-writer-${n}@example.com`]) {
       const token = await teach(email)
-      for (const path of [`${f.base}/accept`, `${f.base}/leave`]) {
+      for (const path of [`${f.base}/start`, `${f.base}/leave`]) {
         const res = await t.api('POST', path, {
           token,
-          body: { termsVersion: CLASS_SALES_TERMS_VERSION },
         })
         expect(res.status, `${email} ${path}`).toBe(403)
       }
@@ -144,18 +139,10 @@ describe('opting in', () => {
     expect((await account(f.payoutAccountId))?.payoutMode).toBe('automatic')
   })
 
-  it('refuses a second opt-in, old terms, an account that cannot be paid, and an old sign-in', async () => {
+  it('refuses a second start, an account that cannot be paid, and an old sign-in', async () => {
     const f = await seller()
     const token = await teach(f.owner)
-    const accept = (termsVersion = CLASS_SALES_TERMS_VERSION) =>
-      t.api('POST', `${f.base}/accept`, { token, body: { termsVersion } })
-
-    const old = await accept('2025-01')
-    expect(old.status).toBe(422)
-    expect(old.body.error).toMatchObject({
-      code: 'terms_version',
-      details: { current: CLASS_SALES_TERMS_VERSION },
-    })
+    const accept = () => t.api('POST', `${f.base}/start`, { token })
 
     await t.db
       .update(s.payoutAccounts)
@@ -185,9 +172,8 @@ describe('opting in', () => {
     const g = await seller()
     const stale = await teach(g.owner)
     t.advanceClock(25 * 60 * MINUTE)
-    const reauth = await t.api('POST', `${g.base}/accept`, {
+    const reauth = await t.api('POST', `${g.base}/start`, {
       token: stale,
-      body: { termsVersion: CLASS_SALES_TERMS_VERSION },
     })
     expect(reauth.status).toBe(401)
     expect(reauth.body.error.code).toBe('reauth_required')
@@ -198,9 +184,8 @@ describe('opting in', () => {
     const f = await seller()
     const token = await teach(f.owner)
     t.payments.failNext('setManualPayouts', 'retryable')
-    const res = await t.api('POST', `${f.base}/accept`, {
+    const res = await t.api('POST', `${f.base}/start`, {
       token,
-      body: { termsVersion: CLASS_SALES_TERMS_VERSION },
     })
     // the acceptance is recorded; the Stripe steps are left for the job
     expect(res.status).toBe(200)
@@ -208,9 +193,8 @@ describe('opting in', () => {
     expect(t.payments.moneyOf(f.stripeAccountId).payoutMode).toBe('automatic')
     expect(await notOnSale(f.classId)).toBe('profile_not_opted_in')
     // a second request does not start it again
-    const again = await t.api('POST', `${f.base}/accept`, {
+    const again = await t.api('POST', `${f.base}/start`, {
       token,
-      body: { termsVersion: CLASS_SALES_TERMS_VERSION },
     })
     expect(again.body.error.code).toBe('already_opted_in')
 
@@ -314,9 +298,8 @@ describe('leaving', () => {
     expect(await sales.finishLeaving(after)).toBe(0)
 
     // the profile can opt in again
-    const back = await t.api('POST', `${f.base}/accept`, {
+    const back = await t.api('POST', `${f.base}/start`, {
       token,
-      body: { termsVersion: CLASS_SALES_TERMS_VERSION },
     })
     expect(back.status).toBe(200)
     expect(back.body.classSales).toMatchObject({ payoutMode: 'manual', leaveOn: null })

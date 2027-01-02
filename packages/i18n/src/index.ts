@@ -50,3 +50,5 @@ export function missingKeys(locale: Locale): MessageKey[] {
   const catalog = catalogs[locale]
   return (Object.keys(en) as MessageKey[]).filter((key) => !(key in catalog))
 }
+
+export * from './terms'

@@ -1,7 +1,7 @@
-import { type Actor, type Capability, CLASS_SALES_TERMS_VERSION, can } from '@elevate/core'
+import { type Actor, type Capability, can } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestApp, type TestApp } from './helpers/test-app'
+import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
 /**
  * Every route under `/teach/profiles/:profileId`, with the capability it needs. This is the route
@@ -97,11 +97,20 @@ const ROUTES: Route[] = [
     capability: 'owner',
     path: () => '/apply',
     body: () => ({
+      ...TERMS,
       displayName: 'Reopened',
       headline: 'A headline that is long enough',
       bio: 'A biography that is comfortably longer than the fifty characters the form asks for.',
       siteSlug: 'taken-by-another',
     }),
+  },
+  {
+    // Already accepted, so nothing changes. As `apply`: only the owner may.
+    method: 'POST',
+    pattern: 'terms/accept',
+    capability: 'owner',
+    path: () => '/terms/accept',
+    body: () => TERMS,
   },
   {
     method: 'GET',
@@ -141,12 +150,11 @@ const ROUTES: Route[] = [
     path: () => '/class-sales',
   },
   {
-    // The owner opts in on the first call; later calls answer 409 already_opted_in.
+    // The owner starts on the first call; later calls answer 409 already_opted_in.
     method: 'POST',
-    pattern: 'class-sales/accept',
+    pattern: 'class-sales/start',
     capability: 'stripe.links',
-    path: () => '/class-sales/accept',
-    body: () => ({ termsVersion: CLASS_SALES_TERMS_VERSION }),
+    path: () => '/class-sales/start',
   },
   {
     // The owner gives notice on the first call; later calls answer 409 not_opted_in.
@@ -835,7 +843,7 @@ const MEMBER_ROUTES = [
 const STRIPE_LINKS = [
   'POST stripe/onboarding-link',
   'POST stripe/login-link',
-  'POST class-sales/accept',
+  'POST class-sales/start',
   'POST class-sales/leave',
 ]
 const PUBLISHING = [
@@ -923,6 +931,7 @@ describe('the role table, route by route', () => {
           ...STRIPE_LINKS,
           ...PLAN_CHOICE,
           'PUT apply',
+          'POST terms/accept',
           'POST invitations/:id/confirm',
           'PATCH members/:userId',
           ...INSTRUCTOR_ROUTES,
@@ -937,6 +946,7 @@ describe('the role table, route by route', () => {
         [
           'PATCH profile',
           'PUT apply',
+          'POST terms/accept',
           ...STRIPE_LINKS,
           ...PLAN_READ,
           ...PLAN_CHOICE,
@@ -957,6 +967,7 @@ describe('the role table, route by route', () => {
       expect(refused).toEqual(
         [
           'PUT apply',
+          'POST terms/accept',
           ...STRIPE_LINKS,
           ...PLAN_CHOICE,
           ...FILE_DELETE,
@@ -973,6 +984,28 @@ describe('the role table, route by route', () => {
     })
   }
 
+  // ADR 024: until the owner accepts, only what is needed to accept, or to stop selling, answers.
+  it('refuses every other route of an organisation whose owner has not accepted the terms', async () => {
+    const token = await signIn('unaccepted@example.com')
+    const second = await t.createProfile('unaccepted@example.com', { terms: false })
+    const f = await fixture(second.profile.id, 'draft')
+    const leftOpen: string[] = []
+    for (const route of ROUTES) {
+      if (route.pattern === 'terms/accept') continue
+      const res = await t.api(
+        route.method,
+        `/api/teach/profiles/${second.profile.id}${route.path(f)}`,
+        { token, body: route.body?.(f) },
+      )
+      // The instructor routes refuse an owner before the terms are looked at.
+      if (res.body?.error?.code !== 'terms_required' && res.status !== 403)
+        leftOpen.push(label(route))
+    }
+    expect(leftOpen.sort()).toEqual(
+      ['GET profile', 'PUT apply', 'GET class-sales', 'POST class-sales/leave'].sort(),
+    )
+  })
+
   it('lets the owner of a closed profile read and edit the profile, and nothing else', async () => {
     const actor: Actor = { role: 'owner', profileStatus: 'rejected' }
     // The course is written to the database so each route has a real ID to refuse.
@@ -985,6 +1018,7 @@ describe('the role table, route by route', () => {
         'GET profile',
         'PATCH profile',
         'PUT apply',
+        'POST terms/accept',
         'GET stripe/status',
         'GET class-sales',
         'GET courses',

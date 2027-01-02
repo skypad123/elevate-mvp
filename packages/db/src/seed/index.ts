@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto'
 import {
   CLASS_TIME_ZONE,
   instantToZoned,
+  ORGANISATION_TERMS_HASHES,
+  ORGANISATION_TERMS_VERSION,
   quizDefinitionSchema,
   suggestSiteSlug,
   withSuffix,
@@ -109,6 +111,21 @@ async function startPlan(db: AnyDb, profileId: string) {
   await db.insert(s.subscriptions).values({ profileId, planId: plan.id }).onConflictDoNothing()
 }
 
+/** The demo owners have accepted the current organisation terms (ADR 024). */
+async function acceptTerms(db: AnyDb, profileId: string, userId: string) {
+  await db
+    .insert(s.termsAcceptances)
+    .values({
+      profileId,
+      userId,
+      version: ORGANISATION_TERMS_VERSION,
+      locale: 'en',
+      contentHash: ORGANISATION_TERMS_HASHES[ORGANISATION_TERMS_VERSION].en,
+      acceptedAt: new Date(),
+    })
+    .onConflictDoNothing()
+}
+
 /** The teacher's user and their open organisation. Re-seeding refreshes its text. */
 async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
   const user = await upsertUser(db, t.email, t.name)
@@ -123,6 +140,7 @@ async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
   })
   if (existing) {
     await db.update(s.profiles).set(details).where(eq(s.profiles.id, existing.id))
+    await acceptTerms(db, existing.id, user.id)
     return { userId: user.id, profileId: existing.id }
   }
   const [profile] = await db
@@ -137,6 +155,7 @@ async function upsertTeacher(db: AnyDb, t: SeedTeacher) {
     .returning()
   if (!profile) throw new Error(`failed to create an organisation for ${t.email}`)
   await startPlan(db, profile.id)
+  await acceptTerms(db, profile.id, user.id)
   return { userId: user.id, profileId: profile.id }
 }
 
@@ -195,6 +214,7 @@ async function upsertDemoCompany(db: AnyDb): Promise<string> {
     profile = created
     await startPlan(db, profile.id)
   }
+  await acceptTerms(db, profile.id, owner.id)
   await db
     .insert(s.profileMemberships)
     .values({ profileId: profile.id, userId: manager.id, role: 'manager', addedBy: owner.id })

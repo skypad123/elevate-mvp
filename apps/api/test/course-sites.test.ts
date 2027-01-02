@@ -3,7 +3,7 @@ import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app'
-import { createTestApp, type TestApp } from './helpers/test-app'
+import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
 /**
  * One teacher's site shows nothing of another's (ADR 016). Fern and Omar each have a site, a
@@ -367,6 +367,7 @@ describe('which origins may call the API in production', () => {
 
 describe('choosing an address', () => {
   const application = {
+    ...TERMS,
     displayName: 'Nora Lim',
     headline: 'Watercolour for people who cannot draw',
     bio: 'Nora has painted for twenty years and taught beginners for ten of them, in small groups.',

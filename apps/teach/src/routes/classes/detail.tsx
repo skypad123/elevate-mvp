@@ -84,7 +84,7 @@ const NOT_ON_SALE: Record<NotOnSaleReason, string> = {
   too_far_ahead:
     'Its last block ends more than 75 days from now. It goes on sale once it ends within 75 days.',
   profile_not_opted_in:
-    'This organisation does not sell classes yet. The owner can accept the held-payout terms in Settings.',
+    'This organisation does not sell classes yet. The owner can start selling classes in Settings.',
   profile_leaving: 'This organisation has stopped selling classes.',
   account_not_payable:
     'The organisation’s Stripe account cannot take payments. The owner can finish it from Settings.',
