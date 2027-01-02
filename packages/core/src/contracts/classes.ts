@@ -137,7 +137,17 @@ const classFields = {
 export const createClassSchema = z.object({
   ...classFields,
   courseIds: classCourseIdsSchema.default([]),
-  blocks: z.array(classBlockInputSchema).min(1).max(MAX_BLOCKS),
+  /** The template it starts from (ADR 028): the material of each session named below is copied. */
+  templateId: uuidSchema.optional(),
+  blocks: z
+    .array(
+      classBlockInputSchema.and(
+        /** The template's session that this one is, whose lessons and files it takes. */
+        z.object({ templateSessionId: uuidSchema.optional() }),
+      ),
+    )
+    .min(1)
+    .max(MAX_BLOCKS),
 })
 export type CreateClass = z.input<typeof createClassSchema>
 

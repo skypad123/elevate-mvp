@@ -125,7 +125,8 @@ export async function openDraft(
 /**
  * The next major version of a published course (ADR 023): a course record of its own, with a full
  * copy of what is published. The files are the same ones. The hover-preview clip, the classes and
- * the learners stay with the version they belong to.
+ * the learners stay with the version they belong to. Each lesson remembers the one it was copied
+ * from, so that class templates can follow the course when this version is published (ADR 028).
  */
 export async function copyAsMajorVersion(
   tx: DraftTx,
@@ -164,6 +165,7 @@ export async function copyAsMajorVersion(
         ...fresh,
         id: lessonCopy.get(l.id) as string,
         courseId: next.id,
+        originId: l.id,
       })),
     )
   if (artefacts.length)

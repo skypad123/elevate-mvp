@@ -174,12 +174,39 @@ async function firstBytes(body: ReadableStream<Uint8Array>, count: number): Prom
   return held
 }
 
+/**
+ * One of the profile's own files, uploaded whole and really a PDF: what a class or a class template
+ * can be given. Everything else is refused.
+ */
+export async function readyPdf(deps: Deps, profileId: string, assetId: string) {
+  const { storage } = deps
+  const asset = await new MediaService(deps).getProfileAsset(profileId, assetId, {
+    ready: true,
+    kind: 'document',
+  })
+  if (!asset.storageKey) throw assetNotReady()
+  const head = await storage.head(asset.storageKey)
+  if (!head) throw assetNotReady()
+  if (head.size > MAX_UPLOAD_BYTES.document) {
+    throw errors.unprocessable('file_too_large', 'That file is larger than 25 MB.')
+  }
+  // `StorageProvider.get` has no range read: read the first bytes, then stop the download.
+  const object = await storage.get(asset.storageKey)
+  if (!object) throw assetNotReady()
+  const marker = await firstBytes(object.body, PDF_MARKER.length)
+  if (
+    marker.length !== PDF_MARKER.length ||
+    PDF_MARKER.some((byte, index) => marker[index] !== byte)
+  ) {
+    throw errors.unprocessable('not_a_pdf', 'That file is not a PDF.')
+  }
+  return asset
+}
+
 export class ClassPlanService {
   private readonly classes: ClassesService
-  private readonly media: MediaService
   constructor(private readonly deps: Deps) {
     this.classes = new ClassesService(deps)
-    this.media = new MediaService(deps)
   }
 
   /** `GET .../plan`: every set with its lessons and files, the unplanned lessons and the counts. */
@@ -357,28 +384,7 @@ export class ClassPlanService {
    */
   async addFile(actor: ProfileActor, classId: string, input: AddClassFile): Promise<ClassPlanView> {
     const loaded = await this.classes.load(actor, classId)
-    const { storage } = this.deps
-    const asset = await this.media.getProfileAsset(actor.profileId, input.mediaAssetId, {
-      ready: true,
-      kind: 'document',
-    })
-    if (!asset.storageKey) throw assetNotReady()
-    const head = await storage.head(asset.storageKey)
-    if (!head) throw assetNotReady()
-    if (head.size > MAX_UPLOAD_BYTES.document) {
-      throw errors.unprocessable('file_too_large', 'That file is larger than 25 MB.')
-    }
-    // `StorageProvider.get` has no range read: read the first bytes, then stop the download.
-    const object = await storage.get(asset.storageKey)
-    if (!object) throw assetNotReady()
-    const marker = await firstBytes(object.body, PDF_MARKER.length)
-    if (
-      marker.length !== PDF_MARKER.length ||
-      PDF_MARKER.some((byte, index) => marker[index] !== byte)
-    ) {
-      throw errors.unprocessable('not_a_pdf', 'That file is not a PDF.')
-    }
-
+    const asset = await readyPdf(this.deps, actor.profileId, input.mediaAssetId)
     const now = this.deps.now()
     await this.deps.db.transaction(async (t) => {
       const tx = t as unknown as Tx
@@ -614,6 +620,34 @@ export class ClassPlanService {
   /** What is in the class: its planned lessons, in all and of each linked course, and its files. */
   async counts(tx: Tx, classId: string): Promise<PlanCounts> {
     return (await planCounts(tx, [classId])).get(classId) as PlanCounts
+  }
+
+  /**
+   * Puts a template's lessons and files on a class that was just made from it, with each session's
+   * ID in place of the template's (ADR 028). The files are shared: no second copy is stored.
+   */
+  async copyMaterial(
+    tx: Tx,
+    classId: string,
+    material: {
+      lessons: readonly { lessonId: string; blockId: string | null }[]
+      files: readonly {
+        mediaAssetId: string
+        title: string
+        position: number
+        blockId: string | null
+      }[]
+    },
+    createdBy: string,
+  ): Promise<void> {
+    const now = this.deps.now()
+    const made = { classId, createdBy, createdAt: now, updatedAt: now }
+    if (material.lessons.length)
+      await tx
+        .insert(s.classPlanLessons)
+        .values(material.lessons.map((lesson) => ({ ...lesson, ...made })))
+    if (material.files.length)
+      await tx.insert(s.classFiles).values(material.files.map((file) => ({ ...file, ...made })))
   }
 
   /** Takes the lessons of courses that are being unlinked out of the class. Its files stay. */

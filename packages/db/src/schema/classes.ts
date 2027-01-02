@@ -13,6 +13,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import { users } from './auth'
+import { classTemplates } from './class-templates'
 import { createdAt, id, ts, updatedAt } from './columns'
 import { enrollments } from './commerce'
 import { courses } from './courses'
@@ -69,6 +70,8 @@ export const classes = snakeCase.table(
      */
     onHoldAt: ts(),
     onHoldBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    /** The template it was started from, for the template's list. Nothing else reads it (ADR 028). */
+    templateId: uuid().references(() => classTemplates.id, { onDelete: 'set null' }),
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -91,6 +94,7 @@ export const classes = snakeCase.table(
   },
   (t) => [
     index().on(t.profileId, t.status),
+    index().on(t.templateId),
     check('classes_price_cents_non_negative', sql`${t.priceCents} >= 0`),
   ],
 )

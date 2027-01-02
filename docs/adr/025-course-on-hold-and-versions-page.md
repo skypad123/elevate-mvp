@@ -19,7 +19,8 @@ were on the last tab.
   (draft, live or on hold to archived) and restore (archived to on hold, or to draft when it was never
   published). `CoursesService` makes them, each needs `course.publish` and each is in the audit log.
 - **A course on hold is off its course site**, as one off sale was: not listed, 404 for a visitor, not
-  sold, and still open to its learners. Scheduled classes go ahead and sell no more seats.
+  sold, and still open to its learners. Scheduled classes go ahead, and
+  since [ADR 027](027-standalone-classes.md) they go on selling.
 - **On hold is for a pause, archived is for a course no longer offered.** To learners they are the same.
   To the organisation an archived course is out of its list and cannot be edited, and its preview
   clip is deleted.

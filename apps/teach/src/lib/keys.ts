@@ -28,6 +28,15 @@ export const courseKeys = {
     ['teach', profileId, 'course', courseId, 'changes'] as const,
 }
 
+/** Class templates. A template's plan is under its own key, and both go with `all`. */
+export const templateKeys = {
+  all: (profileId: string) => ['teach', profileId, 'class-templates'] as const,
+  list: (profileId: string) => ['teach', profileId, 'class-templates', 'list'] as const,
+  detail: (profileId: string, id: string) => ['teach', profileId, 'class-templates', id] as const,
+  plan: (profileId: string, id: string) =>
+    ['teach', profileId, 'class-templates', id, 'plan'] as const,
+}
+
 /** Scheduled classes. Everything under one class starts with `detail`, so it can go at once. */
 export const classKeys = {
   list: (profileId: string) => ['teach', profileId, 'classes'] as const,

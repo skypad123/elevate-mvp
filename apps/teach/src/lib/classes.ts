@@ -28,7 +28,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { api } from './api'
 import { refusalText } from './class-plan'
-import { classKeys, teachKeys } from './keys'
+import { classKeys, teachKeys, templateKeys } from './keys'
 import { useCurrentProfile } from './profile'
 
 export { classKeys }
@@ -42,7 +42,7 @@ export const ROSTER_POLL_MS = 3_000
 export const CODES_POLL_MS = 20_000
 
 /** A refusal from the API is an answer, not a blip: asking again would only delay showing it. */
-const retryUnlessRefused = (count: number, error: unknown) =>
+export const retryUnlessRefused = (count: number, error: unknown) =>
   !(error instanceof ApiError) && count < 2
 
 /**
@@ -240,11 +240,16 @@ export function useClassActions() {
     }
     const onFile = (id: string, fileId: string) => ({ profileId, id, fileId })
     return {
-      create: async (input: CreateClass) =>
-        storeClass(
+      create: async (input: CreateClass) => {
+        const detail = storeClass(
           (await unwrap(await scoped.classes.$post({ param: { profileId }, json: input })))
             .class as ClassDetail,
-        ),
+        )
+        // A template says which classes were made from it.
+        if (input.templateId)
+          void queryClient.invalidateQueries({ queryKey: templateKeys.all(profileId) })
+        return detail
+      },
       update: async (id: string, patch: UpdateClass) => {
         const detail = storeClass(
           (await unwrap(await scoped.classes[':id'].$patch({ param: on(id), json: patch })))

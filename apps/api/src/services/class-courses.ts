@@ -47,11 +47,16 @@ export async function linkedCourses(
 }
 
 /** The same as Teach and Support read them, with the version named where a course has several. */
-export async function courseRefs(
+export const courseRefs = async (
   db: Deps['db'],
   classIds: readonly string[],
+): Promise<Map<string, ClassCourseRef[]>> => asRefs(db, await linkedCourses(db, classIds))
+
+/** Names the version of each linked course that has several; the links are of classes or templates. */
+export async function asRefs(
+  db: Deps['db'],
+  linked: ReadonlyMap<string, LinkedCourse[]>,
 ): Promise<Map<string, ClassCourseRef[]>> {
-  const linked = await linkedCourses(db, classIds)
   const several = await groupsWithVersions(
     db,
     [...linked.values()].flat().map((course) => course.versionGroupId),

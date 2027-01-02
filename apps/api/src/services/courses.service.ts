@@ -36,6 +36,7 @@ import { isPayable } from '../lib/payout'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit, trackEvent } from './audit.service'
 import { recordPlannedLessonDeleted } from './class-plan.service'
+import { followToVersion } from './class-templates.service'
 import {
   applyDraft,
   changesNothing,
@@ -769,6 +770,16 @@ export class CoursesService {
           'has_classes',
           'A class is linked to this course, so it cannot be deleted. Unlink it there first.',
         )
+      const [planned] = await tx
+        .select({ templateId: s.classTemplateCourses.templateId })
+        .from(s.classTemplateCourses)
+        .where(eq(s.classTemplateCourses.courseId, courseId))
+        .limit(1)
+      if (planned)
+        throw errors.conflict(
+          'has_class_templates',
+          'A class template is linked to this course, so it cannot be deleted. Unlink it there first.',
+        )
       await tx.delete(s.courses).where(eq(s.courses.id, courseId))
     })
   }
@@ -1006,6 +1017,8 @@ export class CoursesService {
           publishedAt: course.publishedAt ?? now,
         })
         .where(eq(s.courses.id, courseId))
+      // No new class can be linked to the version before, so the templates go on with this one.
+      if (before) await followToVersion(tx as unknown as Tx, before, courseId, now)
       await tx.insert(s.courseReleases).values({
         courseId,
         major: course.major,

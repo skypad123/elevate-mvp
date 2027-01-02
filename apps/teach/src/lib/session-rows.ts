@@ -27,6 +27,8 @@ export type SessionRow = {
   date: string
   startTime: string
   endTime: string
+  /** The session of a class template that the row was planned as (ADR 028). */
+  templateSessionId?: string
   /** What is in it, in a few words; left out where there is nothing to say yet. */
   material?: string
   /** It has a check-in or a manual mark, so its times can no longer change. */
@@ -71,9 +73,12 @@ export function rowsOf(blocks: readonly ClassSessionView[], timeZone: string): S
 }
 
 /** What the API takes: kept sessions with their id, and no date for one that has none. */
-export function blocksOf(rows: readonly SessionRow[]): (ClassBlockInput & { id?: string })[] {
+export function blocksOf(
+  rows: readonly SessionRow[],
+): (ClassBlockInput & { id?: string; templateSessionId?: string })[] {
   return rows.map((row) => ({
     ...(row.id ? { id: row.id } : {}),
+    ...(row.templateSessionId ? { templateSessionId: row.templateSessionId } : {}),
     name: row.name.trim(),
     ...(row.minutes !== null ? { durationMinutes: row.minutes } : {}),
     ...(isDated(row) ? { date: row.date, startTime: row.startTime, endTime: row.endTime } : {}),

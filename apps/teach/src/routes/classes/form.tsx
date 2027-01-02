@@ -1,12 +1,15 @@
 import {
   CLASS_TIME_ZONE,
   type ClassDetail,
+  type ClassPlanView,
+  type ClassTemplateDetail,
   classEnded,
   MAX_REMOVAL_REASON,
   type UpdateClass,
 } from '@elevate/core'
 import {
   Button,
+  cn,
   Dialog,
   EmptyState,
   FieldGrid,
@@ -32,9 +35,11 @@ import {
   PlaceFields,
   SitePreview,
 } from '../../components/class-fields'
+import { FromTemplate } from '../../components/class-templates'
 import { LinkCoursesDialog } from '../../components/link-courses'
 import { DatedSoFar, SessionRows } from '../../components/session-rows'
 import { materialLine, REFUSAL_TEXT, removedBlocks, sessionLabel } from '../../lib/class-plan'
+import { useTemplate, useTemplatePlan, useTemplates } from '../../lib/class-templates'
 import {
   classRefusal,
   formatBlockSpan,
@@ -59,13 +64,21 @@ import {
   type SessionRow,
   timesKey,
 } from '../../lib/session-rows'
+import { plannedLine, rowsFrom, takenAlong } from '../../lib/template-plan'
 
-/** `classes/new` and `classes/:id/edit`. Only the owner and managers set up a class. */
+/**
+ * `classes/new` and `classes/:id/edit`. Only the owner and managers set up a class. A new one starts
+ * blank, or from the template in `?template=` (ADR 028).
+ */
 export function ClassFormPage() {
   const { id = '' } = useParams()
   const { can, path, profile } = useCurrentProfile()
   const existing = useClass(id)
   const plan = usePlan(id)
+  const [params] = useSearchParams()
+  const templateId = id ? '' : (params.get('template') ?? '')
+  const template = useTemplate(templateId)
+  const templatePlan = useTemplatePlan(templateId)
 
   if (!can('class.manage'))
     return (
@@ -86,10 +99,38 @@ export function ClassFormPage() {
   const failed = existing.error ?? plan.error
   if (id && failed)
     return <EmptyState tone="danger" title="Could not load the class" body={errorMessage(failed)} />
+  const noTemplate = template.error ?? templatePlan.error
+  if (templateId && noTemplate)
+    return (
+      <EmptyState
+        tone="danger"
+        title="Could not load the template"
+        body={errorMessage(noTemplate)}
+        action={
+          <Button asChild variant="secondary">
+            <Link to={path('/classes/new')}>Start with a blank class</Link>
+          </Button>
+        }
+      />
+    )
   // Until the organisation has loaded there is no owner to start with as the instructor.
-  if (!profile || (id && !(existing.data && plan.data)))
+  if (
+    !profile ||
+    (id && !(existing.data && plan.data)) ||
+    (templateId && !(template.data && templatePlan.data))
+  )
     return <Skeleton className="h-96 w-full rounded-card" />
-  if (!existing.data || !plan.data) return <ClassForm initial={null} start={[newRow()]} />
+  if (template.data && templatePlan.data)
+    return (
+      <ClassForm
+        key={templateId}
+        initial={null}
+        start={rowsFrom(template.data.sessions)}
+        from={{ template: template.data, plan: templatePlan.data }}
+      />
+    )
+  if (!existing.data || !plan.data)
+    return <ClassForm key="blank" initial={null} start={[newRow()]} />
   const material = new Map(
     plan.data.sets.map((s) => [s.blockId, materialLine(s.lessons.length, s.files.length)]),
   )
@@ -114,7 +155,16 @@ function detailsOf(error: unknown): Record<string, unknown> {
 const people = (n: number, one: string, many: string) =>
   n === 1 ? `1 person ${one}` : `${n} people ${many}`
 
-function ClassForm({ initial, start }: { initial: ClassDetail | null; start: SessionRow[] }) {
+function ClassForm({
+  initial,
+  start,
+  from,
+}: {
+  initial: ClassDetail | null
+  start: SessionRow[]
+  /** The template that a new class starts from. */
+  from?: { template: ClassTemplateDetail; plan: ClassPlanView }
+}) {
   const { path, profile, can } = useCurrentProfile()
   const navigate = useNavigate()
   const { toast } = useToast()
@@ -125,17 +175,23 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
   const [params] = useSearchParams()
   const formRef = useRef<HTMLFormElement>(null)
 
+  const [template] = useState(from?.template)
   const timeZone = initial?.timeZone ?? CLASS_TIME_ZONE
   const published = initial?.status === 'published'
   const before = useMemo(
-    () => fieldsOf(initial, profile?.owner.id ?? ''),
-    [initial, profile?.owner.id],
+    () => fieldsOf(initial ?? template ?? null, profile?.owner.id ?? ''),
+    [initial, template, profile?.owner.id],
   )
-  // The form keeps the sessions it opened with: the class is read again behind it.
+  // The form keeps what it opened with: the class, or its template, is read again behind it.
   const [startRows] = useState(start)
   const [fields, setFields] = useState<ClassFields>(before)
   const [rows, setRows] = useState<SessionRow[]>(startRows)
-  const [courseIds, setCourseIds] = useState<string[]>(() => params.getAll('course'))
+  const [courseIds, setCourseIds] = useState<string[]>(
+    () =>
+      // No new class can be linked to a course that is archived.
+      template?.courses.filter((c) => c.status !== 'archived').map((c) => c.id) ??
+      params.getAll('course'),
+  )
   const [linking, setLinking] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   /** What the API said of a row as it was sent. */
@@ -154,13 +210,26 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
   const part = { fields, change, errors }
 
   const owner = profile?.owner
+  const named = initial?.instructor ?? template?.instructor ?? null
   const nameOf = (userId: string) =>
-    (userId === initial?.instructor.userId
-      ? initial.instructor.displayName
+    (userId === named?.userId
+      ? named.displayName
       : userId === owner?.id
         ? owner.name
         : members.data?.members.find((m) => m.userId === userId)?.name) ?? ''
   const instructorName = nameOf(fields.instructorUserId)
+
+  /** What comes along from the template, as the sessions and the courses stand now. */
+  const along = from ? takenAlong(from.plan, rows, courseIds) : null
+  const inRow = (row: SessionRow): SessionRow => {
+    const held = row.templateSessionId ? along?.get(row.templateSessionId) : null
+    return held ? { ...row, material: materialLine(held.lessons.length, held.files.length) } : row
+  }
+  const held = [...(along?.values() ?? [])]
+  const materialAlong = materialLine(
+    held.reduce((sum, set) => sum + set.lessons.length, 0),
+    held.reduce((sum, set) => sum + set.files.length, 0),
+  )
 
   const local = rowProblems(rows, timeZone, published)
   const problems = new Map<string, string>()
@@ -261,7 +330,14 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
       return
     }
     if (!initial) {
-      await save(async () => actions.create({ ...body, courseIds, blocks: blocksOf(rows) }))
+      await save(async () =>
+        actions.create({
+          ...body,
+          courseIds,
+          blocks: blocksOf(rows),
+          ...(template ? { templateId: template.id } : {}),
+        }),
+      )
       return
     }
     const patch = patchOf()
@@ -293,7 +369,9 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
     }
   }
 
-  const back = initial ? path(`/classes/${initial.id}`) : path('/classes')
+  const back = path(
+    initial ? `/classes/${initial.id}` : template ? '/classes?show=templates' : '/classes',
+  )
   const buttons = (
     <>
       <Button asChild variant="ghost">
@@ -313,10 +391,11 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
         to={back}
         className="mb-4 inline-flex items-center gap-1 text-small text-ink-secondary hover:text-ink"
       >
-        <ArrowLeft className="size-4" aria-hidden /> {initial ? initial.name : 'Classes'}
+        <ArrowLeft className="size-4" aria-hidden />{' '}
+        {initial ? initial.name : template ? 'Templates' : 'Classes'}
       </Link>
       <PageHeader
-        eyebrow="Classes"
+        eyebrow={template ? 'From a template' : 'Classes'}
         title={initial ? 'Edit class' : 'New class'}
         className="mb-6"
         actions={buttons}
@@ -324,27 +403,49 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
       <form id="class-form" ref={formRef} onSubmit={submit} noValidate>
         <WithAside
           aside={
-            <SitePreview
-              fields={fields}
-              change={change}
-              rows={rows}
-              instructorName={instructorName}
-              onBusy={setUploading}
-              foot={
-                published
-                  ? 'Changes show as soon as you save them.'
-                  : 'Nobody sees it until you publish.'
-              }
-            />
+            template ? (
+              <FromTemplate
+                template={template}
+                fields={fields}
+                before={before}
+                change={change}
+                errors={errors}
+                material={materialAlong}
+                courses={linked}
+                onCourses={() => setLinking(true)}
+                onBusy={setUploading}
+              />
+            ) : (
+              <SitePreview
+                fields={fields}
+                change={change}
+                rows={rows}
+                instructorName={instructorName}
+                onBusy={setUploading}
+                foot={
+                  published
+                    ? 'Changes show as soon as you save them.'
+                    : 'Nobody sees it until you publish.'
+                }
+              />
+            )
           }
         >
-          <FormCard title="About the class">
-            <AboutFields {...part} />
-          </FormCard>
-
+          {template ? null : (
+            <>
+              {initial ? null : <StartFrom />}
+              <FormCard title="About the class">
+                <AboutFields {...part} />
+              </FormCard>
+            </>
+          )}
           <FormCard
             title="Sessions"
-            about="Give each session its own date and time. Check-in opens 30 minutes before it starts."
+            about={
+              template
+                ? 'Planned in the template. Give each one a date and time.'
+                : 'Give each session its own date and time. Check-in opens 30 minutes before it starts.'
+            }
             action={showDated ? <DatedSoFar rows={rows} /> : undefined}
           >
             {errors.schedule ? (
@@ -362,7 +463,7 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
               </p>
             ) : null}
             <SessionRows
-              rows={rows}
+              rows={rows.map(inRow)}
               onChange={(next) => {
                 setRows(next)
                 setRefused(new Map())
@@ -407,37 +508,41 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
 
           <FormCard title="People and place">
             <FieldGrid>
-              <InstructorField {...part} current={initial?.instructor ?? null} />
+              <InstructorField {...part} current={named} />
               <PlaceFields {...part} published={published} />
             </FieldGrid>
           </FormCard>
 
-          <FormCard title="Seats and price">
-            <MoneyFields {...part} />
-          </FormCard>
+          {template ? null : (
+            <>
+              <FormCard title="Seats and price">
+                <MoneyFields {...part} />
+              </FormCard>
 
-          {initial ? null : (
-            <FormCard
-              title="Courses (optional)"
-              about={
-                linked.length === 0
-                  ? 'This class runs on its own. Link one or more courses to give learners their lessons and show the class on their pages.'
-                  : 'Once the draft is saved, choose which of their lessons go with which session.'
-              }
-              action={
-                <Button variant="secondary" icon={Link2} onClick={() => setLinking(true)}>
-                  {linked.length === 0 ? 'Link courses' : 'Change courses'}
-                </Button>
-              }
-            >
-              {linked.length > 0 ? (
-                <ul className="list-disc pl-5 text-small text-ink">
-                  {linked.map((c) => (
-                    <li key={c.id}>{c.title}</li>
-                  ))}
-                </ul>
-              ) : null}
-            </FormCard>
+              {initial ? null : (
+                <FormCard
+                  title="Courses (optional)"
+                  about={
+                    linked.length === 0
+                      ? 'This class runs on its own. Link one or more courses to give learners their lessons and show the class on their pages.'
+                      : 'Once the draft is saved, choose which of their lessons go with which session.'
+                  }
+                  action={
+                    <Button variant="secondary" icon={Link2} onClick={() => setLinking(true)}>
+                      {linked.length === 0 ? 'Link courses' : 'Change courses'}
+                    </Button>
+                  }
+                >
+                  {linked.length > 0 ? (
+                    <ul className="list-disc pl-5 text-small text-ink">
+                      {linked.map((c) => (
+                        <li key={c.id}>{c.title}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </FormCard>
+              )}
+            </>
           )}
           <div className="flex justify-end gap-2">{buttons}</div>
         </WithAside>
@@ -488,5 +593,78 @@ function ClassForm({ initial, start }: { initial: ClassDetail | null; start: Ses
         />
       ) : null}
     </>
+  )
+}
+
+/** A blank class or a template, above a new class's fields. Shown once there is a template. */
+function StartFrom() {
+  const { path } = useCurrentProfile()
+  const navigate = useNavigate()
+  const templates = useTemplates()
+  const [choosing, setChoosing] = useState(false)
+  if (!templates.data?.length) return null
+  const choices = [
+    { key: 'blank', label: 'A blank class', about: 'Fill in everything yourself.' },
+    {
+      key: 'template',
+      label: 'A template',
+      about: 'The sessions are planned. You give each one a date and time.',
+    },
+  ]
+  return (
+    <FormCard title="Start from">
+      <div
+        role="radiogroup"
+        aria-label="Start from"
+        className="grid grid-cols-1 gap-4 md:grid-cols-2"
+      >
+        {choices.map(({ key, label, about }) => {
+          const on = choosing === (key === 'template')
+          return (
+            <label
+              key={key}
+              className={cn(
+                'flex cursor-pointer items-start gap-3 rounded-control border p-4 transition-colors',
+                on ? 'border-brand bg-brand-tint/40' : 'border-border-strong bg-surface',
+              )}
+            >
+              <input
+                type="radio"
+                name="start-from"
+                className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
+                checked={on}
+                onChange={() => setChoosing(key === 'template')}
+              />
+              <span>
+                <span className="block text-small-strong text-ink">{label}</span>
+                <span className="block text-small text-ink-secondary">{about}</span>
+              </span>
+            </label>
+          )
+        })}
+      </div>
+      {choosing ? (
+        <ul className="divide-y divide-border border-t border-border">
+          {templates.data.map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <p className="break-words text-small-strong text-ink">{t.name}</p>
+                <p className="text-note text-ink-secondary">
+                  {plannedLine(t.sessions)}, {materialLine(t.lessons, t.files)}
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={`Use ${t.name}`}
+                onClick={() => navigate(path(`/classes/new?template=${t.id}`))}
+              >
+                Use template
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </FormCard>
   )
 }

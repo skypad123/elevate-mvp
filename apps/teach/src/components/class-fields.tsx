@@ -145,19 +145,25 @@ export function AboutFields({ fields, change, errors }: PartProps) {
         error={errors.description}
         wrapperClassName={fullRow}
       />
-      <NativeSelect
-        label="Category"
-        value={fields.category}
-        onChange={(e) => change({ category: e.target.value as ClassFields['category'] })}
-        error={errors.category}
-      >
-        {COURSE_CATEGORIES.map((c) => (
-          <option key={c.slug} value={c.slug}>
-            {c.label}
-          </option>
-        ))}
-      </NativeSelect>
+      <CategoryField fields={fields} change={change} errors={errors} />
     </FieldGrid>
+  )
+}
+
+export function CategoryField({ fields, change, errors }: PartProps) {
+  return (
+    <NativeSelect
+      label="Category"
+      value={fields.category}
+      onChange={(e) => change({ category: e.target.value as ClassFields['category'] })}
+      error={errors.category}
+    >
+      {COURSE_CATEGORIES.map((c) => (
+        <option key={c.slug} value={c.slug}>
+          {c.label}
+        </option>
+      ))}
+    </NativeSelect>
   )
 }
 

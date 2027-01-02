@@ -1,15 +1,16 @@
 import type { ClassDetail, ClassSummary } from '@elevate/core'
 import { type ActionEntry, Button, Dialog, Skeleton, useToast } from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
-import { Ban, ExternalLink, Link2, Pause, Play, Trash2 } from 'lucide-react'
+import { Ban, ExternalLink, LayoutTemplate, Link2, Pause, Play, Trash2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { classState } from '../lib/class-state'
 import { classRefusal, useClass, useClassActions, useSeats } from '../lib/classes'
 import { useCurrentProfile } from '../lib/profile'
+import { SaveAsTemplateDialog } from './class-templates'
 import { LinkCoursesDialog } from './link-courses'
 import { CancelClassDialog } from './seat-dialogs'
 
-type Asked = { move: 'hold' | 'courses' | 'cancel' | 'delete'; of: ClassSummary }
+type Asked = { move: 'hold' | 'courses' | 'template' | 'cancel' | 'delete'; of: ClassSummary }
 
 /** Where the class is on the organisation's course site, while it is there. */
 export function useClassPage(): (c: ClassSummary) => string | null {
@@ -107,6 +108,15 @@ export function useClassMoves(after?: (move: 'delete') => void) {
           onSelect: ask('courses'),
         })
       }
+      // One that is over too: the next one is often planned from it.
+      if (can('class.manage'))
+        entries.push({
+          key: 'template',
+          label: 'Save as a template',
+          icon: LayoutTemplate,
+          detail: 'Start the next one from it.',
+          onSelect: ask('template'),
+        })
       if (page)
         entries.push({
           key: 'view',
@@ -204,11 +214,13 @@ export function useClassMoves(after?: (move: 'delete') => void) {
             </>
           }
         />
-        {asked?.move === 'courses' || asked?.move === 'cancel' ? (
+        {asked?.move === 'courses' || asked?.move === 'template' || asked?.move === 'cancel' ? (
           <WithDetail of={asked.of} onClose={close}>
             {(detail) =>
               asked.move === 'courses' ? (
                 <LinkOne detail={detail} onClose={close} />
+              ) : asked.move === 'template' ? (
+                <SaveAsTemplateDialog detail={detail} onClose={close} />
               ) : (
                 <CancelOne detail={detail} onClose={close} />
               )

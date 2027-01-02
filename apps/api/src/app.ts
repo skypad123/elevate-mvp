@@ -21,6 +21,7 @@ import { meRoutes } from './routes/me'
 import { mediaRoutes } from './routes/media'
 import { supportRoutes } from './routes/support'
 import { teachRoutes } from './routes/teach'
+import { teachClassTemplateRoutes } from './routes/teach-class-templates'
 import { teachClassRoutes } from './routes/teach-classes'
 import { webhookRoutes } from './routes/webhooks'
 
@@ -77,6 +78,7 @@ export function createApp(deps: Deps) {
     .route('/webhooks', webhookRoutes(deps))
     .route('/teach', teachRoutes(deps))
     .route('/teach', teachClassRoutes(deps))
+    .route('/teach', teachClassTemplateRoutes(deps))
     .route('/support', supportRoutes(deps))
     .route('/catalog', catalogRoutes(deps))
     .route('/checkout', checkoutRoutes(deps))

@@ -2,6 +2,13 @@ import { defineRelations } from 'drizzle-orm'
 import { identities, magicLinks, sessions, userRoles, users } from './auth'
 import { classFiles, classJoiningDetails, classPlanLessons } from './class-materials'
 import {
+  classTemplateCourses,
+  classTemplateFiles,
+  classTemplateLessons,
+  classTemplateSessions,
+  classTemplates,
+} from './class-templates'
+import {
   attendanceEventLocations,
   attendanceEvents,
   classBlocks,
@@ -75,6 +82,11 @@ const tables = {
   classPlanLessons,
   classFiles,
   classJoiningDetails,
+  classTemplates,
+  classTemplateSessions,
+  classTemplateCourses,
+  classTemplateLessons,
+  classTemplateFiles,
   seatRefunds,
   classCancellations,
   payoutRuns,
@@ -412,6 +424,31 @@ export const relations = defineRelations(tables, (r) => ({
     class: r.one.classes({
       from: r.classJoiningDetails.classId,
       to: r.classes.id,
+      optional: false,
+    }),
+  },
+  classTemplates: {
+    thumbnail: r.one.mediaAssets({
+      from: r.classTemplates.thumbnailMediaId,
+      to: r.mediaAssets.id,
+    }),
+    /** Null when nobody usually teaches it. */
+    instructor: r.one.users({ from: r.classTemplates.instructorUserId, to: r.users.id }),
+    sessions: r.many.classTemplateSessions({
+      from: r.classTemplates.id,
+      to: r.classTemplateSessions.templateId,
+    }),
+    files: r.many.classTemplateFiles({
+      from: r.classTemplates.id,
+      to: r.classTemplateFiles.templateId,
+    }),
+    /** The classes started from it. */
+    classes: r.many.classes({ from: r.classTemplates.id, to: r.classes.templateId }),
+  },
+  classTemplateFiles: {
+    media: r.one.mediaAssets({
+      from: r.classTemplateFiles.mediaAssetId,
+      to: r.mediaAssets.id,
       optional: false,
     }),
   },

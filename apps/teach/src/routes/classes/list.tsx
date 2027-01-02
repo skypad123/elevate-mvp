@@ -1,4 +1,4 @@
-import type { ClassSummary } from '@elevate/core'
+import type { ClassSummary, ClassTemplateSummary } from '@elevate/core'
 import { formatSgd } from '@elevate/core'
 import {
   ActionMenu,
@@ -20,12 +20,14 @@ import {
   TR,
 } from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
-import { BookOpen, CalendarDays, MapPin, Plus, Video } from 'lucide-react'
+import { CalendarDays, LayoutTemplate, MapPin, Plus, Video } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useClassMoves } from '../../components/class-moves'
 import { ClassStatusBadge, DateTile, SeatsSold } from '../../components/class-status'
+import { CourseNames, TemplateTable } from '../../components/class-templates'
 import { type ClassState, classState, classTab, inOrder } from '../../lib/class-state'
+import { useTemplates } from '../../lib/class-templates'
 import { placeOf, sessionsLine, useClasses } from '../../lib/classes'
 import { useCurrentProfile } from '../../lib/profile'
 
@@ -61,32 +63,37 @@ export function ClassesPage() {
   const [find, setFind] = useState('')
   const [filter, setFilter] = useState('all')
   const canCreate = can('class.manage')
-  const newClass = canCreate ? (
-    <Button asChild icon={Plus}>
-      <Link to={path('/classes/new')}>New class</Link>
-    </Button>
+  // Only the people who set classes up have templates to see.
+  const templates = useTemplates()
+  const planned = templates.data ?? []
+  const buttons = canCreate ? (
+    <>
+      <Button asChild variant="secondary" icon={LayoutTemplate}>
+        <Link to={path('/classes/templates/new')}>New template</Link>
+      </Button>
+      <Button asChild icon={Plus}>
+        <Link to={path('/classes/new')}>New class</Link>
+      </Button>
+    </>
   ) : undefined
 
   const now = Date.now()
   const all = classes.data ?? []
   const tabs = TABS.map((t) => ({ ...t, classes: all.filter((c) => classTab(c, now) === t.key) }))
+  const onTemplates = canCreate && params.get('show') === 'templates'
   const tab = tabs.find((t) => t.key === params.get('show')) ?? tabs[0]
   const wanted = find.trim().toLowerCase()
+  const named = (c: { name: string; courses: readonly { title: string }[] }) =>
+    !wanted ||
+    [c.name, ...c.courses.map((k) => k.title)].some((text) => text.toLowerCase().includes(wanted))
   const shown = inOrder(
-    (tab?.classes ?? []).filter(
-      (c) =>
-        FILTERS[filter]?.holds(c) &&
-        (!wanted ||
-          [c.name, ...c.courses.map((k) => k.title)].some((text) =>
-            text.toLowerCase().includes(wanted),
-          )),
-    ),
+    (tab?.classes ?? []).filter((c) => FILTERS[filter]?.holds(c) && named(c)),
     tab?.key ?? 'upcoming',
   )
 
   return (
     <>
-      <PageHeader eyebrow="Classes" title="Your classes" className="mb-5" actions={newClass} />
+      <PageHeader eyebrow="Classes" title="Your classes" className="mb-5" actions={buttons} />
       {classes.isPending ? (
         <Skeleton className="h-96 w-full rounded-card" />
       ) : classes.isError ? (
@@ -95,7 +102,7 @@ export function ClassesPage() {
           title="Could not load classes"
           body={errorMessage(classes.error)}
         />
-      ) : all.length === 0 ? (
+      ) : all.length === 0 && planned.length === 0 && !onTemplates ? (
         <EmptyState
           icon={CalendarDays}
           title="No classes yet"
@@ -104,14 +111,18 @@ export function ClassesPage() {
               ? 'Name it, plan its sessions and give each one a date. You can link courses if you want learners to have their lessons too.'
               : 'A class you are assigned to instruct appears here.'
           }
-          action={newClass}
+          action={
+            buttons ? (
+              <div className="flex flex-wrap justify-center gap-2">{buttons}</div>
+            ) : undefined
+          }
         />
       ) : (
         <>
           <Toolbar className="items-end">
             <Tabs
               className="min-w-0 max-w-full"
-              value={tab?.key}
+              value={onTemplates ? 'templates' : tab?.key}
               onValueChange={(next) =>
                 setParams(next === 'upcoming' ? {} : { show: next }, { replace: true })
               }
@@ -122,32 +133,41 @@ export function ClassesPage() {
                     {t.label} ({t.classes.length})
                   </TabsTrigger>
                 ))}
+                {canCreate ? (
+                  <TabsTrigger value="templates">
+                    Templates{templates.data ? ` (${planned.length})` : ''}
+                  </TabsTrigger>
+                ) : null}
               </TabsList>
             </Tabs>
             <div className="flex w-full flex-wrap gap-3 sm:w-auto sm:flex-nowrap">
-              <NativeSelect
-                aria-label="Show"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                wrapperClassName="w-full sm:w-52"
-              >
-                {Object.entries(FILTERS).map(([key, { label }]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </NativeSelect>
+              {onTemplates ? null : (
+                <NativeSelect
+                  aria-label="Show"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  wrapperClassName="w-full sm:w-52"
+                >
+                  {Object.entries(FILTERS).map(([key, { label }]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </NativeSelect>
+              )}
               <Input
                 type="search"
-                aria-label="Find a class by its name or course"
-                placeholder="Find a class"
+                aria-label={`Find a ${onTemplates ? 'template' : 'class'} by its name or course`}
+                placeholder={onTemplates ? 'Find a template' : 'Find a class'}
                 wrapperClassName="w-full sm:w-72"
                 value={find}
                 onChange={(e) => setFind(e.target.value)}
               />
             </div>
           </Toolbar>
-          {shown.length > 0 ? (
+          {onTemplates ? (
+            <Templates query={templates} shown={planned.filter(named)} />
+          ) : shown.length > 0 ? (
             <ClassTable classes={shown} />
           ) : (
             <EmptyState
@@ -165,6 +185,41 @@ export function ClassesPage() {
         </>
       )}
     </>
+  )
+}
+
+function Templates({
+  query,
+  shown,
+}: {
+  query: ReturnType<typeof useTemplates>
+  shown: ClassTemplateSummary[]
+}) {
+  if (query.isError && !query.data)
+    return (
+      <EmptyState tone="danger" title="Could not load templates" body={errorMessage(query.error)} />
+    )
+  if (!query.data) return <Skeleton className="h-64 w-full rounded-card" />
+  if (query.data.length === 0)
+    return (
+      <EmptyState
+        icon={LayoutTemplate}
+        title="No templates yet"
+        body="Plan a class once, without dates, and start each new one from it. You can also save a class you have run as a template, from its menu."
+      />
+    )
+  return (
+    <div className="space-y-4">
+      <p className="text-small text-ink-secondary">
+        A template is a class planned once. Use it, give each session a date and time, and change
+        only what is different this time. Learners never see templates.
+      </p>
+      {shown.length > 0 ? (
+        <TemplateTable templates={shown} />
+      ) : (
+        <EmptyState icon={LayoutTemplate} title="No template like that" body="Try other words." />
+      )}
+    </div>
   )
 }
 
@@ -200,7 +255,7 @@ function ClassTable({ classes }: { classes: ClassSummary[] }) {
                     <span className="block break-words text-body-strong text-ink group-hover:underline">
                       {c.name}
                     </span>
-                    <CourseNames of={c} />
+                    <CourseNames courses={c.courses} />
                   </span>
                 </Link>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 md:hidden">
@@ -239,29 +294,6 @@ function ClassTable({ classes }: { classes: ClassSummary[] }) {
       </Table>
       {moves.dialog}
     </>
-  )
-}
-
-/** "Wheel-thrown Ceramics +1", or that there is none. */
-function CourseNames({ of }: { of: ClassSummary }) {
-  const [first, ...more] = of.courses
-  if (!first) return <span className="block text-note text-ink-tertiary">No course</span>
-  return (
-    <span className="flex items-start gap-1.5 text-note text-ink-secondary">
-      <BookOpen className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0 break-words">
-        {first.title}
-        {more.length > 0 ? (
-          <strong
-            className="ml-1 font-semibold text-brand-fg"
-            title={more.map((c) => c.title).join(', ')}
-          >
-            +{more.length}
-            <span className="sr-only"> more</span>
-          </strong>
-        ) : null}
-      </span>
-    </span>
   )
 }
 

@@ -8,6 +8,8 @@ import { ClassDetailPage } from './routes/classes/detail'
 import { ClassFormPage } from './routes/classes/form'
 import { ClassesPage } from './routes/classes/list'
 import { RosterPage } from './routes/classes/roster'
+import { TemplatePage } from './routes/classes/template'
+import { TemplateFormPage } from './routes/classes/template-form'
 import { CourseBuilder } from './routes/courses/builder'
 import { CoursePage } from './routes/courses/course'
 import { InsideCoursePage } from './routes/courses/inside'
@@ -86,6 +88,9 @@ export const router = createBrowserRouter([
           { path: 'courses/:id/inside', element: <InsideCoursePage /> },
           { path: 'classes', element: <ClassesPage /> },
           { path: 'classes/new', element: <ClassFormPage /> },
+          { path: 'classes/templates/new', element: <TemplateFormPage /> },
+          { path: 'classes/templates/:id', element: <TemplatePage /> },
+          { path: 'classes/templates/:id/edit', element: <TemplateFormPage /> },
           { path: 'classes/:id', element: <ClassDetailPage /> },
           { path: 'classes/:id/edit', element: <ClassFormPage /> },
           // The roster screen, and the code screen it opens in a new window for a projector.

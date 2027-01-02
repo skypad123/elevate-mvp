@@ -236,7 +236,7 @@ describe('an ended class (S46, schedule_locked)', () => {
     const added = await patch(c.classId, { blocks: [...blocks.map((b) => asInput(b)), nextWeek()] })
     expectRefused(added, 409, 'schedule_locked')
     expect(added.body.error.message).toBe(
-      'This class has ended. A block can still be removed, but none can be added or given new times.',
+      'This class has ended. A session can still be removed, but none can be added or given new times.',
     )
     const retimed = await patch(c.classId, {
       blocks: [asInput(blocks[0] as Block, 30 * 60_000), asInput(blocks[1] as Block)],
@@ -341,7 +341,7 @@ describe('removing a block (S42)', () => {
     const res = await patch(c.classId, { blocks: [asInput(c.blocks[0] as Block)] })
     expectRefused(res, 422, 'removal_reason_required')
     expect(res.body.error.message).toBe(
-      'Give a reason for removing a block. Every learner with a seat is emailed the reason.',
+      'Give a reason for removing a session. Every learner with a seat is emailed the reason.',
     )
     expect(await blocksOf(c.classId)).toEqual(c.blocks)
     expect(await planOf(c.classId)).toEqual(plan)

@@ -42,8 +42,8 @@ And once a course was live, its teacher could not take it off the course site.
   its page and checkout answer 404, except that the page still opens for its enrolled learners. Someone
   who is already at Stripe's page can finish paying and gets the course, at the price they were shown.
 - **Scheduled classes go ahead.** Everyone with a seat keeps the class, with lessons from the published
-  version. No seat is sold and no class is published while the course is not live. Cancelling a
-  class is still its own decision, with its refunds.
+  version. Since [ADR 027](027-standalone-classes.md) a class is sold and published whatever the
+  state of a course it is linked to. Cancelling a class is still its own decision, with its refunds.
 - **The clip goes when a course is archived** and stays while it is unpublished, so that unpublishing
   to fix a word does not use up one of the video's clips.
 - **The "is live" email and the analytics event are for the first publication.** The first publication

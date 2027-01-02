@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   type AttendanceEventFacts,
   type AttendanceEventType,
@@ -52,6 +53,7 @@ import { assertLinkable, courseRefs } from './class-courses'
 import { ClassJoiningService } from './class-joining.service'
 import { type ClassDetailsChange, ClassNoticesService } from './class-notices.service'
 import { ClassPlanService } from './class-plan.service'
+import { ClassTemplatesService } from './class-templates.service'
 import { MediaService } from './media.service'
 import type { Tx } from './seat-refunds.service'
 import { profileSiteUrl } from './sites.service'
@@ -416,13 +418,28 @@ export class ClassesService {
     }
   }
 
+  /**
+   * A new draft class. One that starts from a template is given the template's lessons and files for
+   * each session it keeps (ADR 028); everything else about it comes with the request.
+   */
   async create(actor: ProfileActor, input: CreateClass): Promise<ClassDetail> {
     const { db } = this.deps
     const courseIds = input.courseIds ?? []
     await assertLinkable(db, actor.profileId, courseIds)
     await this.assertInstructor(actor.profileId, input.instructorUserId)
     await this.assertPicture(actor.profileId, input.thumbnailMediaId)
-    const blocks = this.ordered(this.planned(input.blocks, CLASS_TIME_ZONE, new Map()))
+    const planned = this.planned(input.blocks, CLASS_TIME_ZONE, new Map())
+    // Each session has its ID from here on, so that it can be given what its template's one has.
+    const blocks = this.ordered(
+      planned.map((block, index) => ({
+        ...block,
+        id: randomUUID() as string,
+        templateSessionId: input.blocks[index]?.templateSessionId,
+      })),
+    )
+    const material = input.templateId
+      ? await new ClassTemplatesService(this.deps).material(actor, input.templateId)
+      : null
     const now = this.deps.now()
     const id = await db.transaction(async (tx) => {
       const [created] = await tx
@@ -440,6 +457,7 @@ export class ClassesService {
           seats: input.seats,
           timeZone: CLASS_TIME_ZONE,
           status: 'draft',
+          templateId: input.templateId ?? null,
           createdBy: actor.userId,
           createdAt: now,
           updatedAt: now,
@@ -447,7 +465,7 @@ export class ClassesService {
         .returning()
       if (!created) throw new Error('failed to create the class')
       await tx.insert(s.classBlocks).values(
-        blocks.map(({ id: _id, ...block }) => ({
+        blocks.map(({ templateSessionId: _t, ...block }) => ({
           ...block,
           classId: created.id,
           codeSecret: newBlockSecret(),
@@ -463,6 +481,31 @@ export class ClassesService {
             createdAt: now,
           })),
         )
+      if (material) {
+        // A session of the template that was left out of the class takes what it held with it.
+        const blockOf = new Map<string | null, string | null>([
+          [null, null],
+          ...blocks.flatMap(({ id, templateSessionId }) =>
+            templateSessionId ? [[templateSessionId, id] as const] : [],
+          ),
+        ])
+        const placed = <T extends { sessionId: string | null }>(items: readonly T[]) =>
+          items.flatMap(({ sessionId, ...item }) => {
+            const blockId = blockOf.get(sessionId)
+            return blockId === undefined ? [] : [{ ...item, blockId }]
+          })
+        await new ClassPlanService(this.deps).copyMaterial(
+          tx as unknown as Tx,
+          created.id,
+          {
+            lessons: placed(material.lessons.filter((l) => courseIds.includes(l.courseId))).map(
+              ({ lessonId, blockId }) => ({ lessonId, blockId }),
+            ),
+            files: placed(material.files),
+          },
+          actor.userId,
+        )
+      }
       return created.id
     })
     await recordAudit(this.deps, {
@@ -471,7 +514,11 @@ export class ClassesService {
       entityType: 'class',
       entityId: id,
       profileId: actor.profileId,
-      metadata: { courseIds, blocks: blocks.length },
+      metadata: {
+        courseIds,
+        blocks: blocks.length,
+        ...(input.templateId ? { templateId: input.templateId } : {}),
+      },
     })
     return this.detail(id, isAssignedInstructor(actor, input))
   }

@@ -6,6 +6,7 @@ import type {
   UpdateClassFile,
 } from '@elevate/core'
 import { ActionMenu, Button, Card, Dialog, Input, NativeSelect, useToast } from '@elevate/web-ui'
+import { errorMessage } from '@elevate/web-ui/portal'
 import {
   ArrowRightLeft,
   BookOpen,
@@ -44,6 +45,16 @@ export type MaterialActions = {
   removeFile: (fileId: string) => Promise<unknown>
 }
 
+export type MaterialParts = {
+  sets: PlanSet[]
+  /** The button that adds to a set; nothing for someone who may only look. */
+  add: (set: PlanSet) => ReactNode
+  /** What the set holds, or null when that is nothing. */
+  items: (set: PlanSet) => ReactNode
+  /** A change is being saved. */
+  busy: boolean
+}
+
 /** What is being asked about one item; at most one at a time. */
 type Asked =
   | { what: 'lessons'; set: PlanSet }
@@ -61,12 +72,15 @@ export function Material({
   manages,
   actions,
   what = 'class',
+  layout,
 }: {
   plan: ClassPlanView
   timeZone: string
   manages: boolean
   actions: MaterialActions
   what?: 'class' | 'template'
+  /** Places the sets in a page of its own; without it they stand on a board. */
+  layout?: (parts: MaterialParts) => ReactNode
 }) {
   const { toast } = useToast()
   const { profileId } = useCurrentProfile()
@@ -88,7 +102,12 @@ export function Material({
       await action()
       return true
     } catch (error) {
-      toast({ tone: 'danger', title, description: classRefusal(error) })
+      toast({
+        tone: 'danger',
+        title,
+        // The sentences kept here are about a class; the API's own are about what was asked.
+        description: what === 'class' ? classRefusal(error) : errorMessage(error),
+      })
       return false
     } finally {
       setBusy(false)
@@ -261,22 +280,51 @@ export function Material({
     />
   )
 
+  /** What a set holds, or null when that is nothing. */
+  const items = (set: PlanSet): ReactNode => {
+    const files =
+      order?.key === set.key
+        ? order.ids.flatMap((id) => set.files.find((f) => f.id === id) ?? [])
+        : set.files
+    if (set.lessons.length === 0 && files.length === 0 && sending?.key !== set.key) return null
+    return (
+      <div className="space-y-2">
+        {set.lessons.length > 0 ? (
+          <ul className="space-y-2">{set.lessons.map((l) => lessonRow(set, l))}</ul>
+        ) : null}
+        {files.length > 0 ? (
+          <SortableList
+            items={files}
+            disabled={!edits || busy || files.length < 2}
+            onReorder={(ids) => void reorder(set, ids)}
+            renderItem={(file, handle) =>
+              fileRow(set, file, edits && files.length > 1 ? handle : null)
+            }
+          />
+        ) : null}
+        {sending?.key === set.key ? (
+          <p role="status" className="flex items-center gap-2 text-small text-ink-secondary">
+            <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+            <span className="min-w-0 truncate">{sending.name}</span> {sending.percent}%
+          </p>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
     <>
-      {/* A board: the sets stand beside each other, so that the whole class can be seen at once. */}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2 3xl:grid-cols-3 [&>*]:min-w-0">
-        {sets.map((set) => {
-          const files =
-            order?.key === set.key
-              ? order.ids.flatMap((id) => set.files.find((f) => f.id === id) ?? [])
-              : set.files
-          const nothing = set.lessons.length === 0 && files.length === 0 && sending?.key !== set.key
-          return (
+      {layout ? (
+        layout({ sets, add: edits ? add : () => null, items, busy })
+      ) : (
+        // A board: the sets stand beside each other, so that the whole class can be seen at once.
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2 3xl:grid-cols-3 [&>*]:min-w-0">
+          {sets.map((set) => (
             <Card as="section" key={set.key} aria-label={set.label}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="break-words text-h3 text-ink">{set.label}</h2>
-                  <p className="text-note text-ink-secondary">{caption(set, timeZone, what)}</p>
+                  <p className="text-note text-ink-secondary">{caption(set, timeZone)}</p>
                 </div>
                 {edits ? add(set) : null}
               </div>
@@ -285,34 +333,13 @@ export function Material({
                   Learners can open this now. What is in it can move only to another open set.
                 </p>
               ) : null}
-              {nothing ? <p className="mt-3 text-small text-ink-tertiary">Nothing yet.</p> : null}
-              {set.lessons.length > 0 ? (
-                <ul className="mt-3 space-y-2">{set.lessons.map((l) => lessonRow(set, l))}</ul>
-              ) : null}
-              {files.length > 0 ? (
-                <SortableList
-                  className="mt-2"
-                  items={files}
-                  disabled={!edits || busy || files.length < 2}
-                  onReorder={(ids) => void reorder(set, ids)}
-                  renderItem={(file, handle) =>
-                    fileRow(set, file, edits && files.length > 1 ? handle : null)
-                  }
-                />
-              ) : null}
-              {sending?.key === set.key ? (
-                <p
-                  role="status"
-                  className="mt-2 flex items-center gap-2 text-small text-ink-secondary"
-                >
-                  <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
-                  <span className="min-w-0 truncate">{sending.name}</span> {sending.percent}%
-                </p>
-              ) : null}
+              <div className="mt-3">
+                {items(set) ?? <p className="text-small text-ink-tertiary">Nothing yet.</p>}
+              </div>
             </Card>
-          )
-        })}
-      </div>
+          ))}
+        </div>
+      )}
 
       <AddLessonsDialog
         set={asked?.what === 'lessons' ? asked.set : null}
@@ -376,12 +403,11 @@ export function Material({
 }
 
 /** When a set opens, under its name. */
-function caption(set: PlanSet, timeZone: string, what: 'class' | 'template'): string {
+function caption(set: PlanSet, timeZone: string): string {
   if (set.key === BEFORE)
     return 'Opens as soon as someone books, so they can read it and still withdraw.'
-  if (set.startsAt)
-    return `${formatClassDate(set.startsAt, timeZone)}, ${formatTimes(set, timeZone)}`
-  return what === 'template' ? 'Opens when the session starts.' : 'No date yet'
+  if (!set.startsAt) return 'No date yet'
+  return `${formatClassDate(set.startsAt, timeZone)}, ${formatTimes(set, timeZone)}`
 }
 
 function Item({
