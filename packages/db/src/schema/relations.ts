@@ -23,6 +23,7 @@ import {
   profileInvitations,
   profileMemberships,
   profiles,
+  termsAcceptances,
 } from './profiles'
 import { analyticsEvents, auditLog, webhookEvents } from './system'
 
@@ -37,6 +38,7 @@ const tables = {
   magicLinks,
   userRoles,
   profiles,
+  termsAcceptances,
   legalEntities,
   payoutAccounts,
   profileMemberships,

@@ -16,10 +16,6 @@ export const organisationFormZh = {
   'organisationForm.headline.hint': '写一句话即可，例如“陶艺家，Jalan Bahar 工作室教师”。',
   'organisationForm.about.hint': '50–3000 个字符。学员会在您的课程页面上看到这段介绍。',
   'organisationForm.plan': '新机构会从 Elevate 提供的默认方案开始。其内容可在“设置”中查看。',
-  'organisationForm.agreement':
-    '开设机构即表示您确认自己有权代表该机构行事，并同意教师协议：内容归机构所有；内容上线期间，Elevate 享有非排他性的托管许可。',
-  'organisationForm.agreementPreviews':
-    'Elevate 可能会在课程卡片上展示每门课程中几秒无声的视频片段，作为所有人都能看到的预览；您可以为每门课程更换预览或将其关闭。',
   'organisationForm.submit': '开放我的课程网站',
   'organisationForm.sent.title': '您的课程网站已开放',
   'organisationForm.sent.description': '接下来，请创建您的第一门课程，并由您自行发布。',

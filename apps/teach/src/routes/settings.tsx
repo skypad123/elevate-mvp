@@ -1,4 +1,4 @@
-import { CLASS_SALES_TERMS_VERSION, type MediaAssetView } from '@elevate/core'
+import type { MediaAssetView } from '@elevate/core'
 import {
   Avatar,
   Badge,
@@ -24,7 +24,7 @@ import {
   unwrap,
   usePortalAuth,
 } from '@elevate/web-ui/portal'
-import { type MessageKey, useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
+import { useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   BadgeCheck,
@@ -35,9 +35,11 @@ import {
   Globe,
   ImageIcon,
   Layers,
+  ScrollText,
 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { TermsText } from '../components/terms'
 import { api } from '../lib/api'
 import { useClassActions, useClassSales } from '../lib/classes'
 import { teachKeys } from '../lib/keys'
@@ -108,160 +110,11 @@ function MembershipCard() {
   )
 }
 
-/** One numbered held-payout term: an optional bold lead, the text, and a list for 15 and 24. */
-type Term = {
-  n: number
-  lead?: MessageKey
-  text: MessageKey
-  items?: MessageKey[]
-  after?: MessageKey
-}
-
 /**
- * The held-payout terms, in the order and with the numbers of docs/terms/held-payout-terms.md,
- * which is their source. The catalog follows that file.
- */
-const TERMS: { heading: MessageKey; intro?: MessageKey; terms: Term[] }[] = [
-  {
-    heading: 'classSales.terms.accepting',
-    terms: [
-      { n: 1, text: 'classSales.term.1' },
-      { n: 2, text: 'classSales.term.2' },
-      { n: 3, text: 'classSales.term.3' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.leaving',
-    terms: [
-      { n: 4, text: 'classSales.term.4' },
-      { n: 5, text: 'classSales.term.5' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.paid',
-    terms: [
-      { n: 6, text: 'classSales.term.6' },
-      { n: 7, text: 'classSales.term.7' },
-      { n: 8, text: 'classSales.term.8' },
-      { n: 9, text: 'classSales.term.9' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.held',
-    terms: [
-      { n: 10, text: 'classSales.term.10' },
-      { n: 11, text: 'classSales.term.11' },
-      { n: 12, text: 'classSales.term.12' },
-      { n: 13, text: 'classSales.term.13' },
-      { n: 14, text: 'classSales.term.14' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.fee',
-    terms: [
-      {
-        n: 15,
-        text: 'classSales.term.15',
-        items: ['classSales.term.15.commission', 'classSales.term.15.estimate'],
-        after: 'classSales.term.15.note',
-      },
-    ],
-  },
-  {
-    heading: 'classSales.terms.refunds',
-    intro: 'classSales.terms.refunds.intro',
-    terms: [
-      { n: 16, lead: 'classSales.term.16.lead', text: 'classSales.term.16' },
-      { n: 17, lead: 'classSales.term.17.lead', text: 'classSales.term.17' },
-      { n: 18, lead: 'classSales.term.18.lead', text: 'classSales.term.18' },
-      { n: 19, lead: 'classSales.term.19.lead', text: 'classSales.term.19' },
-      { n: 20, text: 'classSales.term.20' },
-      { n: 21, text: 'classSales.term.21' },
-      { n: 22, lead: 'classSales.term.22.lead', text: 'classSales.term.22' },
-      { n: 23, lead: 'classSales.term.23.lead', text: 'classSales.term.23' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.elevateCancels',
-    terms: [
-      {
-        n: 24,
-        text: 'classSales.term.24',
-        items: [
-          'classSales.term.24.absent',
-          'classSales.term.24.venue',
-          'classSales.term.24.rules',
-          'classSales.term.24.suspended',
-          'classSales.term.24.law',
-        ],
-      },
-      { n: 25, text: 'classSales.term.25' },
-      { n: 26, text: 'classSales.term.26' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.attended',
-    terms: [
-      { n: 27, text: 'classSales.term.27' },
-      { n: 28, text: 'classSales.term.28' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.disputes',
-    terms: [
-      { n: 29, text: 'classSales.term.29' },
-      { n: 30, text: 'classSales.term.30' },
-    ],
-  },
-  {
-    heading: 'classSales.terms.owe',
-    terms: [
-      { n: 31, text: 'classSales.term.31' },
-      { n: 32, text: 'classSales.term.32' },
-    ],
-  },
-]
-
-/** The held-payout terms as the owner reads them before accepting. */
-function HeldPayoutTerms({ version }: { version: string }) {
-  const t = useT()
-  return (
-    <div className="max-h-[28rem] space-y-4 overflow-y-auto rounded-control border border-border bg-surface-muted px-4 py-3 text-small text-ink">
-      <div>
-        <h3 className="font-semibold text-ink">{t('classSales.terms.title')}</h3>
-        <p className="text-note text-ink-tertiary">{t('classSales.terms.version', { version })}</p>
-      </div>
-      <p>{t('classSales.terms.intro')}</p>
-      {TERMS.map((section) => (
-        <section key={section.heading} className="space-y-2">
-          <h4 className="font-semibold text-ink">{t(section.heading)}</h4>
-          {section.intro ? <p>{t(section.intro)}</p> : null}
-          <ol start={section.terms[0]?.n} className="list-decimal space-y-2 pl-6">
-            {section.terms.map((term) => (
-              <li key={term.n} value={term.n}>
-                {term.lead ? <strong className="font-semibold">{t(term.lead)} </strong> : null}
-                {t(term.text)}
-                {term.items ? (
-                  <ul className="mt-1 list-disc space-y-1 pl-5">
-                    {term.items.map((item) => (
-                      <li key={item}>{t(item)}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                {term.after ? <p className="mt-1">{t(term.after)}</p> : null}
-              </li>
-            ))}
-          </ol>
-        </section>
-      ))}
-    </div>
-  )
-}
-
-/**
- * Class sales, for the owner of a profile that has classes on: the held-payout terms and the
- * accept action; while Stripe is being switched, "Finishing set-up"; once accepted, the date and
- * the way to give notice; after notice, the leave date. Accepting and leaving need a sign-in
+ * Class sales, for the owner of a profile that has classes on: the action that starts them, which
+ * asks once more because it moves every payout; while Stripe is being switched, "Finishing
+ * set-up"; once started, the date and the way to give notice; after notice, the leave date.
+ * Starting and leaving need a sign-in
  * from the last 24 hours, handled as the Stripe link buttons handle it.
  */
 function ClassSalesCard() {
@@ -276,7 +129,7 @@ function ClassSalesCard() {
   const formatDate = useFormatDate()
   const [busy, setBusy] = useState(false)
   const [confirmLeave, setConfirmLeave] = useState(false)
-  const [showTerms, setShowTerms] = useState(false)
+  const [confirmStart, setConfirmStart] = useState(false)
   if (!show) return null
 
   const status = sales.data
@@ -291,29 +144,27 @@ function ClassSalesCard() {
     leaving: 'warning',
   } as const
 
-  async function accept() {
+  async function start() {
     setBusy(true)
     try {
-      const next = await actions.acceptClassSales()
+      const next = await actions.startClassSales()
       toast({
         tone: 'success',
         title:
           next.payoutMode === 'manual'
-            ? t('classSales.accept.done')
-            : t('classSales.accept.switching'),
+            ? t('classSales.start.done')
+            : t('classSales.start.switching'),
       })
+      setConfirmStart(false)
     } catch (error) {
       if (!signInAgain(error)) {
-        const code = error instanceof ApiError ? error.code : ''
         toast({
           tone: 'danger',
-          title: t('classSales.accept.failed'),
+          title: t('classSales.start.failed'),
           description:
-            code === 'terms_version'
-              ? t('classSales.accept.termsChanged')
-              : code === 'not_payable'
-                ? t('classSales.notPayable')
-                : errorMessage(error),
+            error instanceof ApiError && error.code === 'not_payable'
+              ? t('classSales.notPayable')
+              : errorMessage(error),
         })
         // Someone else may have opted in or out meanwhile.
         void sales.refetch()
@@ -343,7 +194,6 @@ function ClassSalesCard() {
     }
   }
 
-  const version = status?.currentTermsVersion ?? CLASS_SALES_TERMS_VERSION
   return (
     <Card as="section" className="space-y-4">
       <CardHeader
@@ -371,32 +221,22 @@ function ClassSalesCard() {
       ) : state === 'on' ? (
         <>
           <p className="text-small text-ink-secondary">
-            {t('classSales.accepted', {
-              version: status.termsVersion ?? version,
-              date: formatDate(status.acceptedAt),
-            })}
+            {t('classSales.started', { date: formatDate(status.acceptedAt) })}
           </p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setShowTerms((v) => !v)}>
-              {showTerms ? t('classSales.terms.hide') : t('classSales.terms.show')}
-            </Button>
+          <div>
             <Button variant="secondary" size="sm" onClick={() => setConfirmLeave(true)}>
               {t('classSales.leave')}
             </Button>
           </div>
-          {showTerms ? <HeldPayoutTerms version={status.termsVersion ?? version} /> : null}
         </>
       ) : (
         <>
           {status.acceptedAt ? (
             <p className="text-small text-ink-secondary">{t('classSales.leftBefore')}</p>
           ) : null}
-          <HeldPayoutTerms version={version} />
           {status.payable ? (
             <div className="flex justify-end">
-              <Button loading={busy} onClick={() => void accept()}>
-                {t('classSales.accept')}
-              </Button>
+              <Button onClick={() => setConfirmStart(true)}>{t('classSales.start')}</Button>
             </div>
           ) : (
             <p className="rounded-control bg-surface-muted px-3 py-2 text-small text-ink-secondary">
@@ -405,6 +245,22 @@ function ClassSalesCard() {
           )}
         </>
       )}
+      <Dialog
+        open={confirmStart}
+        onOpenChange={setConfirmStart}
+        title={t('classSales.start.title')}
+        description={t('classSales.start.description')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmStart(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button loading={busy} onClick={() => void start()}>
+              {t('classSales.start')}
+            </Button>
+          </>
+        }
+      />
       <Dialog
         open={confirmLeave}
         onOpenChange={setConfirmLeave}
@@ -537,6 +393,26 @@ function CourseSiteCard() {
 }
 
 /** The open organisation's settings. A person's own are behind their name (`AccountPage`). */
+/** The terms in force, and who accepted them for the organisation. */
+function AcceptedTerms() {
+  const { profile } = useCurrentProfile()
+  const t = useT()
+  const formatDate = useFormatDate()
+  const accepted = profile?.terms?.accepted
+  return (
+    <Card as="section" className="space-y-4">
+      {accepted ? (
+        <p className="text-small text-ink-secondary">
+          {accepted.by
+            ? t('terms.accepted', { name: accepted.by, date: formatDate(accepted.at) })
+            : t('terms.accepted.unnamed', { date: formatDate(accepted.at) })}
+        </p>
+      ) : null}
+      <TermsText />
+    </Card>
+  )
+}
+
 export function SettingsPage() {
   const { profile, profileId, displayName, can } = useCurrentProfile()
   const t = useT()
@@ -584,6 +460,12 @@ export function SettingsPage() {
           <ClassSalesCard />
         </>
       ),
+    },
+    {
+      id: 'terms',
+      label: t('organisationSettings.section.terms'),
+      icon: ScrollText,
+      content: <AcceptedTerms />,
     },
     {
       id: 'account',

@@ -7,16 +7,18 @@ written out in full, with its version and its review status.
 
 ## The terms
 
-| File                                             | Who sees it                                   | Version   | Status                                     |
-| ------------------------------------------------ | --------------------------------------------- | --------- | ------------------------------------------ |
-| [class-refund-terms.md](./class-refund-terms.md) | A learner, on the class checkout page         | `2026-12` | Draft. Not read by a lawyer. Not in force. |
-| [held-payout-terms.md](./held-payout-terms.md)   | A profile's owner, in Teach, before opting in | `2026-12` | Draft. Not read by a lawyer. Not in force. |
+| File                                                           | Who sees it                                | Version   | Status                                     |
+| -------------------------------------------------------------- | ------------------------------------------ | --------- | ------------------------------------------ |
+| [class-refund-terms.md](./class-refund-terms.md)               | A learner, on the class checkout page      | `2026-12` | Draft. Not read by a lawyer. Not in force. |
+| [held-payout-terms-2026-12.md](./held-payout-terms-2026-12.md) | Nobody: replaced by the organisation terms | `2026-12` | Replaced on 2027-01-02.                    |
+| [organisation-terms.md](./organisation-terms.md)               | An organisation's owner, in Teach          | `2027-01` | Draft. Not read by a lawyer. Not in force. |
 
 ## Rules for this folder
 
 - **A file here is the source.** The text a person sees comes from the
-  message catalogs in `packages/i18n/src/messages/areas/`. When the two
-  differ, the file here is right and the catalog is corrected.
+  message catalogs in `packages/i18n/src/messages/areas/`, and for the
+  organisation terms from `packages/i18n/src/terms/`. When the two differ,
+  the file here is right and the shown text is corrected.
 - **Every file states its status at the top**: draft, read by a lawyer, or in
   force, with the date and who signed it off. Nothing here is in force until
   a lawyer has read it and the author has signed off the English and the

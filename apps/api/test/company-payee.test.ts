@@ -1,7 +1,7 @@
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestApp, type TestApp } from './helpers/test-app'
+import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
 /**
  * An organisation is not a person's or a company's (ADR 018). Who is paid is asked when payments are
@@ -40,6 +40,7 @@ async function upload(token: string, kind: 'document' | 'image' = 'document') {
 }
 
 const FORM = {
+  ...TERMS,
   displayName: 'Kiln Collective',
   headline: 'Ceramics classes by a working studio',
   bio: 'A studio in Jalan Bahar that has taught wheel throwing to beginners since 2019.',

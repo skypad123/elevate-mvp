@@ -16,6 +16,7 @@ import { errors } from '../lib/errors'
 import { recordStaffAction } from '../services/audit.service'
 import { AuthService, loadActor } from '../services/auth.service'
 import { findSite, type Site, siteOfProfile } from '../services/sites.service'
+import { TermsService } from '../services/terms.service'
 
 /** `signedInAt` is when the session was created: sessions start only at sign-in and are never re-created. */
 export type SessionUser = AuthUser & {
@@ -107,9 +108,13 @@ export const requireRole = (...roles: Role[]) =>
  * and stores it on the context; with a capability, also checks it.
  *
  * A profile the caller cannot access answers 404, not 403, so its ID is not confirmed to exist.
+ * Until the owner has accepted the current terms, everyone on the profile, staff included, gets
+ * 403 `terms_required` (ADR 024); `beforeTerms` marks the few routes that stay open.
  * A change made by platform staff is written to the audit log once the request has succeeded.
  */
-export const requireProfile = (deps: Deps, capability?: Capability) =>
+export type ProfileOptions = { beforeTerms?: boolean }
+
+export const requireProfile = (deps: Deps, capability?: Capability, options: ProfileOptions = {}) =>
   createMiddleware<AppEnv>(async (c, next) => {
     const user = c.get('user')
     if (!user) throw errors.unauthorized()
@@ -118,6 +123,7 @@ export const requireProfile = (deps: Deps, capability?: Capability) =>
     const actor = await loadActor(deps, user, profileId)
     if (!actor) throw errors.notFound('Organisation')
     if (capability && !can(actor, capability)) throw errors.forbidden()
+    if (!options.beforeTerms) await new TermsService(deps).assertAccepted(profileId)
     c.set('actor', { ...actor, draftLock: c.req.header(DRAFT_LOCK_HEADER) ?? null })
     await next()
     // An open editor renews its lock every minute, which would bury everything else.

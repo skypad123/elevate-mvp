@@ -58,10 +58,17 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - A draft may hold an unfinished quiz (`draftQuizSchema`). Only the publish checklist asks for a
   finished one (`quizDefinitionSchema`).
 - What people read is "organisation"; the code, database and routes say `profile`, and both mean the
-  same (ADR 018). No text says "profile" for it, except the held-payout terms, whose text is
-  versioned. An organisation is not a person's or a company's: nothing reads `profiles.type`. Who is
-  paid is asked once, when payments are set up (`payeeSchema`), and only then is there a
-  `legal_entities` row. A person may own several, and any of them can have managers.
+  same (ADR 018). No text says "profile" for it. An organisation is not a person's or a company's:
+  nothing reads `profiles.type`. Who is paid is asked once, when payments are set up
+  (`payeeSchema`), and only then is there a `legal_entities` row. A person may own several, and any
+  of them can have managers.
+- An organisation's owner accepts the organisation terms before anyone uses it in Teach (ADR 024):
+  `requireProfile` answers 403 `terms_required` until there is a `terms_acceptances` row for
+  `ORGANISATION_TERMS_VERSION`. A route takes `{ beforeTerms: true }` only if the terms leave it
+  open, and a new way to change an organisation outside `requireProfile` calls
+  `TermsService.assertAccepted`, as uploads do. Only `TermsService` inserts a row, and nothing
+  changes or deletes one. A published text in `packages/i18n/src/terms` is never edited: a change
+  of meaning is a new version.
 - Only `PlansService` writes `plans` and `subscriptions`, and only its `changeTo` moves an
   organisation from one plan to another. A plan's status is never stored: it is `planStatus()` in
   `packages/core/src/domain/plans.ts`. A limit refuses a new invitation (`assertSeat`, in the

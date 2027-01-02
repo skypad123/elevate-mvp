@@ -1,27 +1,26 @@
-import {
-  type AddClassFile,
-  type CancelClass,
-  CLASS_SALES_TERMS_VERSION,
-  type ClassDetail,
-  type ClassPlanView,
-  type ClassSalesStatus,
-  type ClassSummary,
-  type CodeView,
-  type CreateClass,
-  type DisputeDecisionInput,
-  type DisputeView,
-  type JoiningDetailsView,
-  type ManualMark,
-  type MoveTarget,
-  type Overturn,
-  type RosterView,
-  type SeatRefundRequest,
-  type SeatView,
-  type SetJoiningDetails,
-  type SetPlanLessons,
-  type SetVenueLocation,
-  type UpdateClass,
-  type UpdateClassFile,
+import type {
+  AddClassFile,
+  CancelClass,
+  ClassDetail,
+  ClassPlanView,
+  ClassSalesStatus,
+  ClassSummary,
+  CodeView,
+  CreateClass,
+  DisputeDecisionInput,
+  DisputeView,
+  JoiningDetailsView,
+  ManualMark,
+  MoveTarget,
+  Overturn,
+  RosterView,
+  SeatRefundRequest,
+  SeatView,
+  SetJoiningDetails,
+  SetPlanLessons,
+  SetVenueLocation,
+  UpdateClass,
+  UpdateClassFile,
 } from '@elevate/core'
 import { ApiError, errorMessage, unwrap } from '@elevate/web-ui/portal'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -374,13 +373,10 @@ export function useClassActions() {
       },
 
       // ── Class sales ──
-      /** The owner accepts the held-payout terms shown, which are the current version. */
-      acceptClassSales: async () => {
+      /** The owner starts selling classes; the terms that cover it are already accepted. */
+      startClassSales: async () => {
         const { classSales } = await unwrap(
-          await scoped['class-sales'].accept.$post({
-            param: { profileId },
-            json: { termsVersion: CLASS_SALES_TERMS_VERSION },
-          }),
+          await scoped['class-sales'].start.$post({ param: { profileId } }),
         )
         queryClient.setQueryData(classKeys.sales(profileId), classSales)
         // Whether each class is on sale, and the earnings page's held money, follow from it.

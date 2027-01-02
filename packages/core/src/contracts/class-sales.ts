@@ -21,10 +21,6 @@ import { uuidSchema } from './common'
 const termsVersionSchema = z.string().trim().min(1).max(40)
 const reasonSchema = z.string().trim().min(3).max(500)
 
-/** `POST /teach/profiles/:profileId/class-sales/accept`. */
-export const acceptClassSalesSchema = z.object({ termsVersion: termsVersionSchema })
-export type AcceptClassSales = z.infer<typeof acceptClassSalesSchema>
-
 /** `POST /checkout/classes/:classId`: as self-paced checkout, plus the refund terms shown. */
 export const classCheckoutRequestSchema = checkoutRequestSchema.extend({
   termsVersion: termsVersionSchema,
@@ -82,10 +78,8 @@ export type ClassSalesStatus = {
   payoutMode: PayoutMode | null
   /** The payout account can take payments, which opting in requires. */
   payable: boolean
+  /** When the owner last started selling classes. */
   acceptedAt: string | null
-  /** The version the owner accepted, and the one an opt-in must name now. */
-  termsVersion: string | null
-  currentTermsVersion: string
   /** Set when the owner has given notice to leave; `leaveOn` is 30 days later. */
   leaveRequestedAt: string | null
   leaveOn: string | null

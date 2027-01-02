@@ -13,6 +13,7 @@
   "dependencies": {
     "@elevate/api": "*",
     "@elevate/core": "*",
+    "@elevate/i18n": "*",
     "@elevate/tokens": "*",
     "@elevate/web-ui": "*",
     "@tanstack/react-query": "5.107.1",
