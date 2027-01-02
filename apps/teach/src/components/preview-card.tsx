@@ -16,7 +16,8 @@ import { useUnsaved } from '../lib/use-edit-session'
 const STATE_SENTENCE: Record<CoursePreviewState, string> = {
   off: 'No preview is shown.',
   no_video: 'Add a video to a lesson to get a preview.',
-  not_live: 'The clip is made when you publish the course, if its video has a clip change left.',
+  not_live:
+    'The clip is made when the course goes on sale with it, if its video has a clip change left.',
   paused: 'Elevate has previews switched off.',
   limit:
     "This video has no clip changes left, so its clip can't be made or changed. Choose another video, or turn the preview off.",

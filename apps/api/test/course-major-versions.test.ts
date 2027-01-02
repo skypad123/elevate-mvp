@@ -241,11 +241,16 @@ describe('publishing a major version', () => {
     expect(live.map((l) => l.id)).toEqual([next.id])
   })
 
-  it('works from a course that is off sale, and waits for one that is archived', async () => {
-    const off = await v1()
-    await states.unpublish(off.courseId)
-    await v2(off.courseId)
-    expect((await row(off.courseId)).status).toBe('replaced')
+  it('takes over the hold of a course that is on hold, and waits for one that is archived', async () => {
+    const held = await v1()
+    await states.hold(held.courseId)
+    const sent = t.mailer.sent.length
+    const two = await v2(held.courseId)
+    expect((await row(held.courseId)).status).toBe('replaced')
+    expect(await row(two.id)).toMatchObject({ status: 'on_hold', slug: held.slug })
+    // nobody can enrol, so nobody is told that it is on the site
+    expect(t.mailer.sent).toHaveLength(sent)
+    expect((await states.resume(two.id)).body.course.status).toBe('live')
 
     const c = await v1()
     const next = await start(c.courseId)
@@ -296,7 +301,7 @@ describe('a replaced version', () => {
     expect((await learnerView(c.enrollmentId)).lessons[0].title).toBe('Corrected')
     expect((await row(next.id)).status).toBe('live')
     expect((await view(next.id)).lessons[0].title).toBe('First lesson')
-    expect(code(await states.unpublish(c.courseId))).toEqual([409, 'not_live'])
+    expect(code(await states.hold(c.courseId))).toEqual([409, 'not_live'])
     expect(code(await states.archive(c.courseId))).toEqual([409, 'course_replaced'])
     expect(code(await states.publish(c.courseId))).toEqual([409, 'already_live'])
   })
@@ -339,8 +344,8 @@ describe('the course site', () => {
         viewerClassSeats: [{ classId }],
       })
     }
-    // off sale: there for the learner only
-    await states.unpublish(next.id)
+    // on hold: there for the learner only
+    await states.hold(next.id)
     expect((await page(c.slug)).status).toBe(404)
     expect((await opens(c.slug, who.learner)).id).toBe(c.courseId)
   })
@@ -440,7 +445,11 @@ describe('the versions of a course in Teach', () => {
       )
     // while the next version is being written, the card is the one on sale
     expect(await listed()).toMatchObject([
-      { id: c.courseId, version: { major: 1, minor: 1 }, nextVersionId: next.id },
+      {
+        id: c.courseId,
+        version: { major: 1, minor: 1 },
+        drafts: [{ courseId: next.id, version: { major: 2, minor: 0 }, editor: null }],
+      },
     ])
     for (const id of [c.courseId, next.id]) {
       const { versions } = await view(id)
@@ -463,7 +472,7 @@ describe('the versions of a course in Teach', () => {
     }
     await states.publish(next.id)
     expect(await listed()).toMatchObject([
-      { id: next.id, version: { major: 2, minor: 0 }, nextVersionId: null, enrolCount: 1 },
+      { id: next.id, version: { major: 2, minor: 0 }, drafts: [], enrolCount: 1 },
     ])
   })
 

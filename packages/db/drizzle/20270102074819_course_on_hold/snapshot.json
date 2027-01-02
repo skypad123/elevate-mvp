@@ -1,0 +1,145 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "430920fc-62d8-4b1f-85a3-4323e6ce777a",
+  "prevIds": [
+    "99a35cfa-953d-4398-b00e-f529dea6c3b3"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "course_status"
+      ],
+      "writes": [
+        "s|enum|public.course_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "courses",
+        "courses_one_live_per_group"
+      ],
+      "writes": [
+        "s|idx|public.courses_one_live_per_group",
+        "n|idx|public.courses_one_live_per_group",
+        "e|idx|public.courses_one_live_per_group",
+        "n|rel|public.courses_one_live_per_group"
+      ],
+      "reads": [
+        "e|tbl|public.courses",
+        "n|sch|public",
+        "e|col|public.courses.version_group_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "course_releases",
+        "changes"
+      ],
+      "writes": [
+        "s|col|public.course_releases.changes",
+        "n|col|public.course_releases.changes",
+        "e|col|public.course_releases.changes"
+      ],
+      "reads": [
+        "n|tbl|public.course_releases",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "courses",
+        "courses_one_current_per_group"
+      ],
+      "writes": [
+        "s|idx|public.courses_one_current_per_group",
+        "n|idx|public.courses_one_current_per_group",
+        "e|idx|public.courses_one_current_per_group",
+        "n|rel|public.courses_one_current_per_group"
+      ],
+      "reads": [
+        "n|tbl|public.courses",
+        "n|sch|public",
+        "n|col|public.courses.version_group_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "course_releases",
+        "name": "changes",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "courses",
+        "name": "courses_one_current_per_group",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "version_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"published_at\" is not null and \"status\" <> 'replaced'",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"courses_one_live_per_group\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"course_status\"]",
+      "set": {
+        "values": [
+          "draft",
+          "pending_review",
+          "live",
+          "on_hold",
+          "rejected",
+          "archived",
+          "replaced"
+        ]
+      }
+    }
+  ]
+}

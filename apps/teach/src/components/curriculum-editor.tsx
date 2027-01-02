@@ -1,4 +1,4 @@
-import type { ArtefactView, CourseView, LessonView, RichTextDoc } from '@elevate/core'
+import type { ArtefactView, ChangedItem, CourseView, LessonView, RichTextDoc } from '@elevate/core'
 import {
   Badge,
   Button,
@@ -35,6 +35,26 @@ const ARTEFACT_META: Record<
 
 /** A pane that keeps its place while the editor scrolls, and scrolls by itself when it is long. */
 const pane = 'lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto'
+
+/** What the draft adds and changes, on an item and on a lesson, which has the changes `inside` it. */
+function Mark({
+  id,
+  inside = [],
+  changes,
+}: {
+  id: string
+  inside?: ArtefactView[]
+  changes: CourseView['changes']
+}) {
+  if (!changes) return null
+  const holds = (items: ChangedItem[], it: string) => items.some((item) => item.id === it)
+  return holds(changes.added, id) ? (
+    <Badge tone="brand">New</Badge>
+  ) : holds(changes.changed, id) ||
+    inside.some((a) => holds([...changes.added, ...changes.changed], a.id)) ? (
+    <Badge tone="brand">Changed</Badge>
+  ) : null
+}
 
 export function CurriculumEditor({ course, locked }: { course: CourseView; locked: boolean }) {
   const actions = useCourseActions(course.id)
@@ -135,11 +155,14 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                     }}
                   >
                     <p className="truncate text-small font-semibold text-ink">{l.title}</p>
-                    <p className="text-note text-ink-tertiary">
-                      {l.artefacts.length} item{l.artefacts.length === 1 ? '' : 's'}
-                      {l.prerequisiteIds.length
-                        ? ` · ${l.prerequisiteIds.length} prerequisite${l.prerequisiteIds.length === 1 ? '' : 's'}`
-                        : ''}
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-note text-ink-tertiary">
+                      <span>
+                        {l.artefacts.length} item{l.artefacts.length === 1 ? '' : 's'}
+                        {l.prerequisiteIds.length
+                          ? ` · ${l.prerequisiteIds.length} prerequisite${l.prerequisiteIds.length === 1 ? '' : 's'}`
+                          : ''}
+                      </span>
+                      <Mark id={l.id} inside={l.artefacts} changes={course.changes} />
                     </p>
                   </button>
                   {/* What is published stays, until a new major version leaves it out (ADR 023). */}
@@ -217,6 +240,7 @@ export function CurriculumEditor({ course, locked }: { course: CourseView; locke
                           {a.type === 'quiz' ? (
                             <Badge>{a.quiz?.questions.length ?? 0} q</Badge>
                           ) : null}
+                          <Mark id={a.id} changes={course.changes} />
                         </button>
                         {locked || a.sourceId ? null : (
                           <Button

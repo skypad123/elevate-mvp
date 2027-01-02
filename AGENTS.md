@@ -31,17 +31,22 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Nobody at Elevate vets a teaching profile or a course (ADR 017). Sending the form opens the profile
   (`approved`), and a course reaches `live` only through Teach's publish route (`course.publish`,
   `CoursesService.publish`), which needs the readiness checklist to pass.
-- A course is `draft`, `live`, `archived` or `replaced`, and only a draft is edited, whoever edits it (ADR
-  021, ADR 023): every edit goes through `CoursesService.editing`, `editingLesson` or
-  `editingArtefact`, which lock the course. A live or `replaced` course is edited in the draft copy
+- A course is `draft` (never published), `live`, `on_hold`, `archived` or `replaced`, and only a draft is
+  edited, whoever edits it (ADR 021, ADR 023, ADR 025): every edit goes through `CoursesService.editing`, `editingLesson` or
+  `editingArtefact`, which lock the course. A live, `on_hold` or `replaced` course is edited in the draft copy
   beside it, which `startDraft` opens, and without one they answer 409 `course_live`; an archived one
   answers 409 `course_archived`. So `live` never means "has no draft": ask `findDraft`, or `showing`
-  on a `CourseView`. Off sale means `draft` with `published_at` set. Its learners keep the version
-  published last, so nothing they have may depend on `courses.status` being `live`: that decides only
+  on a `CourseView`. On hold means published and taking no new learners: it is off the course site,
+  only `hold` and `resume` move a course between it and `live`, and publishing never does. Learners
+  keep the version published last, so nothing they have may depend on `courses.status` being `live`: that decides only
   what is listed, shown to visitors and sold.
 - Publishing a draft copy makes the next minor version, and a minor version deletes nothing that is
   published (409 `needs_major_version`, in the edit and again in `applyDraft`). Each publication
-  adds a `course_releases` row, and only `CoursesService.publish` writes one.
+  adds a `course_releases` row with what it changed, and only `CoursesService.publish` writes one.
+- In Teach `/courses/:id` is a course's versions, one page for all its major versions. What is in a
+  version is at `/draft` (the builder, for a draft only) and `/inside` (published, to read). The moves
+  and their dialogs are `useCourseMoves`, for the list and the page; a course's state is
+  `CourseStatusBadge`.
 - Each major version is a course row of its own with the same `version_group_id`, so a course ID means
   one major version. What belongs to the whole course (its address, its number of learners, its promo
   codes, "already enrolled") goes through `course-versions.ts` or `CatalogService.versionFor`. Only

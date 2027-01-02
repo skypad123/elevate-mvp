@@ -10,7 +10,6 @@ import {
   Skeleton,
   StatCard,
   StatGrid,
-  statusTone,
   WithAside,
 } from '@elevate/web-ui'
 import { usePortalAuth } from '@elevate/web-ui/portal'
@@ -18,6 +17,7 @@ import { useErrorMessage, useT } from '@elevate/web-ui/preferences'
 import { ArrowRight, BookOpen, CreditCard, ExternalLink, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { CourseStatusBadge } from '../components/course-status'
 import { PayeeDialog } from '../components/payee-dialog'
 import { useClassSales } from '../lib/classes'
 import { useCourses } from '../lib/courses'
@@ -140,7 +140,7 @@ export function Dashboard() {
   const earnings = useEarnings(seesMoney)
   const list = (courses.data ?? []).filter((c) => c.status !== 'archived')
   const live = list.filter((c) => c.status === 'live').length
-  const drafts = list.filter((c) => c.status === 'draft').length
+  const drafts = list.reduce((n, c) => n + c.drafts.length, 0)
   return (
     <>
       <PageHeader
@@ -226,7 +226,7 @@ export function Dashboard() {
                   >
                     <span className="min-w-0 truncate font-semibold">{c.title}</span>
                     <span className="flex shrink-0 items-center gap-2">
-                      <Badge tone={statusTone[c.status]}>{t(`status.course.${c.status}`)}</Badge>
+                      <CourseStatusBadge status={c.status} />
                       <ArrowRight className="size-4 text-ink-tertiary" />
                     </span>
                   </Link>

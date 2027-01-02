@@ -52,6 +52,7 @@ export const courseStatusEnum = pgEnum('course_status', [
   'draft',
   'pending_review',
   'live',
+  'on_hold',
   'rejected',
   'archived',
   'replaced',

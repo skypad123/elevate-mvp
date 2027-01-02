@@ -32,8 +32,8 @@ export const teachShellZh = {
     '请打开邀请邮件中的链接。如果您是用另一个邮箱地址接受的邀请，需要等机构的所有者确认，确认后您会收到邮件。',
 
   'dashboard.welcome': '欢迎，{name}',
-  'dashboard.stat.live': '已上线课程',
-  'dashboard.stat.live.hint': '已发布并在售',
+  'dashboard.stat.live': '在售课程',
+  'dashboard.stat.live.hint': '正在招收新学员',
   'dashboard.stat.sales': '销量',
   'dashboard.stat.sales.hint': '您所有课程的付费报名数',
   'dashboard.stat.net': '净收入',

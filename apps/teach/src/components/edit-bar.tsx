@@ -9,8 +9,11 @@ import { isDraft } from '../lib/versions'
 
 const at = (iso: string) => formatDate(iso, { hour: 'numeric', minute: '2-digit' })
 
-/** Above a draft's tabs: who is editing it, and the way to start, take over and finish (ADR 022). */
-export function EditBar({ course }: { course: CourseView }) {
+/**
+ * The top of a draft: `heading` names it, and beside it is who is editing and the way to start, take
+ * over and finish (ADR 022).
+ */
+export function EditBar({ course, heading }: { course: CourseView; heading?: ReactNode }) {
   const { can } = useCurrentProfile()
   const { user } = usePortalAuth()
   const { session, state } = useEditSession()
@@ -23,6 +26,7 @@ export function EditBar({ course }: { course: CourseView }) {
   if (state.phase === 'lost')
     return (
       <Bar
+        heading={heading}
         warning
         icon={<TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />}
         title={`${state.holder ?? 'Someone else'} took over.`}
@@ -36,10 +40,11 @@ export function EditBar({ course }: { course: CourseView }) {
         what you need before you go on.
       </Bar>
     )
-  if (!isDraft(course)) return null
+  if (!isDraft(course)) return heading
   if (state.phase === 'editing' || state.phase === 'stopping')
     return (
       <Bar
+        heading={heading}
         warning={stuck}
         icon={<PencilLine className="size-4 shrink-0" aria-hidden />}
         title="You are editing."
@@ -77,6 +82,7 @@ export function EditBar({ course }: { course: CourseView }) {
   if (!lock)
     return (
       <Bar
+        heading={heading}
         icon={<Lock className="size-4 shrink-0" aria-hidden />}
         title={state.idled ? 'You stopped editing.' : 'You are reading this draft.'}
         actions={
@@ -98,6 +104,7 @@ export function EditBar({ course }: { course: CourseView }) {
   return (
     <>
       <Bar
+        heading={heading}
         icon={<Lock className="size-4 shrink-0" aria-hidden />}
         title={mine ? 'You are editing in another tab.' : `${lock.name} is editing.`}
         actions={
@@ -141,12 +148,14 @@ export function EditBar({ course }: { course: CourseView }) {
 }
 
 function Bar({
+  heading,
   icon,
   title,
   children,
   actions,
   warning,
 }: {
+  heading: ReactNode
   icon: ReactNode
   title: string
   children: ReactNode
@@ -154,18 +163,22 @@ function Bar({
   warning?: boolean
 }) {
   return (
-    <div
-      className={cn(
-        'mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card border px-4 py-3 text-small text-ink',
-        warning ? 'border-warning bg-warning-tint' : 'border-border-strong bg-surface-muted',
-      )}
-    >
-      <p role="status" className="flex min-w-0 flex-1 basis-64 items-start gap-2">
-        <span className="mt-0.5">{icon}</span>
-        <span>
-          <strong className="font-semibold">{title}</strong> {children}
-        </span>
-      </p>
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0 flex-1 basis-80 space-y-2">
+        {heading}
+        <p
+          role="status"
+          className={cn(
+            'flex items-start gap-2 text-small text-ink',
+            warning && 'rounded-card border border-warning bg-warning-tint px-4 py-3',
+          )}
+        >
+          <span className="mt-0.5">{icon}</span>
+          <span>
+            <strong className="font-semibold">{title}</strong> {children}
+          </span>
+        </p>
+      </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   )

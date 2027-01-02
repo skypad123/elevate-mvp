@@ -162,7 +162,7 @@ describe('reading and saving the plan', () => {
     expect(foreign.body.error.details).toEqual({ lessonIds: [other.lessonA] })
 
     const states = courseStates(t, profileId, owner)
-    expect((await states.unpublish(courseId)).status).toBe(200)
+    expect((await states.draft(courseId)).status).toBe(200)
     const added = await t.api(
       'POST',
       `/api/teach/profiles/${profileId}/courses/${courseId}/lessons`,

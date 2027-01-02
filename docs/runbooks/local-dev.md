@@ -35,8 +35,8 @@ no earnings and gets no receipt. To try a real test purchase, connect Stripe as 
 Teach, or follow `docs/runbooks/money-loop.md` with a new teacher.
 
 It also makes `writer@example.com` a writer in the first demo organisation (Mei Lin Tan,
-`meilin@example.com`). Only a draft can be edited: sign in to Teach as the owner and
-unpublish one of its live courses, then edit it as the writer and publish it as the owner. An enrolled
+`meilin@example.com`). Only a draft can be edited: sign in to Teach as the
+writer, open one of its live courses and press New draft, then publish it as the owner. An enrolled
 learner sees the change only then. To add another member, invite an address from the Members page; the
 invitation email lands in Mailpit like any other.
 

@@ -1,7 +1,9 @@
 # Course Versions
 
 - **Status:** Built. The edit lock is [ADR 022](../adr/022-course-edit-lock.md), and versions are
-  [ADR 023](../adr/023-course-versions.md).
+  [ADR 023](../adr/023-course-versions.md). [ADR 025](../adr/025-course-on-hold-and-versions-page.md) came
+  after: it replaces "In Teach" below and everything here about unpublishing, which is now putting a
+  course on hold.
 - **Date:** 2027-01-02
 - **Builds on:** [ADR 021](../adr/021-course-states.md) (PR #60), and changes two of its decisions.
 

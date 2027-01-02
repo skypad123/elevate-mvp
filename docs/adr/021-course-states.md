@@ -9,6 +9,9 @@ Amends [ADR 006](006-teacher-profiles.md) (a writer's edits to a live course),
 
 > **Since [ADR 023](023-course-versions.md):** a live course is changed from a draft beside it and stays on
 > sale, a published lesson or item is never deleted, and there is a fourth state, `replaced`.
+>
+> **Since [ADR 025](025-course-on-hold-and-versions-page.md):** a published course that takes no new learners
+> is `on_hold`, not a draft, and an archived one is restored to on hold.
 
 ## Context
 

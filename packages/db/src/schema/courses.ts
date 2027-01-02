@@ -1,4 +1,4 @@
-import type { CourseStatus, QuizQuestion, RichTextDoc } from '@elevate/core'
+import type { CourseChanges, CourseStatus, QuizQuestion, RichTextDoc } from '@elevate/core'
 import { isNull, sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
@@ -44,7 +44,7 @@ export const courses = snakeCase.table(
     previewSourceStartSeconds: integer(),
     priceCents: integer().notNull().default(0),
     currency: text().notNull().default('sgd'),
-    /** ADR 021. The enum's other two values are from before ADR 017 and nothing writes them. */
+    /** ADR 021, ADR 025. The enum's other two values are from before ADR 017 and nothing writes them. */
     status: courseStatusEnum().$type<CourseStatus>().notNull().default('draft'),
     /** With `submittedAt`, `reviewedAt` and `reviewedBy`: kept from when Support reviewed courses. */
     rejectionReason: text(),
@@ -73,7 +73,10 @@ export const courses = snakeCase.table(
     index().on(t.status, t.publishedAt),
     index().on(t.status, t.enrolCount),
     uniqueIndex('courses_one_of_each_major').on(t.versionGroupId, t.major),
-    uniqueIndex('courses_one_live_per_group').on(t.versionGroupId).where(sql`${t.status} = 'live'`),
+    // Of the versions that were published, every one but the newest is replaced.
+    uniqueIndex('courses_one_current_per_group')
+      .on(t.versionGroupId)
+      .where(sql`${t.publishedAt} is not null and ${t.status} <> 'replaced'`),
     uniqueIndex('courses_one_unpublished_per_group')
       .on(t.versionGroupId)
       .where(sql`${t.publishedAt} is null`),
@@ -86,8 +89,8 @@ export const courses = snakeCase.table(
 )
 
 /**
- * One row for each publication of a course (ADR 023): a log, which holds none of the content. The
- * API only adds to it.
+ * One row for each publication of a course (ADR 023): a log, which names what changed and holds none
+ * of the content. The API only adds to it.
  */
 export const courseReleases = snakeCase.table(
   'course_releases',
@@ -99,6 +102,11 @@ export const courseReleases = snakeCase.table(
     major: integer().notNull(),
     minor: integer().notNull(),
     note: text(),
+    /**
+     * What it changed (ADR 025). Null for the first release of a major version, and for one from
+     * before this was kept.
+     */
+    changes: jsonb().$type<CourseChanges>(),
     /** Null on a publication from before the log, and once the person is gone. */
     publishedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     publishedAt: ts().notNull(),
@@ -120,11 +128,11 @@ export type DraftDetails = Partial<{
 }>
 
 /**
- * The draft copy of a course that was published before (ADR 021). Unpublishing opens it: the
+ * The draft copy of a course that was published before (ADR 021, ADR 023). The
  * course's lessons, artefacts, quizzes and prerequisite links then exist twice, as the published
  * rows that its learners keep, and as draft rows that carry this row's ID. Publishing applies the
- * drafts to the published rows and closes it. A course has at most one open copy, and a live course
- * or one that was never published has none.
+ * drafts to the published rows and closes it. A course has at most one open copy, and one that
+ * was never published has none.
  *
  * The table and its columns are named for what they held before: a writer's edits to a live course,
  * waiting for approval.

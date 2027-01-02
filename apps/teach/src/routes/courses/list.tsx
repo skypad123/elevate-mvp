@@ -1,50 +1,81 @@
-import { COURSE_CATEGORIES, type CreateCourse, formatSgd } from '@elevate/core'
+import { COURSE_CATEGORIES, type CourseSummary, type CreateCourse, formatSgd } from '@elevate/core'
 import {
-  Badge,
+  type ActionEntry,
+  ActionMenu,
   Button,
-  Card,
-  CardGrid,
   Dialog,
   EmptyState,
+  formatDate,
   Input,
   NativeSelect,
   PageHeader,
   Skeleton,
-  statusLabel,
-  statusTone,
+  Table,
   Tabs,
   TabsList,
   TabsTrigger,
+  TBody,
+  TD,
+  TH,
+  THead,
+  Toolbar,
+  TR,
   useToast,
 } from '@elevate/web-ui'
 import { errorMessage, fieldErrors } from '@elevate/web-ui/portal'
 import { useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Plus } from 'lucide-react'
+import {
+  Archive,
+  ArchiveRestore,
+  BookOpen,
+  ExternalLink,
+  Lock,
+  Pause,
+  Play,
+  Plus,
+  Trash2,
+} from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { wasPublished } from '../../components/course-state'
-import { courseKeys, createCourse, useCourses } from '../../lib/courses'
+import { useCourseMoves } from '../../components/course-moves'
+import { CourseStatusBadge } from '../../components/course-status'
+import { type CourseMove, courseKeys, createCourse, useCourses } from '../../lib/courses'
 import { useCurrentProfile } from '../../lib/profile'
 import { versionLabel } from '../../lib/versions'
 
+/** The filters, by their value in the address. Archived courses are only under their own. */
+const FILTERS: Array<{ key: string; label: string; holds: (c: CourseSummary) => boolean }> = [
+  { key: 'current', label: 'Current', holds: (c) => c.status !== 'archived' },
+  { key: 'on-sale', label: 'On sale', holds: (c) => c.status === 'live' },
+  { key: 'on-hold', label: 'On hold', holds: (c) => c.status === 'on_hold' },
+  { key: 'not-published', label: 'Not published', holds: (c) => c.status === 'draft' },
+  { key: 'archived', label: 'Archived', holds: (c) => c.status === 'archived' },
+]
+
 export function CoursesPage() {
   const courses = useCourses()
-  const { path, can } = useCurrentProfile()
+  const { can } = useCurrentProfile()
   const [open, setOpen] = useState(false)
   // Staff fix existing content; starting a course is the teacher's to do.
   const canCreate = can('course.create')
-  // Archived courses are out of the way, on a tab that is there once there is one.
   const [params, setParams] = useSearchParams()
-  const archived = (courses.data ?? []).filter((c) => c.status === 'archived')
-  const current = (courses.data ?? []).filter((c) => c.status !== 'archived')
-  const showArchived = params.get('show') === 'archived' && archived.length > 0
-  const shown = showArchived ? archived : current
+  const [find, setFind] = useState('')
+  const all = courses.data ?? []
+  const filters = FILTERS.map((f) => ({ ...f, count: all.filter(f.holds).length })).filter(
+    // One that holds nothing is only in the way, unless the address names it.
+    (f) => f.key === 'current' || f.count > 0 || f.key === params.get('show'),
+  )
+  const filter = filters.find((f) => f.key === params.get('show')) ?? filters[0]
+  const wanted = find.trim().toLowerCase()
+  const shown = all.filter(
+    (c) => filter?.holds(c) && (!wanted || c.title.toLowerCase().includes(wanted)),
+  )
   return (
     <>
       <PageHeader
         eyebrow="Courses"
         title="Your courses"
-        description="Drafts stay private. Publish a course when it is ready, and change it while it stays on sale."
+        className="mb-5"
         actions={
           canCreate ? (
             <Button icon={Plus} onClick={() => setOpen(true)}>
@@ -53,33 +84,15 @@ export function CoursesPage() {
           ) : undefined
         }
       />
-      {archived.length > 0 ? (
-        <Tabs
-          className="mb-6"
-          value={showArchived ? 'archived' : 'current'}
-          onValueChange={(next) =>
-            setParams(next === 'archived' ? { show: 'archived' } : {}, { replace: true })
-          }
-        >
-          <TabsList>
-            <TabsTrigger value="current">Courses ({current.length})</TabsTrigger>
-            <TabsTrigger value="archived">Archived ({archived.length})</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      ) : null}
       {courses.isPending ? (
-        <CardGrid>
-          {['a', 'b', 'c', 'd', 'e'].map((k) => (
-            <Skeleton key={k} className="h-56 rounded-card" />
-          ))}
-        </CardGrid>
+        <Skeleton className="h-96 w-full rounded-card" />
       ) : courses.isError ? (
         <EmptyState
           tone="danger"
           title="Could not load courses"
           body={errorMessage(courses.error)}
         />
-      ) : courses.data.length === 0 ? (
+      ) : all.length === 0 ? (
         <EmptyState
           icon={BookOpen}
           title="No courses yet"
@@ -92,62 +105,217 @@ export function CoursesPage() {
             ) : undefined
           }
         />
-      ) : shown.length === 0 ? (
-        <EmptyState
-          icon={BookOpen}
-          title="Every course is archived"
-          body="Restore one from the Archived tab, or start a new one."
-        />
       ) : (
-        <CardGrid>
-          {shown.map((c) => (
-            <Link
-              key={c.id}
-              to={path(`/courses/${c.id}`)}
-              className="group focus-visible:outline-none"
+        <>
+          <Toolbar className="items-end">
+            <Tabs
+              className="min-w-0 max-w-full"
+              value={filter?.key}
+              onValueChange={(next) =>
+                setParams(next === 'current' ? {} : { show: next }, { replace: true })
+              }
             >
-              <Card
-                padded={false}
-                className="h-full overflow-hidden transition-colors group-hover:border-brand group-focus-visible:border-brand"
-              >
-                <div className="aspect-[4/3] bg-surface-sunken">
-                  {c.thumbnailUrl ? (
-                    <img src={c.thumbnailUrl} alt="" className="size-full object-cover" />
-                  ) : (
-                    <div className="flex size-full items-center justify-center text-ink-tertiary">
-                      <BookOpen className="size-8" />
-                    </div>
-                  )}
-                </div>
-                <div className="space-y-2 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-h3 text-ink">{c.title}</h3>
-                    <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
-                  </div>
-                  <p className="text-small text-ink-secondary">
-                    {COURSE_CATEGORIES.find((k) => k.slug === c.category)?.label ?? c.category} ·{' '}
-                    {c.lessonCount} lesson{c.lessonCount === 1 ? '' : 's'} ·{' '}
-                    {formatSgd(c.priceCents, { showFree: true })}
-                  </p>
-                  <p className="flex flex-wrap items-center gap-2 text-note text-ink-tertiary">
-                    {[
-                      c.publishedAt ? versionLabel(c.version) : null,
-                      `${c.enrolCount} enrolled`,
-                      wasPublished(c) ? 'off sale' : null,
-                      c.status === 'live' && c.hasDraft ? 'changes in a draft' : null,
-                      c.nextVersionId ? `v${c.version.major + 1} being written` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                </div>
-              </Card>
-            </Link>
-          ))}
-        </CardGrid>
+              <TabsList className="border-b-0">
+                {filters.map((f) => (
+                  <TabsTrigger key={f.key} value={f.key}>
+                    {f.label} ({f.count})
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <Input
+              type="search"
+              aria-label="Find a course by its title"
+              placeholder="Find a course"
+              wrapperClassName="w-full sm:w-72"
+              value={find}
+              onChange={(e) => setFind(e.target.value)}
+            />
+          </Toolbar>
+          {shown.length > 0 ? (
+            <CourseTable courses={shown} />
+          ) : (
+            <EmptyState
+              icon={BookOpen}
+              title={wanted ? 'No course with that title' : 'No courses here'}
+              body={
+                wanted
+                  ? 'Try other words, or look under another filter.'
+                  : 'Courses you no longer offer are under Archived.'
+              }
+            />
+          )}
+        </>
       )}
       <NewCourseDialog open={open} onOpenChange={setOpen} />
     </>
+  )
+}
+
+const MENU: Record<Exclude<CourseMove, 'discard'>, Omit<ActionEntry, 'key' | 'onSelect'>> = {
+  hold: {
+    label: 'Put on hold',
+    icon: Pause,
+    detail: 'No new learners for now. It leaves your course site until you reopen it.',
+  },
+  resume: {
+    label: 'Take new learners',
+    icon: Play,
+    detail: 'Puts it back on your course site.',
+  },
+  archive: {
+    label: 'Archive',
+    icon: Archive,
+    detail: 'For a course you no longer offer. It moves out of this list.',
+  },
+  restore: { label: 'Restore', icon: ArchiveRestore },
+  delete: { label: 'Delete', icon: Trash2, danger: true, detail: 'This cannot be undone.' },
+}
+
+function CourseTable({ courses }: { courses: CourseSummary[] }) {
+  const { path, profile } = useCurrentProfile()
+  const moves = useCourseMoves()
+  const entriesOf = (course: CourseSummary): ActionEntry[] => [
+    ...moves.movesOf(course).flatMap((move) =>
+      move === 'discard'
+        ? []
+        : [
+            {
+              ...MENU[move],
+              // A draft that was never published is only put away.
+              ...(move === 'archive' && course.status === 'draft'
+                ? { detail: 'Puts it away. You can restore it.' }
+                : {}),
+              key: move,
+              onSelect: () => moves.ask(move, course),
+            },
+          ],
+    ),
+    ...(course.status === 'live'
+      ? [
+          {
+            key: 'view',
+            label: 'View course page',
+            icon: ExternalLink,
+            detail: 'Opens your course site.',
+            href: `${profile?.siteUrl ?? ''}/course/${course.slug}`,
+          },
+        ]
+      : []),
+  ]
+  return (
+    <>
+      <Table>
+        <THead>
+          <tr>
+            <TH className="w-full">Course</TH>
+            <TH className="hidden md:table-cell">Status</TH>
+            <TH className="hidden xl:table-cell">Published</TH>
+            <TH className="hidden lg:table-cell">Draft</TH>
+            <TH className="hidden text-right xl:table-cell">Learners</TH>
+            <TH className="hidden 2xl:table-cell">Last changed</TH>
+            <TH>
+              <span className="sr-only">Actions</span>
+            </TH>
+          </tr>
+        </THead>
+        <TBody>
+          {courses.map((c) => (
+            <TR key={c.id}>
+              <TD className="min-w-52">
+                <Link
+                  to={path(`/courses/${c.id}`)}
+                  className="group flex items-center gap-4 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                >
+                  <span className="hidden aspect-[4/3] w-20 shrink-0 items-center justify-center overflow-hidden rounded-control bg-surface-sunken text-ink-tertiary sm:flex">
+                    {c.thumbnailUrl ? (
+                      <img src={c.thumbnailUrl} alt="" className="size-full object-cover" />
+                    ) : (
+                      <BookOpen className="size-6" aria-hidden />
+                    )}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block break-words text-body-strong text-ink group-hover:underline">
+                      {c.title}
+                    </span>
+                    <span className="block text-note text-ink-tertiary">
+                      {c.lessonCount} lesson{c.lessonCount === 1 ? '' : 's'} ·{' '}
+                      {formatSgd(c.priceCents, { showFree: true })}
+                    </span>
+                  </span>
+                </Link>
+                <div className="mt-2 flex flex-wrap items-center gap-2 md:hidden">
+                  <CourseStatusBadge status={c.status} />
+                </div>
+                <div className="mt-2 lg:hidden">
+                  <Drafts course={c} />
+                </div>
+              </TD>
+              <TD className="hidden md:table-cell">
+                <CourseStatusBadge status={c.status} />
+              </TD>
+              <TD className="hidden font-semibold tabular-nums xl:table-cell">
+                {c.publishedAt ? versionLabel(c.version) : <None />}
+              </TD>
+              <TD className="hidden whitespace-nowrap lg:table-cell">
+                {c.drafts.length > 0 ? <Drafts course={c} /> : <None />}
+              </TD>
+              <TD className="hidden text-right tabular-nums xl:table-cell">{c.enrolCount}</TD>
+              <TD className="hidden whitespace-nowrap text-ink-secondary tabular-nums 2xl:table-cell">
+                {formatDate(c.updatedAt)}
+              </TD>
+              <TD className="text-right align-top md:align-middle">
+                {moves.movesOf(c).includes('restore') ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={ArchiveRestore}
+                    loading={moves.isBusy('restore', c.id)}
+                    onClick={() => moves.ask('restore', c)}
+                  >
+                    Restore
+                  </Button>
+                ) : (
+                  <ActionMenu label={`Actions for ${c.title}`} entries={entriesOf(c)} />
+                )}
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+      {moves.dialog}
+    </>
+  )
+}
+
+const None = () => <span className="font-normal text-ink-tertiary">None</span>
+
+/** The drafts of a course, each with the way in and who is in it. */
+function Drafts({ course }: { course: CourseSummary }) {
+  const { path } = useCurrentProfile()
+  if (course.drafts.length === 0) return null
+  return (
+    <ul className="space-y-1.5">
+      {course.drafts.map((draft) => (
+        <li key={`${draft.courseId}-${versionLabel(draft.version)}`}>
+          <Link
+            to={path(`/courses/${draft.courseId}/draft`)}
+            className="font-semibold text-brand-fg tabular-nums hover:underline"
+          >
+            Draft {versionLabel(draft.version)}
+          </Link>
+          <span className="flex items-center gap-1 text-note text-ink-tertiary">
+            {draft.editor ? (
+              <>
+                <Lock className="size-3.5 shrink-0" aria-hidden /> {draft.editor} is editing now
+              </>
+            ) : (
+              `Started ${draft.startedBy ? `by ${draft.startedBy}, ` : ''}${formatDate(draft.startedAt)}`
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -174,7 +342,7 @@ function NewCourseDialog({
       const course = await createCourse(profileId, form)
       await queryClient.invalidateQueries({ queryKey: courseKeys.list(profileId) })
       onOpenChange(false)
-      navigate(path(`/courses/${course.id}`), { state: { edit: true } })
+      navigate(path(`/courses/${course.id}/draft`), { state: { edit: true } })
     } catch (error) {
       setErrors(fieldErrors(error))
       toast({ tone: 'danger', title: 'Could not create course', description: errorMessage(error) })
@@ -188,7 +356,7 @@ function NewCourseDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="New course"
-      description="A working title is fine. Everything can be edited in the builder."
+      description="A working title is fine. Everything can be changed in the draft."
     >
       <form onSubmit={submit} className="space-y-4">
         <Input
@@ -219,7 +387,7 @@ function NewCourseDialog({
             Cancel
           </Button>
           <Button type="submit" loading={busy}>
-            Create and open builder
+            Create and open draft
           </Button>
         </div>
       </form>

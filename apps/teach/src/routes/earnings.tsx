@@ -24,8 +24,10 @@ import {
   TR,
 } from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
+import { useT } from '@elevate/web-ui/preferences'
 import { ArrowLeft, ChevronRight, ExternalLink, Receipt, RefreshCw } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { CourseStatusBadge } from '../components/course-status'
 import {
   FirstSaleCard,
   MonthlyEarningsCard,
@@ -320,7 +322,7 @@ function CoursesTable({ courses }: { courses: EarningsView['courses'] }) {
                     {c.title}
                     {c.major ? ` · v${c.major}` : null}
                   </Link>
-                  <Badge tone={statusTone[c.status]}>{statusLabel(c.status)}</Badge>
+                  <CourseStatusBadge status={c.status} />
                 </div>
                 {sold ? (
                   <div className="mt-2">
@@ -506,6 +508,7 @@ export function CourseEarningsPage() {
   const { path } = useCurrentProfile()
   const { courseId = '' } = useParams()
   const query = useCourseEarnings(courseId)
+  const t = useT()
   if (query.isPending) return <Skeleton className="h-64 w-full" />
   if (query.isError)
     return (
@@ -527,7 +530,7 @@ export function CourseEarningsPage() {
       <PageHeader
         eyebrow="Course earnings"
         title={course.major ? `${course.title} · v${course.major}` : course.title}
-        description={`Listed at ${formatSgd(course.priceCents)} · ${statusLabel(course.status)}`}
+        description={`Listed at ${formatSgd(course.priceCents)} · ${t(`status.course.${course.status}`)}`}
       />
       {course.paymentCount > 0 ? <NetEarningsCard b={course} /> : null}
       <section className="mt-8">

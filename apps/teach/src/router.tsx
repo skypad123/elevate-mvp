@@ -10,6 +10,8 @@ import { ClassesPage } from './routes/classes/list'
 import { ClassPlanPage } from './routes/classes/plan'
 import { RosterPage } from './routes/classes/roster'
 import { CourseBuilder } from './routes/courses/builder'
+import { CoursePage } from './routes/courses/course'
+import { InsideCoursePage } from './routes/courses/inside'
 import { CoursesPage } from './routes/courses/list'
 import { Dashboard } from './routes/dashboard'
 import { CourseEarningsPage, EarningsPage } from './routes/earnings'
@@ -79,7 +81,10 @@ export const router = createBrowserRouter([
           // The form of an organisation that is still closed (ADR 017).
           { path: 'apply', element: <ReopenPage /> },
           { path: 'courses', element: <CoursesPage /> },
-          { path: 'courses/:id', element: <CourseBuilder /> },
+          // A course's versions, the draft of one, and a published one to look at (ADR 025).
+          { path: 'courses/:id', element: <CoursePage /> },
+          { path: 'courses/:id/draft', element: <CourseBuilder /> },
+          { path: 'courses/:id/inside', element: <InsideCoursePage /> },
           { path: 'classes', element: <ClassesPage /> },
           { path: 'classes/new', element: <ClassFormPage /> },
           { path: 'classes/:id', element: <ClassDetailPage /> },

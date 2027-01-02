@@ -70,6 +70,10 @@ describe('a lesson of a course that was published', () => {
       expect((await deleteLesson(id, writer)).status).toBe(200)
       const refused = await deleteLesson(await states.copyOf(course.lessonA))
       expect([refused.status, refused.body.error.code]).toEqual([409, 'needs_major_version'])
+      await t.api('PATCH', teach(`/courses/${course.courseId}`), {
+        token: writer,
+        body: { title: 'Renamed' },
+      })
     })
     expect(await allDeleted()).toHaveLength(before)
     expect(await planRowsOf(course.lessonA)).toHaveLength(1)
