@@ -1,70 +1,130 @@
 import type { LessonView } from '@elevate/core'
 import { validateDag } from '@elevate/core'
-import { Background, Controls, type Edge, MarkerType, type Node, ReactFlow } from '@xyflow/react'
+import { cn } from '@elevate/web-ui'
+import {
+  Background,
+  type Connection,
+  Controls,
+  type Edge,
+  Handle,
+  MarkerType,
+  type Node,
+  type NodeProps,
+  Position,
+  ReactFlow,
+} from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { type CSSProperties, useMemo } from 'react'
+import { linksOf, opensWhen } from '../lib/paths'
 
-/** Read-only picture of the course DAG: lessons in dependency layers, arrows from prerequisite to lesson. */
-export function CourseMap({ lessons }: { lessons: LessonView[] }) {
+type LessonNode = Node<
+  { label: string; opens: string; chosen: boolean; linking: boolean; onChoose: () => void },
+  'lesson'
+>
+
+function LessonBox({ data }: NodeProps<LessonNode>) {
+  const dot = cn(
+    '!size-3 !border-2 !border-surface !bg-brand',
+    !data.linking && '!pointer-events-none !opacity-0',
+  )
+  return (
+    <>
+      <Handle type="target" position={Position.Left} className={dot} />
+      <button
+        type="button"
+        aria-pressed={data.chosen}
+        onClick={data.onChoose}
+        className={cn(
+          'nodrag nopan block w-60 cursor-pointer rounded-card border bg-surface px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+          data.chosen
+            ? 'border-brand ring-1 ring-brand'
+            : 'border-border-strong hover:border-brand',
+        )}
+      >
+        <span className="block truncate text-small-strong text-ink">{data.label}</span>
+        <span className="block truncate text-note text-ink-tertiary">{data.opens}</span>
+      </button>
+      <Handle type="source" position={Position.Right} className={dot} />
+    </>
+  )
+}
+const nodeTypes = { lesson: LessonBox }
+
+/**
+ * The course as a picture: lessons in the order they can be taken, arrows from a lesson to the one
+ * it opens. A lesson can be pressed, and with `onLink` one can be dragged to another.
+ */
+export function CourseMap({
+  lessons,
+  chosen,
+  onChoose,
+  onLink,
+}: {
+  lessons: LessonView[]
+  chosen: string | null
+  onChoose: (lessonId: string) => void
+  onLink?: (from: string, to: string) => void
+}) {
   const { nodes, edges } = useMemo(() => {
-    const edgesIn = lessons.flatMap((l) =>
-      l.prerequisiteIds.map((prerequisiteId) => ({ lessonId: l.id, prerequisiteId })),
-    )
+    const links = linksOf(lessons)
     const dag = validateDag(
       lessons.map((l) => l.id),
-      edgesIn,
+      links,
     )
     const order = dag.ok ? dag.order : lessons.map((l) => l.id)
-    const byId = new Map(lessons.map((l) => [l.id, l]))
     const layer = new Map<string, number>()
-    for (const id of order) {
-      const prereqs = byId.get(id)?.prerequisiteIds ?? []
-      layer.set(id, prereqs.length ? Math.max(...prereqs.map((p) => (layer.get(p) ?? 0) + 1)) : 0)
-    }
     const counts = new Map<number, number>()
-    const nodes: Node[] = order.map((id) => {
-      const l = byId.get(id)
-      const depth = layer.get(id) ?? 0
+    const nodes = order.flatMap((id): LessonNode[] => {
+      const at = lessons.findIndex((l) => l.id === id)
+      const lesson = lessons[at]
+      if (!lesson) return []
+      const before = lesson.prerequisiteIds
+      const depth = before.length ? Math.max(...before.map((p) => (layer.get(p) ?? 0) + 1)) : 0
+      layer.set(id, depth)
       const row = counts.get(depth) ?? 0
       counts.set(depth, row + 1)
-      return {
-        id,
-        position: { x: depth * 280, y: row * 110 },
-        data: {
-          label: `${l?.title ?? 'Lesson'}${l ? ` · ${l.artefacts.length} item${l.artefacts.length === 1 ? '' : 's'}` : ''}`,
+      return [
+        {
+          id,
+          type: 'lesson',
+          position: { x: depth * 320, y: row * 100 },
+          data: {
+            label: `${at + 1}. ${lesson.title}`,
+            opens: opensWhen(lessons, lesson),
+            chosen: id === chosen,
+            linking: !!onLink,
+            onChoose: () => onChoose(id),
+          },
         },
-        style: {
-          borderRadius: 12,
-          border: '1px solid var(--border-strong)',
-          background: 'var(--surface)',
-          color: 'var(--ink)',
-          fontSize: 13,
-          fontWeight: 600,
-          padding: '10px 14px',
-          width: 220,
-        },
-      }
+      ]
     })
-    const edges: Edge[] = edgesIn.map((e) => ({
+    const edges: Edge[] = links.map((e) => ({
       id: `${e.prerequisiteId}->${e.lessonId}`,
       source: e.prerequisiteId,
       target: e.lessonId,
-      animated: false,
-      style: { stroke: dag.ok ? 'var(--brand)' : 'var(--danger)', strokeWidth: 2 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: dag.ok ? 'var(--brand)' : 'var(--danger)' },
+      style: { stroke: 'var(--brand)', strokeWidth: 2 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--brand)' },
     }))
     return { nodes, edges }
-  }, [lessons])
+  }, [lessons, chosen, onChoose, onLink])
 
   return (
-    <div className="h-[420px] lg:h-[max(420px,calc(100vh-14rem))] overflow-hidden rounded-card border border-border bg-surface-muted">
+    <div className="h-[380px] overflow-hidden rounded-card border border-border bg-surface-muted lg:h-[max(380px,calc(100vh-30rem))]">
       <ReactFlow
         nodes={nodes}
         edges={edges}
+        nodeTypes={nodeTypes}
         fitView
+        fitViewOptions={{ maxZoom: 1, padding: 0.1 }}
         nodesDraggable={false}
-        nodesConnectable={false}
+        nodesFocusable={false}
+        edgesFocusable={false}
+        nodesConnectable={!!onLink}
+        connectOnClick={false}
         elementsSelectable={false}
+        zoomOnScroll={false}
+        preventScrolling={false}
+        onConnect={({ source, target }: Connection) => onLink?.(source, target)}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={24} color="var(--border)" />

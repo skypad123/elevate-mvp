@@ -203,7 +203,11 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       /^\/api\/teach\/profiles\/[^/]+\/(courses|lessons|artefacts)\/([^/]+)(\/.*)?$/.exec(path) ??
       []
     if (!token || method === 'GET' || UUID_IN.exec(id)?.[0] !== id) return none
-    if (kind === 'courses' && !(method === 'PATCH' || /^\/(price|lessons)/.test(rest))) return none
+    if (
+      kind === 'courses' &&
+      !(method === 'PATCH' || /^\/(price|lessons|prerequisites)/.test(rest))
+    )
+      return none
     const artefact =
       kind === 'artefacts' ? await db.query.artefacts.findFirst({ where: { id } }) : undefined
     const lessonId = kind === 'lessons' ? id : artefact?.lessonId

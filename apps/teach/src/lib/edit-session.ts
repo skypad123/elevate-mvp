@@ -88,8 +88,34 @@ export class EditSession {
     return this.changes.size > 0
   }
 
-  /** Keeps a change until it is saved. It saves by itself after `ms`, or else every minute. */
-  change<T>(key: string, value: T, how: { label: string; save: Save<T>; ms?: number }): void {
+  /** The keys of what is not saved yet. */
+  unsavedKeys(): string[] {
+    return [...this.changes.keys()]
+  }
+
+  hasUploads(): boolean {
+    return this.uploads.size > 0
+  }
+
+  /** Forgets a change that was not sent yet. False when it is too late for that. */
+  drop(key: string): boolean {
+    const change = this.changes.get(key)
+    if (!change || change.sending) return false
+    change.hold()
+    this.changes.delete(key)
+    this.tell()
+    return true
+  }
+
+  /**
+   * Keeps a change until it is saved. It saves by itself after `ms`, or else every minute. A
+   * `patient` one is not for the minute: it waits for its `ms`, or until the person is done here.
+   */
+  change<T>(
+    key: string,
+    value: T,
+    how: { label: string; save: Save<T>; ms?: number; patient?: boolean },
+  ): void {
     if (!this.token && this.state.phase !== 'lost') return
     this.touch()
     const save: Save<T> = (v) => {
@@ -101,7 +127,8 @@ export class EditSession {
       }
     }
     let change = this.unsaved<T>(key)
-    if (change) Object.assign(change, { value, label: how.label, save })
+    const patient = how.patient ?? false
+    if (change) Object.assign(change, { value, label: how.label, save, patient })
     else {
       const added: Unsaved<T> = new Unsaved(
         value,
@@ -113,6 +140,7 @@ export class EditSession {
           this.tell()
         },
       )
+      added.patient = patient
       change = added
       this.changes.set(key, added as Unsaved)
       this.tell()
@@ -176,13 +204,14 @@ export class EditSession {
   }
 
   /** Saves everything that is waiting, and waits for it. Answers the names of what is left. */
-  async saveAll(): Promise<string[]> {
+  async saveAll({ patient = true } = {}): Promise<string[]> {
     if (!this.token) return []
     const left = new Set<string>()
     for (const [flush, label] of [...this.flushes]) if (!flush()) left.add(label)
     const others = Promise.allSettled([...this.onTheirWay])
     await Promise.all(
       [...this.changes.values()].map(async (change) => {
+        if (change.patient && !patient) return
         if (!(await change.flush())) left.add(change.label)
       }),
     )
@@ -247,7 +276,7 @@ export class EditSession {
       await this.stop({ idled: true })
       return
     }
-    await this.saveAll()
+    await this.saveAll({ patient: false })
     if ((this.state.phase as EditPhase) !== 'editing') return
     try {
       await this.deps.renew()

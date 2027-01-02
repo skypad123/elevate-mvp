@@ -13,7 +13,7 @@ type SaveTracker = SaveState & { track: <T>(promise: Promise<T>) => Promise<T> }
 
 const Ctx = createContext<SaveTracker | null>(null)
 
-/** Counts in-flight builder saves so the header can show “Saving…” / “All changes saved”. */
+/** Counts in-flight builder saves so the header can show “Saving…” and when it last saved. */
 export function SaveTrackerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SaveState>({ pending: 0, lastSavedAt: null, failed: false })
   const inflight = useRef(0)
@@ -41,10 +41,14 @@ export function useSaveTracker(): SaveTracker {
   return ctx
 }
 
+const clock = (at: number) =>
+  new Date(at).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+/** After "You are editing": that it is saving, when it last did, or that it did not. */
 export function SaveIndicator() {
   const { pending, lastSavedAt, failed } = useSaveTracker()
-  if (pending > 0) return <span className="text-small text-ink-tertiary">Saving…</span>
-  if (failed) return <span className="text-small text-danger">Some changes did not save</span>
-  if (lastSavedAt) return <span className="text-small text-success">All changes saved</span>
+  if (pending > 0) return <> · Saving…</>
+  if (failed) return <span className="text-danger"> · Some changes did not save</span>
+  if (lastSavedAt) return <> · Saved {clock(lastSavedAt)}</>
   return null
 }

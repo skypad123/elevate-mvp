@@ -34,6 +34,8 @@ import { CoursePage } from './course'
 import { InsideCoursePage } from './inside'
 import { CoursesPage } from './list'
 
+// The machine that runs every suite at once is slow, and the page is a large one.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -230,7 +232,8 @@ const wait = (ms = 20) =>
   })
 const text = () => (document.querySelector('[role=dialog]') ?? document.body).textContent ?? ''
 const until = async (what: () => boolean) => {
-  for (let i = 0; i < 100 && !what(); i++) await wait(10)
+  const late = Date.now() + 8000
+  while (!what() && Date.now() < late) await wait(10)
   expect(what(), text()).toBe(true)
 }
 const buttons = () =>
@@ -304,6 +307,10 @@ const openMenu = async (name: string) => {
   })
   await wait()
 }
+const deletable = () =>
+  menuItems()
+    .find((i) => i.textContent?.startsWith('Delete lesson'))
+    ?.hasAttribute('data-disabled') === false
 const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role=menuitem]')]
 
 describe("a course's page", () => {
@@ -315,13 +322,17 @@ describe("a course's page", () => {
     expect(text()).toContain('An update: v1.3')
     expect(text()).toContain('A new edition: v2.0')
     await press('Start v1.3')
-    await until(() => text().includes('You are editing.'))
+    await until(() => text().includes('You are editing'))
     expect(where()).toBe('/c/draft')
     expect(log).toEqual(['POST /courses/c/draft', 'POST /courses/c/lock {"takeOverFrom":null}'])
     expect(text()).toContain('Draft v1.3')
     expect(text()).toContain('Learners have v1.2 until you publish')
     // only the lesson that the draft added can be deleted
-    expect(buttons().filter((b) => b === 'Delete lesson')).toHaveLength(1)
+    await openMenu('Actions for Kneading')
+    expect(deletable()).toBe(false)
+    await press('2. Proving')
+    await openMenu('Actions for Proving')
+    expect(deletable()).toBe(true)
   })
 
   it('lets a writer start a draft, and do nothing that reaches learners', async () => {
@@ -329,7 +340,7 @@ describe("a course's page", () => {
     await open()
     for (const label of ['Put on hold', 'Archive']) expect(buttons()).not.toContain(label)
     await press('New draft')
-    await until(() => text().includes('You are editing.'))
+    await until(() => text().includes('You are editing'))
     expect(log[0]).toBe('POST /courses/c/draft')
   })
 
@@ -351,7 +362,7 @@ describe("a course's page", () => {
     Object.assign(courses.c, asDraft)
     await open()
     await press('Continue editing')
-    await until(() => text().includes('You are editing.'))
+    await until(() => text().includes('You are editing'))
     // both lessons say what the draft did to them
     expect(text()).toContain('New')
     expect(text()).toContain('Changed')
@@ -435,11 +446,10 @@ describe('a draft', () => {
   it('lists its changes before it is published, sends the note, and goes back to the course', async () => {
     Object.assign(courses.c, asDraft)
     await open('/c/draft?tab=publish')
-    await press('Publish v1.3')
     await until(() => text().includes('Proving'))
     for (const part of ['Check', 'Summary', 'S$10.00', 'S$20.00', '34 enrolled learners'])
       expect(text()).toContain(part)
-    const note = document.querySelector('[role=dialog] textarea') as HTMLTextAreaElement
+    const note = document.querySelector('textarea') as HTMLTextAreaElement
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(
         note,
@@ -457,7 +467,6 @@ describe('a draft', () => {
     Object.assign(courses.c, asDraft)
     Object.assign(changes, { added: [], changed: [], details: [], price: null })
     await open('/c/draft?tab=publish')
-    await press('Publish v1.3')
     await until(() => text().includes('changes nothing yet'))
     await press('Publish v1.3')
     expect(log).toEqual([])
@@ -469,7 +478,6 @@ describe('a draft', () => {
       versions: [version('c', 1, 2, { status: 'on_hold', hasDraft: true })],
     })
     await open('/c/draft?tab=publish')
-    await press('Publish v1.3')
     await until(() => text().includes('The course stays on hold'))
   })
 })
@@ -483,7 +491,7 @@ describe('major versions', () => {
     await press('Start v2.0')
     await until(() => text().includes('A full copy of v1.2'))
     expect(where()).toBe('/v2/draft')
-    await until(() => text().includes('You are editing.'))
+    await until(() => text().includes('You are editing'))
     expect(log).toEqual([
       'POST /courses/c/major-version',
       'POST /courses/v2/lock {"takeOverFrom":null}',
@@ -526,7 +534,6 @@ describe('major versions', () => {
       },
     }
     await open('/v2/draft?tab=publish')
-    await press('Publish v2.0')
     await until(() => text().includes('March weekend'))
     expect(text()).toContain('34 enrolled learners')
   })

@@ -59,7 +59,14 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   `courseDraftLocks` (`apps/api/test/draft-lock.test.ts`). In Teach the token is only ever in memory, in
   `EditSession`, and so is everything typed and not saved yet: a field of the builder keeps its value
   with `useUnsaved`, never in state of its own, since it can be closed before its save arrives. It is
-  read-only while `locked` and takes its key from `useEditorKey`; an uploader gets `useUploadHold`.
+  read-only while `locked` and takes its key from `useEditorKey`. A file is uploaded with the builder's
+  `uploads` and never by a component that can close: it is put on the course as soon as it has arrived,
+  before it is processed (ADR 026). Nothing in the builder has a Save button, and a delete waits in
+  the session so that it can be undone (`useCurriculum`). Where someone is, is in the address (`go`).
+- An item can move to another lesson of its draft, a published one too, and keeps its row
+  (`moveArtefact`). The order of lessons (any, one after another, own paths) is read from the
+  prerequisites with `pathMode` and never stored; whatever adds, moves or deletes a lesson goes through
+  `useCurriculum`, which keeps them one after another.
 - A draft may hold an unfinished quiz (`draftQuizSchema`). Only the publish checklist asks for a
   finished one (`quizDefinitionSchema`).
 - What people read is "organisation"; the code, database and routes say `profile`, and both mean the
@@ -88,7 +95,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Brand colour as text/icon is `text-brand-fg`; as a fill it is `bg-brand` + `text-brand-ink`.
   Never `text-brand`. The green is the learner app's. Teach is all blue and Support all
   yellow-orange (`portalPalettes`): nothing in a portal is green, and red is only for errors and
-  deletions. There a warning differs from a success by depth and an icon, not by hue.
+  deletions. There a warning differs from a success by depth and an icon, not by hue. The one place
+  in a portal that is green is `CoursePreview`, a likeness of the learner app (ADR 026).
 - The accent fills one control per screen, with `accent-ink` text. As text it is `text-accent-fg`; as
   a thin line (active tab, progress) `accent-line`. Never `text-accent`.
 - One typeface: no `font-display`, no capitals for labels, `font-mono` for code and machine ids only.

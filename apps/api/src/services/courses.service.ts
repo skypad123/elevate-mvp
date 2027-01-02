@@ -12,6 +12,7 @@ import {
   type DraftChanges,
   isEmptyDoc,
   type LessonView,
+  type PrerequisiteEdge,
   type PublishInput,
   previewChangesLeft,
   previewIsShown,
@@ -1164,6 +1165,12 @@ export class CoursesService {
   async removeLesson(actor: ProfileActor, lessonId: string): Promise<CourseView> {
     return this.editingLesson(actor, lessonId, async ({ tx, lesson, scope }) => {
       if (lesson.sourceId) throw needsMajorVersion()
+      // A published item can have been moved into a new lesson, and would go with it.
+      const published = await tx.query.artefacts.findFirst({
+        where: { lessonId: lesson.id, sourceId: { isNotNull: true } },
+        columns: { id: true },
+      })
+      if (published) throw needsMajorVersion()
       // A class can plan a lesson of a course that was never published, and gets an audit entry in
       // the same transaction (D10); the database removes the plan rows.
       if (scope === null) {
@@ -1227,6 +1234,36 @@ export class CoursesService {
           })),
         )
       }
+    })
+  }
+
+  /** Replaces every prerequisite of the course at once, so that no step in between can be a loop. */
+  async setPaths(
+    actor: ProfileActor,
+    courseId: string,
+    links: PrerequisiteEdge[],
+  ): Promise<CourseView> {
+    return this.editing(actor, courseId, async ({ tx, scope }) => {
+      const lessons = await tx
+        .select({ id: s.lessons.id })
+        .from(s.lessons)
+        .where(and(eq(s.lessons.courseId, courseId), inScope(s.lessons.changeSetId, scope)))
+      const ids = lessons.map((l) => l.id)
+      const wanted = [
+        ...new Map(links.map((link) => [`${link.lessonId} ${link.prerequisiteId}`, link])).values(),
+      ]
+      const result = validateDag(ids, wanted)
+      if (!result.ok) throw errors.unprocessable('prerequisite_cycle', result.message, result)
+      if (ids.length)
+        await tx.delete(s.lessonPrerequisites).where(inArray(s.lessonPrerequisites.lessonId, ids))
+      if (wanted.length)
+        await tx.insert(s.lessonPrerequisites).values(
+          wanted.map(({ lessonId, prerequisiteId }) => ({
+            lessonId,
+            prerequisiteLessonId: prerequisiteId,
+            changeSetId: scope,
+          })),
+        )
     })
   }
 
@@ -1295,7 +1332,9 @@ export class CoursesService {
         if (asset) {
           if (asset.kind !== artefact.type)
             throw errors.badRequest('wrong_kind', `Expected a ${artefact.type} file`)
-          if (asset.durationSeconds && patch.durationSeconds === undefined)
+          // A file that is still being processed has no length yet. The one before it must not
+          // lend it its own: until then the item has none, and after that the file's is read.
+          if (patch.durationSeconds === undefined && asset.id !== artefact.mediaAssetId)
             values.durationSeconds = asset.durationSeconds
         }
         values.mediaAssetId = patch.mediaAssetId
@@ -1309,6 +1348,30 @@ export class CoursesService {
     return this.editingArtefact(actor, artefactId, async ({ tx, artefact }) => {
       if (artefact.sourceId) throw needsMajorVersion()
       await tx.delete(s.artefacts).where(eq(s.artefacts.id, artefact.id))
+    })
+  }
+
+  /** Puts an item at the end of another lesson of the same draft. */
+  async moveArtefact(
+    actor: ProfileActor,
+    artefactId: string,
+    lessonId: string,
+  ): Promise<CourseView> {
+    return this.editingArtefact(actor, artefactId, async ({ tx, artefact, course, scope }) => {
+      const lesson = await tx.query.lessons.findFirst({
+        where: { id: lessonId, courseId: course.id, ...scopeFilter(scope) },
+        columns: { id: true },
+      })
+      if (!lesson) throw errors.notFound('Lesson')
+      if (lesson.id === artefact.lessonId) return
+      const [{ max }] = (await tx
+        .select({ max: sql<number>`coalesce(max(${s.artefacts.position}), -1)::int` })
+        .from(s.artefacts)
+        .where(eq(s.artefacts.lessonId, lesson.id))) as [{ max: number }]
+      await tx
+        .update(s.artefacts)
+        .set({ lessonId: lesson.id, position: max + 1 })
+        .where(eq(s.artefacts.id, artefact.id))
     })
   }
 

@@ -3,12 +3,14 @@ import {
   type Capability,
   changeRoleSchema,
   choosePlanSchema,
+  coursePathsSchema,
   courseViewQuerySchema,
   createArtefactSchema,
   createCourseSchema,
   createLessonSchema,
   filesQuerySchema,
   inviteSchema,
+  moveArtefactSchema,
   onboardingLinkSchema,
   openOrganisationSchema,
   prerequisitesSchema,
@@ -523,6 +525,20 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ course }, 200)
         },
       )
+      .put(
+        '/profiles/:profileId/courses/:id/prerequisites',
+        on('profile.read'),
+        courseId,
+        validate('json', coursePathsSchema),
+        async (c) => {
+          const course = await courses.setPaths(
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+            c.req.valid('json').links,
+          )
+          return c.json({ course }, 200)
+        },
+      )
       // ── lessons ──
       .patch(
         '/profiles/:profileId/lessons/:id',
@@ -603,6 +619,20 @@ export const teachRoutes = (deps: Deps) => {
         const course = await courses.removeArtefact(ensureActor(c.get('actor')), c.req.param('id'))
         return c.json({ course }, 200)
       })
+      .put(
+        '/profiles/:profileId/artefacts/:id/lesson',
+        on('profile.read'),
+        artefactId,
+        validate('json', moveArtefactSchema),
+        async (c) => {
+          const course = await courses.moveArtefact(
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+            c.req.valid('json').lessonId,
+          )
+          return c.json({ course }, 200)
+        },
+      )
       .put(
         '/profiles/:profileId/artefacts/:id/quiz',
         on('profile.read'),
