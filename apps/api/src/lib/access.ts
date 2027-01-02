@@ -54,7 +54,15 @@ export function runClasses({ access, profileId }: Who) {
   return access.classes === 'all' ? { profileId } : { profileId, id: { in: [...access.classes] } }
 }
 
-/** The same, and the ones they teach: for what a class's instructor may read and do. */
+/** The same, as a condition on `classes`. */
+export function runClassesSql({ access, profileId }: Who): SQL {
+  return and(
+    eq(s.classes.profileId, profileId),
+    access.classes === 'all' ? undefined : inArray(s.classes.id, [...access.classes]),
+  ) as SQL
+}
+
+/** The ones the actor runs and the ones they teach: for what a class's instructor may read and do. */
 export function openClasses({ access, profileId, userId }: Who & Pick<ProfileActor, 'userId'>) {
   return access.classes === 'all'
     ? { profileId }

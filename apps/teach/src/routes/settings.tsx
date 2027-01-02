@@ -39,6 +39,7 @@ import {
 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { StripeCard } from '../components/stripe-card'
 import { TermsText } from '../components/terms'
 import { api } from '../lib/api'
 import { useClassActions, useClassSales } from '../lib/classes'
@@ -46,7 +47,6 @@ import { teachKeys } from '../lib/keys'
 import { useMemberActions } from '../lib/members'
 import { useCurrentProfile } from '../lib/profile'
 import { useSignInAgain } from '../lib/queries'
-import { StripeCard } from './dashboard'
 import { PlanSettings } from './plan'
 
 /** For anyone but the owner: what their role is, and the way out. The owner cannot leave. */

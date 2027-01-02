@@ -65,6 +65,13 @@ export const courses = snakeCase.table(
     minor: integer().notNull().default(0),
     /** Denormalised for the "most enrolled" sort. */
     enrolCount: integer().notNull().default(0),
+    /**
+     * The last edit of the course's draft, and whose it was: Teach's dashboard shows each person the
+     * draft they left off in. It means nothing once there is no draft. Null for one that was last
+     * edited before this was kept.
+     */
+    draftEditedAt: ts(),
+    draftEditedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

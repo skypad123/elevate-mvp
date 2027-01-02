@@ -87,6 +87,7 @@ const quiz = {
 // Deletions are last, so every other route still has its course, lesson and artefact.
 const ROUTES: Route[] = [
   { method: 'GET', pattern: 'profile', capability: 'profile.read', path: () => '/profile' },
+  { method: 'GET', pattern: 'dashboard', capability: 'profile.read', path: () => '/dashboard' },
   {
     method: 'PATCH',
     pattern: 'profile',
@@ -1290,6 +1291,7 @@ describe('the role table, route by route', () => {
     expect(permitted.sort()).toEqual(
       [
         'GET profile',
+        'GET dashboard',
         'PATCH profile',
         'PUT apply',
         'POST terms/accept',
@@ -1311,7 +1313,13 @@ describe('the role table, route by route', () => {
       (route) => !refused.includes(route) && route !== 'DELETE members/me',
     )
     expect(permitted.sort()).toEqual(
-      ['GET profile', 'GET courses', 'GET courses/:id', 'GET courses/:id/draft'].sort(),
+      [
+        'GET profile',
+        'GET dashboard',
+        'GET courses',
+        'GET courses/:id',
+        'GET courses/:id/draft',
+      ].sort(),
     )
   })
 

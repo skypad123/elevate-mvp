@@ -210,6 +210,12 @@ export class PlansService {
 
   // ── Teach ──────────────────────────────────────────────────────────────────
 
+  /** The plan's name and what is used of it. */
+  async summary(profileId: string): Promise<{ name: string; usage: PlanUsage }> {
+    const { plan } = await this.current(profileId)
+    return { name: plan.name, usage: await this.usage(profileId, plan) }
+  }
+
   async view(profileId: string): Promise<OrganisationPlanView> {
     const { db } = this.deps
     const now = this.deps.now()

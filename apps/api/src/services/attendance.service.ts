@@ -51,6 +51,7 @@ import { schema as s } from '@elevate/db'
 import { and, desc, eq, exists, ilike, inArray, or, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { manualMarkEmail } from '../emails/class-sales'
+import { runClasses } from '../lib/access'
 import {
   learnerLocale,
   learnerLocaleColumns,
@@ -974,6 +975,36 @@ export class AttendanceService {
   async disputes(actor: ProfileActor, classId: string): Promise<DisputeView[]> {
     const classRow = await this.classes.load(actor, classId)
     return this.disputeViews(classRow.id)
+  }
+
+  /** The disputes with no decision yet in the classes that the actor runs, the oldest first. */
+  async openDisputes(actor: ProfileActor) {
+    const { db } = this.deps
+    const disputes = await db.query.attendanceEvents.findMany({
+      where: { type: 'dispute', class: runClasses(actor) },
+      orderBy: { createdAt: 'asc' },
+      with: {
+        learner: { columns: studentNameColumns },
+        block: { columns: { startsAt: true } },
+        class: { columns: { id: true, name: true, timeZone: true } },
+      },
+    })
+    if (disputes.length === 0) return []
+    const decided = await db.query.attendanceEvents.findMany({
+      where: { type: 'dispute_decision', refersToEventId: { in: disputes.map((d) => d.id) } },
+      columns: { refersToEventId: true },
+    })
+    const done = new Set(decided.map((d) => d.refersToEventId))
+    return disputes
+      .filter((d) => !done.has(d.id))
+      .map((d) => ({
+        eventId: d.id,
+        classId: d.class.id,
+        className: d.class.name,
+        learnerName: studentName(d.learner),
+        sessionStartsAt: d.block.startsAt?.toISOString() ?? null,
+        timeZone: d.class.timeZone,
+      }))
   }
 
   /** Upholds or voids a dispute that has no decision yet. */

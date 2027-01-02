@@ -234,6 +234,26 @@ export function courseLinks(
   })
 }
 
+/** What stops a draft class being published, in the order of `CLASS_PUBLISH_PROBLEMS`. */
+function publishProblems(
+  row: ClassRow,
+  blocks: readonly Pick<ClassBlockRow, 'startsAt' | 'endsAt'>[],
+  instructorOk: boolean,
+  now: Date,
+): ClassPublishProblem[] {
+  const problems: ClassPublishProblem[] = []
+  if (row.priceCents < DEFAULT_MINIMUM_CHARGE_CENTS) problems.push('price_missing')
+  if (blocks.length === 0) problems.push('no_blocks')
+  if (!blocks.every(isDated)) problems.push('session_undated')
+  if (datedOnly(blocks).some((b) => b.endsAt.getTime() <= now.getTime()))
+    problems.push('block_ended')
+  if (!instructorOk) problems.push('instructor_not_member')
+  if (row.delivery === 'in_person' && !row.venueAddress?.trim()) {
+    problems.push('venue_address_missing')
+  }
+  return problems
+}
+
 /** A class that was cancelled is closed: nothing about it can change any more. */
 function assertNotCancelled(row: ClassRow): void {
   if (row.status === 'cancelled' || row.cancelledAt !== null) {
@@ -334,6 +354,33 @@ export class ClassesService {
       ...summary,
       viewerRuns: runsClass(actor, summary.id),
     }))
+  }
+
+  /** The draft classes that the actor runs and that have a date, each with what stops it being published. */
+  async datedDrafts(
+    actor: ProfileActor,
+  ): Promise<{ row: ClassRow; startsAt: Date; problems: ClassPublishProblem[] }[]> {
+    const rows = await this.deps.db.query.classes.findMany({
+      where: { AND: [runClasses(actor), { status: 'draft' }] },
+      with: { blocks: { columns: { startsAt: true, endsAt: true } } },
+    })
+    const now = this.deps.now()
+    const dated = rows.flatMap((row) => {
+      const starts = datedOnly(row.blocks).map((b) => b.startsAt.getTime())
+      return starts.length ? [{ row, startsAt: new Date(Math.min(...starts)) }] : []
+    })
+    return Promise.all(
+      dated.map(async ({ row, startsAt }) => ({
+        row,
+        startsAt,
+        problems: publishProblems(
+          row,
+          row.blocks,
+          await this.isOwnerOrMember(row.profileId, row.instructorUserId),
+          now,
+        ),
+      })),
+    )
   }
 
   async get(actor: ProfileActor, id: string): Promise<ClassDetail> {
@@ -767,16 +814,7 @@ export class ClassesService {
       }),
       this.isOwnerOrMember(row.profileId, row.instructorUserId),
     ])
-    const problems: ClassPublishProblem[] = []
-    if (row.priceCents < DEFAULT_MINIMUM_CHARGE_CENTS) problems.push('price_missing')
-    if (blocks.length === 0) problems.push('no_blocks')
-    if (!blocks.every(isDated)) problems.push('session_undated')
-    if (datedOnly(blocks).some((b) => b.endsAt.getTime() <= now.getTime()))
-      problems.push('block_ended')
-    if (!instructorOk) problems.push('instructor_not_member')
-    if (row.delivery === 'in_person' && !row.venueAddress?.trim()) {
-      problems.push('venue_address_missing')
-    }
+    const problems = publishProblems(row, blocks, instructorOk, now)
     if (problems.length) {
       throw errors.unprocessable('class_not_publishable', 'The class cannot be published yet', {
         problems,
