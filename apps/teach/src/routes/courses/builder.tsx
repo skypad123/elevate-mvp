@@ -72,8 +72,12 @@ function Builder({ id }: { id: string }) {
   const fresh = course.isSuccess && !!(location.state as { edit?: boolean } | null)?.edit
   useEffect(() => {
     if (!fresh) return
-    navigate('.', { replace: true, state: null })
-    void start()
+    // Not at once: in development React mounts the page twice, and would ask for the lock twice.
+    const soon = setTimeout(() => {
+      navigate('.', { replace: true, state: null })
+      void start()
+    })
+    return () => clearTimeout(soon)
   }, [fresh, navigate, start])
 
   if (course.isPending) return <Skeleton className="h-96 w-full" />

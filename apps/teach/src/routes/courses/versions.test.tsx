@@ -2,7 +2,7 @@
 import { ToastProvider } from '@elevate/web-ui'
 import { PreferencesProvider } from '@elevate/web-ui/preferences'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -211,15 +211,18 @@ async function open(id = 'c', tab = '') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () =>
     root.render(
-      <PreferencesProvider>
-        <QueryClientProvider client={client}>
-          <PortalAuthProvider api={api} tokenStore={tokenStore} audience="teach">
-            <ToastProvider>
-              <RouterProvider router={router} />
-            </ToastProvider>
-          </PortalAuthProvider>
-        </QueryClientProvider>
-      </PreferencesProvider>,
+      // As `main.tsx` does, which in development mounts everything twice.
+      <StrictMode>
+        <PreferencesProvider>
+          <QueryClientProvider client={client}>
+            <PortalAuthProvider api={api} tokenStore={tokenStore} audience="teach">
+              <ToastProvider>
+                <RouterProvider router={router} />
+              </ToastProvider>
+            </PortalAuthProvider>
+          </QueryClientProvider>
+        </PreferencesProvider>
+      </StrictMode>,
     ),
   )
   await until(() => text().includes('Kneading') || text().includes('Bread'))
@@ -312,7 +315,11 @@ describe('major versions', () => {
     await press('Create v2')
     await until(() => text().includes('copied from v1.2'))
     expect(router.state.location.pathname).toBe('/p/p/courses/v2')
-    expect(log.slice(0, 1)).toEqual(['POST /courses/c/major-version'])
+    await until(() => text().includes('You are editing.'))
+    expect(log).toEqual([
+      'POST /courses/c/major-version',
+      'POST /courses/v2/lock {"takeOverFrom":null}',
+    ])
   })
 
   it('says what was published since the copy was made', async () => {

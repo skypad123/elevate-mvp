@@ -478,12 +478,17 @@ export class CoursesService {
       columns: { versionGroupId: true },
     })
     if (!found) throw errors.notFound('Course')
-    const rows = await tx
-      .select()
-      .from(s.courses)
-      .where(eq(s.courses.versionGroupId, found.versionGroupId))
-      .orderBy(asc(s.courses.major))
-      .for('update')
+    const lock = () =>
+      tx
+        .select()
+        .from(s.courses)
+        .where(eq(s.courses.versionGroupId, found.versionGroupId))
+        .orderBy(asc(s.courses.major))
+        .for('update')
+    // Twice: a statement that waited for the lock does not see a version that whoever held it added.
+    // The second one does, and nobody can add another while the first one's rows are locked.
+    await lock()
+    const rows = await lock()
     const course = rows.find((row) => row.id === courseId)
     if (!course) throw errors.notFound('Course')
     return { course, others: rows.filter((row) => row !== course) }
