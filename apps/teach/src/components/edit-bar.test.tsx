@@ -67,7 +67,7 @@ describe('the bar that says who is editing', () => {
     expect(bar(mei)).toContain('Mei is editing')
     expect(bar(mei)).not.toContain('Take over')
   })
-  it('lets a writer move their own lock to this tab', () => {
+  it('lets a standard member move their own lock to this tab', () => {
     seen.publish = false
     expect(bar({ ...mei, userId: 'me' })).toContain('Edit here instead')
   })

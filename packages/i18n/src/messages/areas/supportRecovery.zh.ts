@@ -23,15 +23,16 @@ export const supportRecoveryZh = {
     '按邮箱或姓名搜索。新所有者需要有 Elevate 账户：请让对方先登录一次 Teach。',
   'recovery.owner.searching': '搜索中…',
   'recovery.owner.noMatch': '没有其他账户与“{search}”匹配。',
-  'recovery.owner.managerHere': '本机构的管理员',
-  'recovery.owner.writerHere': '本机构的撰稿人',
+  'recovery.owner.superadminHere': '本机构的超级管理员',
+  'recovery.owner.adminHere': '本机构的管理员',
+  'recovery.owner.memberHere': '本机构的普通成员',
   'recovery.owner.newOwner.change': '更换',
   'recovery.owner.authorisation': '书面授权书（PDF）',
   'recovery.owner.authorisation.hint':
     '由现任所有者签署并写明新所有者的信函；如机构背后是公司，则由公司董事或合伙人签署。该文件会随审计记录一并保存。',
   'recovery.owner.removePrevious': '将 {email} 从机构中移除',
   'recovery.owner.removePrevious.hint':
-    '如不勾选，原所有者将以管理员身份留在机构中。无论是否勾选，原所有者都会被退出登录。',
+    '如不勾选，原所有者将以超级管理员身份留在机构中。无论是否勾选，原所有者都会被退出登录。',
   'recovery.owner.effects': '双方都会收到邮件通知。此项更改会在您的名下记入审计日志。',
   'recovery.owner.confirm': '更改所有者',
 

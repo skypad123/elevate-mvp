@@ -7,7 +7,7 @@ export const teachShellEn = {
   'switcher.ariaLabel': 'Switch organisation',
   // Shown on the button while no organisation is open
   'switcher.placeholder': 'Your organisations…',
-  // The second line of each entry. {role} is Owner, Manager or Writer.
+  // The second line of each entry. {role} is the name of the role, such as Admin.
   'switcher.detail.approved': '{role}',
   'switcher.detail.applied': '{role} · not open',
   'switcher.detail.rejected': '{role} · not open',
@@ -57,14 +57,19 @@ export const teachShellEn = {
   'dashboard.stat.drafts': 'Drafts',
   'dashboard.stat.drafts.hint': 'Courses you can edit now',
   'dashboard.courses.description': 'Build a course, then publish it yourself.',
-  // The same card for someone who cannot create courses (a writer)
-  'dashboard.courses.description.writer':
-    'Edit this organisation’s drafts. The owner or a manager publishes them.',
+  // The same card for someone who cannot create courses (a standard member)
+  'dashboard.courses.description.member':
+    'Edit the drafts of your courses. Whoever runs a course publishes it.',
   'dashboard.courses.loadFailed': 'Could not load courses',
   'dashboard.courses.empty.title': 'No courses yet',
   'dashboard.courses.empty.body': 'Create a course, add lessons and content, then publish it.',
-  'dashboard.courses.empty.body.writer':
-    'This organisation has no courses yet. The owner or a manager creates them.',
+  // Instead of the two above, for someone who was given no course. {name} is the owner's name.
+  'dashboard.courses.nothing.title': 'Nothing is assigned to you yet',
+  'dashboard.courses.nothing.site': 'View the course site',
+  'dashboard.courses.nothing.body.admin':
+    '{name}, the owner, chooses which courses and classes you run. You can also start a course of your own, and it is yours to run from then on.',
+  'dashboard.courses.nothing.body.member':
+    '{name}, the owner, chooses which courses you work on. They show here as soon as that is done.',
   'dashboard.courses.open': 'Go to courses',
   'dashboard.courses.all': 'All {count} courses',
 } as const

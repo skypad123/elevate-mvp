@@ -38,8 +38,8 @@ const BESIDE = 'lg:grid-cols-1 xl:grid-cols-2 3xl:grid-cols-2'
 
 /**
  * The Plan section of the organisation's settings (ADR 018): what the plan gives, how much of it is
- * used, the plans it can move to and the files that take the space. The owner changes the plan; a
- * manager sees it and can delete files; a writer has no such section. Nobody is charged, and the
+ * used, the plans it can move to and the files that take the space. The owner and superadmins
+ * see and change it; nobody else has such a section. Nobody is charged, and the
  * section says so.
  */
 export function PlanSettings() {

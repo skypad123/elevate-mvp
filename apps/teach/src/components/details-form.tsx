@@ -171,7 +171,7 @@ export function DetailsForm() {
             disabled={locked || !canSetPrice}
             hint={
               !locked && !canSetPrice
-                ? 'Only the owner or a manager can change the price.'
+                ? 'Only an admin of this course, a superadmin or the owner can change the price.'
                 : published !== undefined
                   ? `${formatSgd(published, { showFree: true })} until you publish`
                   : '0 makes the course free.'

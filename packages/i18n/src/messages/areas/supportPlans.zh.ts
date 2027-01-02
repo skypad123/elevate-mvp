@@ -107,7 +107,7 @@ export const supportPlansZh = {
   'planForm.limits': '限额',
   'planForm.limits.description': '如不设限，请留空。',
   'planForm.seats': '机构席位数',
-  'planForm.seats.hint': '包括所有者、管理员、撰稿人和未使用的邀请。',
+  'planForm.seats.hint': '包括所有者、机构中的其他成员和未使用的邀请。',
   'planForm.seats.invalid': '请输入不小于 1 的整数。',
   'planForm.storage': '总存储空间（GB）',
   'planForm.storage.hint': '包括其课程、班级和页面的所有文件。',

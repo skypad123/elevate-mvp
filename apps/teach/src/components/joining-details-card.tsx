@@ -24,12 +24,12 @@ const linkIsHttps = (value: string) => value.trim().toLowerCase().startsWith('ht
 
 /**
  * A remote class's joining link and note (docs/designs/scheduled-classes-materials.md, entry
- * 6.8). The owner, a manager and the assigned instructor read them; the owner or a manager sets
+ * 6.8). Whoever runs the class and the assigned instructor read them; whoever runs it sets
  * them. Once saved they can be replaced but not removed.
  */
 export function JoiningDetailsCard({ detail }: { detail: ClassDetail }) {
   const { can } = useCurrentProfile()
-  const manages = can('class.manage')
+  const manages = can('class.manage') && detail.viewerRuns
   const canRead = manages || detail.viewerIsInstructor
   const cancelled = detail.status === 'cancelled'
   // Staff never call the route, which answers them 403.
@@ -44,7 +44,7 @@ export function JoiningDetailsCard({ detail }: { detail: ClassDetail }) {
   } else if (!canRead) {
     body = (
       <p className="text-small text-ink-secondary">
-        Joining details are set. Only the instructor, the owner and managers can see them.
+        Joining details are set. Only the instructor and those who run the class can see them.
       </p>
     )
   } else if (query.isPending) {

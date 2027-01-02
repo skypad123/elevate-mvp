@@ -505,7 +505,10 @@ export class ProfilesService {
       : null
     const company = paidCompany(profile)
     return {
-      profile: await this.toView(profile, { role: 'owner', profileStatus: 'approved' }),
+      profile: {
+        ...(await this.toView(profile, { role: 'owner', profileStatus: 'approved' })),
+        commissionBps: profile.commissionBps,
+      },
       courses: await this.courses.listSummaries({ profileId }),
       payoutAccounts: account ? [payoutAccountView(account, verifier?.email ?? null)] : [],
       legalEntity: company ? await this.entities.supportView(company) : null,

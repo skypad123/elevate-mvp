@@ -22,8 +22,9 @@ export const invitationZh = {
   'invitation.goToTeach': '前往 Elevate Teach',
 
   'invitation.badge': '邀请',
-  'invitation.join.manager': '以管理员身份加入 {profile}',
-  'invitation.join.writer': '以撰稿人身份加入 {profile}',
+  'invitation.join.superadmin': '以超级管理员身份加入 {profile}',
+  'invitation.join.admin': '以管理员身份加入 {profile}',
+  'invitation.join.member': '以普通成员身份加入 {profile}',
   'invitation.invitedBy': '{name} 邀请您参与该机构在 Elevate 上的课程工作。',
   'invitation.invitedBy.someone': '您受邀参与该机构在 Elevate 上的课程工作。',
   'invitation.accept': '使用 {email} 接受邀请',
@@ -32,7 +33,8 @@ export const invitationZh = {
   'invitation.newHere': '第一次使用 Elevate？使用邮箱登录即会为您创建账户，无需设置密码。',
   'invitation.expires': '此邀请有效期至 {date}。',
 
-  'invitation.toast.joined.manager': '您已以管理员身份加入 {profile}',
-  'invitation.toast.joined.writer': '您已以撰稿人身份加入 {profile}',
-  'invitation.toast.joined.writer.note': '您可以编辑任何处于草稿状态的课程，由所有者或管理员发布。',
+  'invitation.toast.joined.superadmin': '您已以超级管理员身份加入 {profile}',
+  'invitation.toast.joined.admin': '您已以管理员身份加入 {profile}',
+  'invitation.toast.joined.member': '您已以普通成员身份加入 {profile}',
+  'invitation.toast.joined.member.note': '您可以编辑所负责课程的草稿，由负责该课程的人发布。',
 } satisfies Record<keyof typeof invitationEn, string>

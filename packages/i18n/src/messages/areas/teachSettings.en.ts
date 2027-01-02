@@ -36,8 +36,8 @@ export const teachSettingsEn = {
   // Title of the toast when saving the picture fails; the description is the error itself
   'settings.teach.picture.saveFailed': 'Could not save picture',
 
-  // The card a manager or writer sees: their role, and the way to leave the organisation
-  // Card title. {role} is the name of the role: Manager or Writer
+  // The card a member sees: their role, and the way to leave the organisation
+  // Card title. {role} is the name of the role, such as Admin
   'membership.yourRole': 'Your role: {role}',
   // Button: opens the dialog below
   'membership.leave': 'Leave this organisation',
@@ -56,9 +56,9 @@ export const teachSettingsEn = {
   // In the Account card: the label beside the email address of the organisation's owner
   'account.owner': 'Owner',
 
-  // Above the organisation form, for someone who can read it but not change it (a writer, staff)
+  // Above the organisation form, for someone who can read it but not change it (an admin, a standard member)
   'settings.teach.readOnly':
-    'Only the owner or a manager can change what learners see about this organisation.',
+    'Only the owner or a superadmin can change what learners see about this organisation.',
 
   // ── The class-sales card, for the owner ──
   // Card title

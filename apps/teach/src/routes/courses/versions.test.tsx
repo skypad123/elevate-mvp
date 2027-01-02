@@ -54,6 +54,8 @@ type Loose = any
 let courses: Record<string, Loose>
 let items: Loose[]
 let changes: Loose
+let people: Loose
+let refused: string | null
 let log: string[]
 const at = '2027-01-01T00:00:00.000Z'
 
@@ -177,6 +179,15 @@ beforeEach(() => {
   tokenStore.set('session')
   courses = { c: course('c') }
   items = []
+  refused = null
+  people = {
+    everything: [{ userId: 'mei', name: 'Mei', role: 'owner' }],
+    people: [
+      { userId: 'priya', name: 'Priya', role: 'admin', has: true, every: true },
+      { userId: 'arif', name: 'Arif', role: 'member', has: true, every: false },
+      { userId: 'dana', name: 'Dana', role: 'member', has: false, every: false },
+    ],
+  }
   changes = {
     version: { major: 1, minor: 3 },
     added: [{ kind: 'lesson', title: 'Proving' }],
@@ -197,6 +208,8 @@ beforeEach(() => {
       return answer({ user: { id: 'me', roles: [], profiles: [], settings: SETTINGS } })
     const [, id = '', rest = ''] = /^\/courses\/([^/?]+)(.*)$/.exec(path) ?? []
     if (path === '/courses') return answer({ items })
+    if (id === refused) return answer({ error: { code: 'not_found', message: 'Course' } }, 404)
+    if (rest === '/people') return answer({ people })
     if (rest === '/lock' && method === 'POST') return answer({ token: 't', course: courses[id] })
     if (rest === '/lock') return answer({ ok: true })
     if (rest === '/draft' && method === 'GET') return answer({ changes })
@@ -335,13 +348,39 @@ describe("a course's page", () => {
     expect(deletable()).toBe(true)
   })
 
-  it('lets a writer start a draft, and do nothing that reaches learners', async () => {
+  it('lets a standard member start a draft, and do nothing that reaches learners', async () => {
     access.publish = false
     await open()
     for (const label of ['Put on hold', 'Archive']) expect(buttons()).not.toContain(label)
     await press('New draft')
     await until(() => text().includes('You are editing'))
     expect(log[0]).toBe('POST /courses/c/draft')
+  })
+
+  it('says who can open the course, and changes it for those who were given it', async () => {
+    await open()
+    await until(() => text().includes('And everyone who sees everything: Mei.'))
+    expect(text()).not.toContain('Dana')
+    await press('Change')
+    for (const part of ['Sees everything', 'Has every course', 'Edits drafts'])
+      expect(text()).toContain(part)
+    // those who have every course are changed on their own page
+    expect(document.querySelectorAll('[role=dialog] input')).toHaveLength(2)
+    await choose('DDana')
+    await press('Save')
+    await until(() => log.length > 0)
+    expect(log).toEqual(['PUT /courses/c/people {"userIds":["arif","dana"]}'])
+  })
+
+  it('closes the draft of someone who was taken off the course while editing', async () => {
+    Object.assign(courses.c, asDraft)
+    await open()
+    await press('Continue editing')
+    await until(() => text().includes('You are editing'))
+    refused = 'c'
+    await press('Done editing')
+    await until(() => text().includes('You cannot open this course'))
+    expect(text()).toContain('Back to courses')
   })
 
   it('shows the draft with its changes, and what learners have on a page of its own', async () => {

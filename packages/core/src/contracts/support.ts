@@ -106,14 +106,15 @@ export type SupportLegalEntity = LegalEntityView & {
 }
 
 export type SupportProfileDetail = {
-  profile: ProfileView
+  /** Support always sees what Elevate takes of a sale. */
+  profile: ProfileView & { commissionBps: number }
   courses: CourseSummary[]
   payoutAccounts: SupportPayoutAccount[]
   /** The company it is paid as; null when a person is paid, or nobody has said yet. */
   legalEntity: SupportLegalEntity | null
   /** The plan it is on, what it uses of it, and the plans it can move to. */
   plan: OrganisationPlanView
-  /** Its managers and writers, and the invitations still waiting on someone. */
+  /** Everyone but its owner, and the invitations still waiting on someone. */
   members: MembersView
   /** Totals over every payment made to the profile's payout account. */
   earnings: MoneyBreakdown

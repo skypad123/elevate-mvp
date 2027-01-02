@@ -24,7 +24,12 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { eraseCoordinates, usePerson } from '../lib/queries'
 
-const ROLE_ON_PROFILE = { owner: 'Owner', manager: 'Manager', writer: 'Writer' } as const
+const ROLE_ON_PROFILE = {
+  owner: 'Owner',
+  superadmin: 'Superadmin',
+  admin: 'Admin',
+  member: 'Standard member',
+} as const
 
 export function Person() {
   const { id = '' } = useParams()

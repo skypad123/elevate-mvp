@@ -527,7 +527,7 @@ function ProfileView({ detail }: { detail: SupportProfileDetail }) {
   )
 }
 
-/** The organisation's managers and writers, and who was invited. It changes them itself, in Teach. */
+/** Everyone in the organisation but its owner, and who was invited. It changes them itself, in Teach. */
 function MembersCard({ members: { members, invitations } }: { members: MembersView }) {
   const t = useT()
   const formatDate = useFormatDate()

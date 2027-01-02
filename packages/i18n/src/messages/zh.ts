@@ -7,7 +7,7 @@
  *
  * - organisation 机构, 教学机构 where it would be unclear (never 档案) · company 公司
  * - subscription plan 方案 · seat 席位 · storage 存储空间 · publish 发布 · discontinue 停用
- * - owner 所有者 · manager 管理员 · writer 撰稿人 · member 成员 · invitation 邀请
+ * - owner 所有者 · superadmin 超级管理员 · admin 管理员 · standard member 普通成员 · member 成员 · invitation 邀请
  * - learner 学员 · teacher 教师 · Elevate staff Elevate 员工
  * - course 课程 · lesson 课时 · item (video, audio, text, quiz) 内容 · quiz 测验 · prerequisite 先修课时
  * - live 已上线 · draft 草稿 · archived 已归档 · on hold 暂停招生 · changes 更改

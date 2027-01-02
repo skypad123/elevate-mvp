@@ -41,11 +41,16 @@ export const teachShellZh = {
   'dashboard.stat.drafts': '草稿',
   'dashboard.stat.drafts.hint': '您现在可以编辑的课程',
   'dashboard.courses.description': '编写课程，然后自行发布。',
-  'dashboard.courses.description.writer': '编辑此机构的课程草稿，由所有者或管理员发布。',
+  'dashboard.courses.description.member': '编辑您所负责课程的草稿，由负责该课程的人发布。',
   'dashboard.courses.loadFailed': '无法加载课程',
   'dashboard.courses.empty.title': '还没有课程',
   'dashboard.courses.empty.body': '创建课程，添加课时和内容，然后发布。',
-  'dashboard.courses.empty.body.writer': '此机构还没有课程，课程由所有者或管理员创建。',
+  'dashboard.courses.nothing.title': '尚未为您分配内容',
+  'dashboard.courses.nothing.site': '查看课程网站',
+  'dashboard.courses.nothing.body.admin':
+    '由所有者 {name} 选择您负责的课程和班级。您也可以新建自己的课程，并由您负责。',
+  'dashboard.courses.nothing.body.member':
+    '由所有者 {name} 选择您参与的课程。选择完成后，课程会显示在这里。',
   'dashboard.courses.open': '前往课程',
   'dashboard.courses.all': '全部 {count} 门课程',
 } satisfies Record<keyof typeof teachShellEn, string>

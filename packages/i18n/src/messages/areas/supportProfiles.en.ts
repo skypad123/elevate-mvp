@@ -32,7 +32,7 @@ export const supportProfilesEn = {
   'profiles.courses': '{live} of {total}',
   // How many times learners have enrolled, over all its courses
   'profiles.column.enrolled': 'Enrolments',
-  // How many managers and writers it has beside its owner
+  // How many members it has beside its owner
   'profiles.column.members': 'Members',
   // Whether learners can pay it yet
   'profiles.column.payments': 'Payments',

@@ -75,7 +75,7 @@ import {
   useSeats,
   zoneLabel,
 } from '../../lib/classes'
-import { useMembers } from '../../lib/members'
+import { instructorOptions, useInstructors } from '../../lib/members'
 import { useCurrentProfile } from '../../lib/profile'
 
 const PUBLISH_PROBLEM: Record<ClassPublishProblem, string> = {
@@ -178,8 +178,9 @@ function ClassHome({ detail }: { detail: ClassDetail }) {
   const [problems, setProblems] = useState<string[]>([])
   const [publishing, setPublishing] = useState(false)
 
-  const manages = can('class.manage')
-  const readsSeats = can('earnings.read')
+  // Someone who only teaches the class runs its sessions, whatever their role is elsewhere.
+  const manages = can('class.manage') && detail.viewerRuns
+  const readsSeats = can('earnings.read') && detail.viewerRuns
   const seats = useSeats(detail.id, readsSeats)
   const cancelled = detail.status === 'cancelled'
   const edits = manages && !cancelled
@@ -308,7 +309,9 @@ function ClassHome({ detail }: { detail: ClassDetail }) {
             <MixCards mix={detail.mix} />
           </section>
           {readsSeats ? <SeatsSection detail={detail} seats={seats} /> : null}
-          {can('attendance.review') ? <DisputesSection detail={detail} /> : null}
+          {can('attendance.review') && detail.viewerRuns ? (
+            <DisputesSection detail={detail} />
+          ) : null}
         </TabsContent>
 
         <TabsContent value="details">
@@ -352,7 +355,7 @@ function Notices({ detail, problems }: { detail: ClassDetail; problems: string[]
   const { toast } = useToast()
   const [busy, setBusy] = useState(false)
   const zone = detail.timeZone
-  const manages = can('class.manage')
+  const manages = can('class.manage') && detail.viewerRuns
   const state = classState(detail, Date.now())
   const why = detail.notOnSaleReason && NOT_ON_SALE[detail.notOnSaleReason]
   const unattended = blocksWithoutAttendance(detail, Date.now())
@@ -384,7 +387,7 @@ function Notices({ detail, problems }: { detail: ClassDetail; problems: string[]
         >
           {detail.cancelReason ? <p>Reason: “{detail.cancelReason}”</p> : null}
           <p className="text-ink-secondary">
-            {can('earnings.read')
+            {can('earnings.read') && detail.viewerRuns
               ? 'Each learner’s refund and its state are under People.'
               : 'Elevate sends the learners’ refunds.'}
           </p>
@@ -454,7 +457,7 @@ function Sessions({ detail }: { detail: ClassDetail }) {
   const plan = usePlan(detail.id)
   const zone = detail.timeZone
   const now = Date.now()
-  const readsRosters = detail.viewerIsInstructor || can('attendance.read')
+  const readsRosters = detail.viewerIsInstructor || (can('attendance.read') && detail.viewerRuns)
   const material = (blockId: string) => {
     const set = plan.data?.sets.find((s) => s.blockId === blockId)
     return set ? materialLine(set.lessons.length, set.files.length) : ''
@@ -771,8 +774,7 @@ function ReassignDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  const { profile, can } = useCurrentProfile()
-  const members = useMembers(open && can('members.read'))
+  const instructors = useInstructors(open)
   const actions = useClassActions()
   const { toast } = useToast()
   const [userId, setUserId] = useState(detail.instructor.userId)
@@ -781,14 +783,7 @@ function ReassignDialog({
     if (open) setUserId(detail.instructor.userId)
   }, [open, detail.instructor.userId])
 
-  const owner = profile?.owner
-  const options = [
-    ...(owner ? [{ userId: owner.id, label: `${owner.name ?? owner.email} (owner)` }] : []),
-    ...(members.data?.members ?? []).map((m) => ({
-      userId: m.userId,
-      label: `${m.name ?? m.email} (${m.role})`,
-    })),
-  ]
+  const options = instructorOptions(instructors.data)
 
   async function submit(e: FormEvent) {
     e.preventDefault()

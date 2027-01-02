@@ -34,12 +34,12 @@ export function InvitationPage() {
       if (result.status === 'accepted') {
         // The new profile is in the user's list only once the session is read again.
         await refreshUser()
-        // Say where they are now, and, for a writer, the one rule that will surprise them.
+        // Say where they are now, and, for a standard member, the one rule that will surprise them.
         toast({
           tone: 'success',
           title: t(`invitation.toast.joined.${result.role}`, { profile: result.profileName }),
           description:
-            result.role === 'writer' ? t('invitation.toast.joined.writer.note') : undefined,
+            result.role === 'member' ? t('invitation.toast.joined.member.note') : undefined,
           durationMs: 9000,
         })
         navigate(profilePath(result.profileId), { replace: true })

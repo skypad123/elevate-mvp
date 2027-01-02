@@ -3,19 +3,18 @@ import {
   Badge,
   Button,
   Dialog,
-  EmptyState,
   Skeleton,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@elevate/web-ui'
-import { errorMessage } from '@elevate/web-ui/portal'
 import { ArrowLeft, Eye } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router'
 import { CoursePaths } from '../../components/course-paths'
 import { CoursePreview } from '../../components/course-preview'
+import { CourseProblem } from '../../components/course-problem'
 import { CurriculumEditor } from '../../components/curriculum-editor'
 import { DetailsForm } from '../../components/details-form'
 import { EditBar } from '../../components/edit-bar'
@@ -79,10 +78,7 @@ function Builder({ id }: { id: string }) {
   }, [toEdit, navigate, start, location.search])
 
   if (course.isPending) return <Skeleton className="h-96 w-full" />
-  if (course.isError || !shown)
-    return (
-      <EmptyState tone="danger" title="Could not load course" body={errorMessage(course.error)} />
-    )
+  if (course.isError || !shown) return <CourseProblem error={course.error} />
   // Published, or discarded by someone else. After a takeover the page stays, with what was typed.
   if (shown.showing === 'published' && phase === 'reading')
     return course.isFetching ? (

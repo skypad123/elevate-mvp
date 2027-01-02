@@ -39,6 +39,7 @@ import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useCourseMoves } from '../../components/course-moves'
 import { CourseStatusBadge } from '../../components/course-status'
+import { NothingAssigned, useIsGiven } from '../../components/nothing-assigned'
 import { type CourseMove, courseKeys, createCourse, useCourses } from '../../lib/courses'
 import { useCurrentProfile } from '../../lib/profile'
 import { versionLabel } from '../../lib/versions'
@@ -58,6 +59,7 @@ export function CoursesPage() {
   const [open, setOpen] = useState(false)
   // Staff fix existing content; starting a course is the teacher's to do.
   const canCreate = can('course.create')
+  const isGiven = useIsGiven()
   const [params, setParams] = useSearchParams()
   const [find, setFind] = useState('')
   const all = courses.data ?? []
@@ -92,6 +94,8 @@ export function CoursesPage() {
           title="Could not load courses"
           body={errorMessage(courses.error)}
         />
+      ) : all.length === 0 && isGiven ? (
+        <NothingAssigned icon={BookOpen} />
       ) : all.length === 0 ? (
         <EmptyState
           icon={BookOpen}

@@ -46,10 +46,10 @@ export const supportProfileEn = {
   'profileDetail.courses.column.price': 'Price',
   // Above a column of numbers: how many learners have enrolled
   'profileDetail.courses.column.enrolled': 'Enrolled',
-  // The Members card: the managers and writers beside the owner. {date} is a date
+  // The Members card: everyone beside the owner. {date} is a date
   'profileDetail.members.title': 'Members',
   'profileDetail.members.description':
-    'Managers and writers who work on its courses. The organisation invites and removes them.',
+    'People who work on its courses and classes. The organisation invites and removes them.',
   'profileDetail.members.empty': 'Nobody beside the owner.',
   'profileDetail.members.column.person': 'Person',
   'profileDetail.members.column.added': 'Added',
