@@ -146,7 +146,7 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - Every Teach API route lives under `/teach/profiles/:profileId` and uses `requireProfile` with a
   capability from the route table in `docs/designs/teacher-profiles.md` (item 1.15), or, for the
   class routes, in `docs/designs/scheduled-classes-attendance.md` and in "Routes" of
-  `docs/designs/scheduled-classes-materials.md`; the Teach portal mirrors it under
+  `docs/designs/scheduled-classes-materials.md` (a class template's are in ADR 028); the Teach portal mirrors it under
   `/p/:profileId`. The role table is `packages/core/src/domain/permissions.ts`;
   a new route also needs a row in `apps/api/test/role-routes.test.ts`.
 - A lookup of a course, lesson or artefact for Teach filters by the actor's profile in the same
@@ -249,14 +249,26 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   `ClassesService.update` moves a removed block's rows to "before the class" with
   `ClassPlanService.moveBlockRows` before it deletes the block, and the foreign key sets
   `block_id` to null for any row left. The demo seed (`packages/db/src/seed/index.ts`) plans its
-  own class, one lesson in each block, so that the class stays on sale. The service's lookups
+  own class, one lesson in each block. The service's lookups
   start with `ClassesService.load` and its writes lock the class row first. A class file is
   profile media found with `MediaService.getProfileAsset`, and a learner's download finds the file
   by its id and the seat's class in one query.
-- A class can be published, and is on sale, only while at least one block's set holds a live
-  lesson. `planMeetsMinimum()` in `packages/core/src/domain/class-access.ts` is the one test, and
-  `classOnSale` takes its answer as `planMeetsMinimum`. Removing a block and deleting a lesson are
-  never refused for it: the class stays published and goes off sale (`plan_below_minimum`).
+- A class stands on its own (ADR 027): its name, price, page, sale and certificate are its own, and it
+  is linked to no course, one or several through `class_courses` (`class-courses.ts`), each to one
+  major version. So a seat's enrollment and payment have no course: find a class's organisation
+  through `class`, never through `course`. Nothing about a class may depend on a course's status, and
+  neither publishing nor `classOnSale` asks for a lesson. What publishing asks for is
+  `CLASS_PUBLISH_PROBLEMS`.
+- A block is a "session" in every text that people read; the code, database and routes say block. A
+  draft's session can have no date, so `startsAt` and `endsAt` can be null: `datedOnly`
+  (`apps/api/src/lib/class-blocks.ts`) where a rule needs them. Nothing fills in a date for someone.
+- A class template (ADR 028) is no class: nothing that reads classes may meet one. Only
+  `class-templates.service.ts` writes the `class_template*` tables
+  (`class-materials-guards.test.ts`), and its routes need `class.manage`, the reads too. A class made
+  from one is a copy (`ClassesService.create` with `templateId`), so a template never changes a class.
+  A new thing that a class holds is also given to templates: in `saveClass`, and in `material` or the
+  form. Publishing a major version moves its templates along (`followToVersion`), by
+  `lessons.origin_id`, which `copyAsMajorVersion` sets.
 - Nothing stores that a class has ended. `classEnded(blocks, now)` in
   `packages/core/src/domain/class-access.ts` reads the live blocks, for the certificate as for
   money. After a published class has ended, `ClassesService.update` refuses to add or re-date a

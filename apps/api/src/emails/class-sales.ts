@@ -76,6 +76,9 @@ export function blockLines(locale: Locale, timeZone: string, blocks: readonly Bl
   )
 }
 
+/** The list of classes on the course site, for a learner whose seat is gone. */
+const classesPage = (learnerUrl: string) => `${learnerUrl}/classes`
+
 /** The receipt for a payment that got a seat: what was bought, when and where, and the terms. */
 export function classReceiptEmail(input: {
   to: string
@@ -83,7 +86,6 @@ export function classReceiptEmail(input: {
   learnerUrl: string
   enrollmentId: string
   class: ClassForEmail
-  courseTitle: string
   teacher: string
   amountCents: number
   receiptUrl: string | null
@@ -103,7 +105,6 @@ export function classReceiptEmail(input: {
       translate(lang, 'email.classReceipt.paid', {
         amount: formatSgd(input.amountCents),
         className: c.name,
-        course: input.courseTitle,
         teacher: input.teacher,
       }),
       translate(lang, 'email.classReceipt.when', { timeZone: zoneName(lang, c.timeZone) }),
@@ -136,7 +137,6 @@ export function seatLostEmail(input: {
   locale: Locale
   learnerUrl: string
   className: string
-  courseSlug: string
   amountCents: number
 }): MailMessage {
   const lang = input.locale
@@ -149,7 +149,7 @@ export function seatLostEmail(input: {
       translate(lang, 'email.seatLost.refunded', { amount: formatSgd(input.amountCents) }),
     ],
     cta: {
-      href: `${input.learnerUrl}/course/${input.courseSlug}`,
+      href: classesPage(input.learnerUrl),
       label: translate(lang, 'email.seatLost.button'),
     },
   })
@@ -330,7 +330,6 @@ export function seatWithdrawnEmail(input: {
   to: string
   locale: Locale
   learnerUrl: string
-  courseSlug: string
   className: string
   amountCents: number
   full: boolean
@@ -350,7 +349,7 @@ export function seatWithdrawnEmail(input: {
       ),
     ],
     cta: {
-      href: `${input.learnerUrl}/course/${input.courseSlug}`,
+      href: classesPage(input.learnerUrl),
       label: translate(lang, 'email.seatWithdrawn.button'),
     },
   })
@@ -386,14 +385,13 @@ export function seatRefundedEmail(input: {
   })
 }
 
-/** The learner was moved to another class of the course, which gives the right to withdraw. */
+/** The learner was moved to another class, which gives the right to withdraw. */
 export function seatMovedEmail(input: {
   to: string
   locale: Locale
   learnerUrl: string
   enrollmentId: string
   fromClass: string
-  courseTitle: string
   class: ClassForEmail
 }): MailMessage {
   const lang = input.locale
@@ -410,7 +408,6 @@ export function seatMovedEmail(input: {
       translate(lang, 'email.seatMoved.moved', {
         fromClass: input.fromClass,
         className: c.name,
-        course: input.courseTitle,
       }),
       translate(lang, 'email.seatMoved.when', { timeZone: zoneName(lang, c.timeZone) }),
       ...blockLines(lang, c.timeZone, c.blocks),

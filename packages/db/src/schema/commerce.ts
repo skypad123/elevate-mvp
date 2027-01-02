@@ -2,6 +2,7 @@ import { isNull, sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -25,7 +26,7 @@ export const promoCodes = snakeCase.table('promo_codes', {
   type: promoTypeEnum().notNull(),
   /** percent: 0–100 · fixed: cents */
   value: integer().notNull(),
-  /** null = platform-wide */
+  /** null = platform-wide. One for a course does not work on a class (ADR 027). */
   courseId: uuid().references(() => courses.id, { onDelete: 'cascade' }),
   maxRedemptions: integer(),
   redeemedCount: integer().notNull().default(0),
@@ -53,9 +54,8 @@ export const enrollments = snakeCase.table(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    courseId: uuid()
-      .notNull()
-      .references(() => courses.id, { onDelete: 'restrict' }),
+    /** The course of a self-paced enrollment; empty for a class enrollment (ADR 027). */
+    courseId: uuid().references(() => courses.id, { onDelete: 'restrict' }),
     mode: enrollmentModeEnum().notNull().default('self_directed'),
     status: enrollmentStatusEnum().notNull().default('pending_payment'),
     /** Superseded by `attendance_events`; never written. */
@@ -98,6 +98,7 @@ export const enrollments = snakeCase.table(
     index().on(t.userId, t.status),
     index().on(t.classId),
     index().on(t.classId, t.status),
+    check('enrollments_course_or_class', sql`(${t.courseId} is null) <> (${t.classId} is null)`),
   ],
 )
 
@@ -120,9 +121,8 @@ export const payments = snakeCase.table(
     userId: uuid()
       .notNull()
       .references(() => users.id, { onDelete: 'restrict' }),
-    courseId: uuid()
-      .notNull()
-      .references(() => courses.id, { onDelete: 'restrict' }),
+    /** What was sold when it was a course; empty for a class sale (ADR 027). */
+    courseId: uuid().references(() => courses.id, { onDelete: 'restrict' }),
     /** The profile at the time of sale, kept for audit. Money queries go by `payoutAccountId`. */
     profileId: uuid()
       .notNull()
@@ -179,6 +179,7 @@ export const payments = snakeCase.table(
     index().on(t.status, t.paidAt),
     index().on(t.classId),
     index().on(t.payoutAccountId, t.payoutId),
+    check('payments_course_or_class', sql`(${t.courseId} is null) <> (${t.classId} is null)`),
   ],
 )
 

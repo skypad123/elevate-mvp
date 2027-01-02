@@ -136,6 +136,8 @@ function RootNavigator() {
               >
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="course/[slug]" />
+                <Stack.Screen name="classes/index" />
+                <Stack.Screen name="classes/[id]" />
                 <Stack.Screen name="c/[token]" />
                 {/* Open signed out too: a browser offers the app or sign-in; the app goes to sign-in. */}
                 <Stack.Screen name="class/check-in/[blockId]" />

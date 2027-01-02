@@ -47,8 +47,9 @@ who was halfway through it, with their progress deleted in each lesson that was 
 
 - A lookup by course ID means one major version. What belongs to the whole course goes through
   `course-versions.ts`.
-- When v2 is published, the unsold seats of v1's classes stop selling, and the classes go ahead. The
-  publish dialog names them.
+- When v2 is published, a class linked to v1 stays on v1 and goes on selling
+  ([ADR 027](027-standalone-classes.md)). A class template moves to v2
+  ([ADR 028](028-class-templates.md)).
 - A change published on v1 after v2 was copied is not in v2. Teach says so and carries nothing over.
 - A published version cannot be deleted once the course has another one.
 - A learner cannot move from v1 to v2, and cannot buy v2 while they have v1.

@@ -1,33 +1,34 @@
-import type {
-  AddClassFile,
-  CancelClass,
-  ClassDetail,
-  ClassPlanView,
-  ClassSalesStatus,
-  ClassSummary,
-  CodeView,
-  CreateClass,
-  DisputeDecisionInput,
-  DisputeView,
-  JoiningDetailsView,
-  ManualMark,
-  MoveTarget,
-  Overturn,
-  RosterView,
-  SeatRefundRequest,
-  SeatView,
-  SetJoiningDetails,
-  SetPlanLessons,
-  SetVenueLocation,
-  UpdateClass,
-  UpdateClassFile,
+import {
+  type AddClassFile,
+  type CancelClass,
+  type ClassDetail,
+  type ClassPlanView,
+  type ClassSalesStatus,
+  type ClassSummary,
+  type CodeView,
+  type CreateClass,
+  type DisputeDecisionInput,
+  type DisputeView,
+  instantToZoned,
+  type JoiningDetailsView,
+  type ManualMark,
+  type MoveTarget,
+  type Overturn,
+  type RosterView,
+  type SeatRefundRequest,
+  type SeatView,
+  type SetJoiningDetails,
+  type SetPlanLessons,
+  type SetVenueLocation,
+  type UpdateClass,
+  type UpdateClassFile,
 } from '@elevate/core'
 import { ApiError, errorMessage, unwrap } from '@elevate/web-ui/portal'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { api } from './api'
 import { refusalText } from './class-plan'
-import { classKeys, teachKeys } from './keys'
+import { classKeys, teachKeys, templateKeys } from './keys'
 import { useCurrentProfile } from './profile'
 
 export { classKeys }
@@ -41,7 +42,7 @@ export const ROSTER_POLL_MS = 3_000
 export const CODES_POLL_MS = 20_000
 
 /** A refusal from the API is an answer, not a blip: asking again would only delay showing it. */
-const retryUnlessRefused = (count: number, error: unknown) =>
+export const retryUnlessRefused = (count: number, error: unknown) =>
   !(error instanceof ApiError) && count < 2
 
 /**
@@ -239,11 +240,16 @@ export function useClassActions() {
     }
     const onFile = (id: string, fileId: string) => ({ profileId, id, fileId })
     return {
-      create: async (input: CreateClass) =>
-        storeClass(
+      create: async (input: CreateClass) => {
+        const detail = storeClass(
           (await unwrap(await scoped.classes.$post({ param: { profileId }, json: input })))
             .class as ClassDetail,
-        ),
+        )
+        // A template says which classes were made from it.
+        if (input.templateId)
+          void queryClient.invalidateQueries({ queryKey: templateKeys.all(profileId) })
+        return detail
+      },
       update: async (id: string, patch: UpdateClass) => {
         const detail = storeClass(
           (await unwrap(await scoped.classes[':id'].$patch({ param: on(id), json: patch })))
@@ -258,6 +264,27 @@ export function useClassActions() {
           (await unwrap(await scoped.classes[':id'].publish.$post({ param: on(id) })))
             .class as ClassDetail,
         ),
+      /** Takes no new learners, or takes them again. Everyone with a seat keeps it. */
+      setOnHold: async (id: string, onHold: boolean) =>
+        storeClass(
+          (
+            await unwrap(
+              await scoped.classes[':id'][onHold ? 'hold' : 'resume'].$post({ param: on(id) }),
+            )
+          ).class as ClassDetail,
+        ),
+      /** Links the class to these courses and to no others. */
+      setCourses: async (id: string, courseIds: string[]) => {
+        const detail = storeClass(
+          (
+            await unwrap(
+              await scoped.classes[':id'].courses.$put({ param: on(id), json: { courseIds } }),
+            )
+          ).class as ClassDetail,
+        )
+        void queryClient.invalidateQueries({ queryKey: classKeys.plan(profileId, id) })
+        return detail
+      },
       setInstructor: async (id: string, userId: string) => {
         const detail = storeClass(
           (
@@ -404,7 +431,7 @@ export function useClassActions() {
         await queryClient.invalidateQueries({ queryKey: classKeys.seats(profileId, id) })
         return detail
       },
-      /** Moves a learner's seat, and its payment, to another class of the course. */
+      /** Moves a learner's seat, and its payment, to another class at the same price. */
       moveSeat: async (id: string, enrollmentId: string, toClassId: string) => {
         const { seat } = await unwrap(
           await scoped.classes[':id'].learners[':enrollmentId'].move.$post({
@@ -437,8 +464,8 @@ export function useClassActions() {
 }
 
 // ── Showing times ───────────────────────────────────────────────────────────
-// Every Part 1 class is in Asia/Singapore, so every time is shown in the class's zone with "SGT"
-// beside it, whatever zone the browser is in.
+// Every time is shown in the class's zone, whatever zone the browser is in, and the zone is named
+// where a time stands by itself.
 
 /** The label shown beside a time in a class's zone. */
 export function zoneLabel(timeZone: string): string {
@@ -466,6 +493,21 @@ export function formatClassDate(iso: string, timeZone: string): string {
   }).format(new Date(iso))
 }
 
+/** "7 Mar" in the class's zone, where the year is plain. */
+export function formatShortDate(iso: string, timeZone: string): string {
+  return formatter('short', timeZone, { day: 'numeric', month: 'short' }).format(new Date(iso))
+}
+
+/** What a date's tile says: "Sat", "7", "Mar". */
+export function dateParts(iso: string, timeZone: string) {
+  const at = new Date(iso)
+  return {
+    weekday: formatter('weekday', timeZone, { weekday: 'short' }).format(at),
+    day: formatter('dayOfMonth', timeZone, { day: 'numeric' }).format(at),
+    month: formatter('month', timeZone, { month: 'short' }).format(at),
+  }
+}
+
 /** "09:30" in the class's zone. */
 export function formatClassTime(iso: string, timeZone: string): string {
   return formatter('time', timeZone, {
@@ -475,12 +517,20 @@ export function formatClassTime(iso: string, timeZone: string): string {
   }).format(new Date(iso))
 }
 
-/** "Sat 7 Mar 2026, 09:30–12:30 SGT". */
-export function formatBlockSpan(
-  block: { startsAt: string; endsAt: string },
-  timeZone: string,
-): string {
-  return `${formatClassDate(block.startsAt, timeZone)}, ${formatClassTime(block.startsAt, timeZone)}–${formatClassTime(block.endsAt, timeZone)} ${zoneLabel(timeZone)}`
+/** A session's times, or what stands for them while a draft has none. */
+type Span = { startsAt: string | null; endsAt: string | null }
+const NO_DATE = 'No date yet'
+
+/** "09:30 to 12:30". */
+export function formatTimes({ startsAt, endsAt }: Span, timeZone: string): string {
+  if (!startsAt || !endsAt) return NO_DATE
+  return `${formatClassTime(startsAt, timeZone)} to ${formatClassTime(endsAt, timeZone)}`
+}
+
+/** "Sat 7 Mar 2026, 09:30 to 12:30 SGT". */
+export function formatBlockSpan(block: Span, timeZone: string): string {
+  if (!block.startsAt || !block.endsAt) return NO_DATE
+  return `${formatClassDate(block.startsAt, timeZone)}, ${formatTimes(block, timeZone)} ${zoneLabel(timeZone)}`
 }
 
 /** "7 Mar 2026, 09:30 SGT": one instant, such as when something was marked. */
@@ -488,14 +538,27 @@ export function formatClassInstant(iso: string, timeZone: string): string {
   return `${formatter('day', timeZone, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))}, ${formatClassTime(iso, timeZone)} ${zoneLabel(timeZone)}`
 }
 
-/** The dates a class runs on: "7 Mar 2026 – 21 Mar 2026", or one date. */
-export function formatClassDates(
-  first: string | null,
-  last: string | null,
-  timeZone: string,
-): string {
-  if (!first || !last) return 'No dates yet'
-  const from = formatClassDate(first, timeZone)
-  const to = formatClassDate(last, timeZone)
-  return from === to ? from : `${from} – ${to}`
+/** Where a class meets in a few words: the name that its venue's address starts with. */
+export const placeOf = (c: Pick<ClassSummary, 'delivery' | 'venueAddress'>): string =>
+  c.delivery === 'remote' ? 'Online' : c.venueAddress?.split(',')[0]?.trim() || 'No venue yet'
+
+/** When a class meets, beside the tile of its first date: "4 sessions, to 10 Jan". */
+export function sessionsLine(c: Pick<ClassSummary, 'sessions' | 'timeZone'>): string {
+  const dated = c.sessions.filter((x) => x.startsAt)
+  const last = dated.at(-1)
+  if (!last?.startsAt) {
+    const n = c.sessions.length
+    return n === 1 ? '1 session, no date yet' : `${n} sessions, no dates yet`
+  }
+  if (dated.length < c.sessions.length) return `${dated.length} of ${c.sessions.length} dated`
+  if (dated.length === 1) return formatTimes(last, c.timeZone)
+  return `${dated.length} sessions, to ${formatShortDate(last.startsAt, c.timeZone)}`
+}
+
+/** "today", "tomorrow" or "in 13 days", counting days in the class's zone. */
+export function daysUntil(iso: string, timeZone: string, now: number): string | null {
+  const dayOf = (at: number) => Date.parse(`${instantToZoned(at, timeZone).date}T00:00:00Z`)
+  const days = Math.round((dayOf(Date.parse(iso)) - dayOf(now)) / 86_400_000)
+  if (days < 0) return null
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`
 }

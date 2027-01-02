@@ -17,7 +17,7 @@ export class FilesService {
 
   /**
    * Whether anything still uses a file: a lesson item, live or in a draft, a course's picture or
-   * preview, a picture inside a text, a class file, the organisation's picture, logo or teaching
+   * preview, a picture inside a text, a file or the picture of a class or a class template, the organisation's picture, logo or teaching
    * sample, or a company's registry document.
    */
   private inUse(): SQL<boolean> {
@@ -27,6 +27,13 @@ export class FilesService {
     return or(
       usedInCourses(db),
       exists(db.select(one).from(s.classFiles).where(eq(s.classFiles.mediaAssetId, id))),
+      exists(db.select(one).from(s.classes).where(eq(s.classes.thumbnailMediaId, id))),
+      exists(
+        db.select(one).from(s.classTemplateFiles).where(eq(s.classTemplateFiles.mediaAssetId, id)),
+      ),
+      exists(
+        db.select(one).from(s.classTemplates).where(eq(s.classTemplates.thumbnailMediaId, id)),
+      ),
       exists(
         db
           .select(one)

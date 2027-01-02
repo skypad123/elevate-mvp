@@ -102,9 +102,10 @@ person can fix v1 while another writes v2.
 ### Classes
 
 - A class stays on the major version it was made for, with its lessons, seats and certificates.
-- When v2 is published, **unsold seats in v1's classes stop selling**, because a class sells only
-  while its course is live. The publish dialog lists the classes that this affects **(call)**.
-- New classes are made for the live version.
+- When v2 is published, a class linked to v1 goes on selling. A class sells on its own terms and not
+  on those of a course ([ADR 027](../adr/027-standalone-classes.md)).
+- New classes are linked to the live version, and class templates move to it
+  ([ADR 028](../adr/028-class-templates.md)).
 
 ### What learners see
 

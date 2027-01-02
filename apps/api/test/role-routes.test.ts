@@ -47,6 +47,10 @@ type Fixture = Awaited<ReturnType<TestApp['createCourse']>> & {
   unusedMediaId: string
   /** A file on the fixture's class, in "before the class". */
   fileId: string
+  /** A class template linked to the course, with one session and a file in it. */
+  templateId: string
+  templateSessionId: string
+  templateFileId: string
 }
 type Route = {
   method: string
@@ -338,7 +342,9 @@ const ROUTES: Route[] = [
     capability: 'class.manage',
     path: () => '/classes',
     body: (f) => ({
-      courseId: f.courseId,
+      courseIds: [f.courseId],
+      category: 'design',
+      priceCents: 5000,
       name: 'A class made by the table',
       delivery: 'remote',
       seats: 10,
@@ -365,6 +371,27 @@ const ROUTES: Route[] = [
     pattern: 'classes/:id/publish',
     capability: 'class.manage',
     path: (f) => `/classes/${f.classId}/publish`,
+  },
+  {
+    method: 'POST',
+    pattern: 'classes/:id/hold',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/hold`,
+  },
+  {
+    // Which puts it back as the routes after it expect it.
+    method: 'POST',
+    pattern: 'classes/:id/resume',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/resume`,
+  },
+  {
+    // The course it is linked to already, so nothing changes.
+    method: 'PUT',
+    pattern: 'classes/:id/courses',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/courses`,
+    body: (f) => ({ courseIds: [f.courseId] }),
   },
   {
     // The instructor it already has, so nothing changes.
@@ -510,6 +537,94 @@ const ROUTES: Route[] = [
       expect(res.status).toBe(422)
       expect(res.body.error?.code).toBe('class_not_remote')
     },
+  },
+  // ── class templates (ADR 028): the reads too are for the owner and the managers ──
+  {
+    method: 'GET',
+    pattern: 'class-templates',
+    capability: 'class.manage',
+    path: () => '/class-templates',
+  },
+  {
+    method: 'POST',
+    pattern: 'class-templates',
+    capability: 'class.manage',
+    path: () => '/class-templates',
+    body: () => ({
+      name: 'A template made by the table',
+      category: 'design',
+      priceCents: 5000,
+      delivery: 'remote',
+      seats: 10,
+      sessions: [{}],
+    }),
+  },
+  {
+    method: 'POST',
+    pattern: 'classes/:id/template',
+    capability: 'class.manage',
+    path: (f) => `/classes/${f.classId}/template`,
+    body: () => ({ name: 'Saved by the table' }),
+  },
+  {
+    method: 'GET',
+    pattern: 'class-templates/:id',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}`,
+  },
+  {
+    method: 'PATCH',
+    pattern: 'class-templates/:id',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}`,
+    body: () => ({ name: 'Renamed by the table' }),
+  },
+  {
+    // The course it is linked to already, so nothing changes.
+    method: 'PUT',
+    pattern: 'class-templates/:id/courses',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}/courses`,
+    body: (f) => ({ courseIds: [f.courseId] }),
+  },
+  {
+    method: 'GET',
+    pattern: 'class-templates/:id/plan',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}/plan`,
+  },
+  {
+    method: 'PUT',
+    pattern: 'class-templates/:id/plan/lessons',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}/plan/lessons`,
+    body: (f) => ({ lessons: [{ lessonId: f.lessonA, blockId: f.templateSessionId }] }),
+  },
+  {
+    method: 'POST',
+    pattern: 'class-templates/:id/files',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}/files`,
+    body: (f) => ({ mediaAssetId: f.documentMediaId, blockId: null, title: 'Worksheet' }),
+  },
+  {
+    method: 'PATCH',
+    pattern: 'class-templates/:id/files/:fileId',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}/files/${f.templateFileId}`,
+    body: () => ({ title: 'Renamed by the table' }),
+  },
+  {
+    method: 'DELETE',
+    pattern: 'class-templates/:id/files/:fileId',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}/files/${f.templateFileId}`,
+  },
+  {
+    method: 'DELETE',
+    pattern: 'class-templates/:id',
+    capability: 'class.manage',
+    path: (f) => `/class-templates/${f.templateId}`,
   },
   {
     // Last of the class routes: the fixture's class is closed once it is cancelled.
@@ -725,6 +840,38 @@ async function classFixture(profileId: string, courseId: string, instructorUserI
   }
 }
 
+/** A class template of the course, written straight to the database. */
+async function templateFixture(profileId: string, courseId: string) {
+  const [template] = await t.db
+    .insert(s.classTemplates)
+    .values({
+      profileId,
+      name: 'Fixture',
+      category: 'design',
+      priceCents: 5000,
+      seats: 8,
+      delivery: 'remote',
+    })
+    .returning()
+  const templateId = template?.id as string
+  await t.db.insert(s.classTemplateCourses).values({ templateId, courseId })
+  const [session] = await t.db
+    .insert(s.classTemplateSessions)
+    .values({ templateId, position: 0 })
+    .returning()
+  const templateSessionId = session?.id as string
+  const [file] = await t.db
+    .insert(s.classTemplateFiles)
+    .values({
+      templateId,
+      sessionId: templateSessionId,
+      mediaAssetId: await t.createDocumentMedia(profileId),
+      title: 'Handout',
+    })
+    .returning()
+  return { templateId, templateSessionId, templateFileId: file?.id as string }
+}
+
 /** A course in the given status, a pending invitation and a writer, all on the profile. */
 async function fixture(profileId: string, status: Status = 'draft'): Promise<Fixture> {
   const n = ++fixtures
@@ -748,6 +895,7 @@ async function fixture(profileId: string, status: Status = 'draft'): Promise<Fix
   // One PDF for the add row, and another already on the class, so the add is not a duplicate.
   const documentMediaId = await t.createDocumentMedia(profileId)
   const fileId = await t.classFile(classes.classId, null, await t.createDocumentMedia(profileId))
+  const template = await templateFixture(profileId, course.courseId)
   const [invitation] = await t.db
     .insert(s.profileInvitations)
     .values({
@@ -772,6 +920,7 @@ async function fixture(profileId: string, status: Status = 'draft'): Promise<Fix
     documentMediaId,
     unusedMediaId: await t.createDocumentMedia(profileId),
     fileId,
+    ...template,
   }
 }
 
@@ -894,6 +1043,9 @@ const CLASS_MANAGE_ROUTES = [
   'POST classes',
   'PATCH classes/:id',
   'POST classes/:id/publish',
+  'POST classes/:id/hold',
+  'POST classes/:id/resume',
+  'PUT classes/:id/courses',
   'PUT classes/:id/instructor',
   'DELETE classes/:id',
   'GET classes/:id/learners/:enrollmentId/move-targets',
@@ -904,6 +1056,18 @@ const CLASS_MANAGE_ROUTES = [
   'PATCH classes/:id/files/:fileId',
   'PUT classes/:id/joining-details',
   'DELETE classes/:id/files/:fileId',
+  'POST classes/:id/template',
+  'GET class-templates',
+  'POST class-templates',
+  'GET class-templates/:id',
+  'PATCH class-templates/:id',
+  'DELETE class-templates/:id',
+  'PUT class-templates/:id/courses',
+  'GET class-templates/:id/plan',
+  'PUT class-templates/:id/plan/lessons',
+  'POST class-templates/:id/files',
+  'PATCH class-templates/:id/files/:fileId',
+  'DELETE class-templates/:id/files/:fileId',
 ]
 /** `class.refund`: the owner and managers only. */
 const CLASS_REFUND = ['POST classes/:id/learners/:enrollmentId/refund']

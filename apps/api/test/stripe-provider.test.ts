@@ -6,8 +6,8 @@ const input = {
   enrollmentId: 'enr_1',
   payoutAccountId: 'acc_1',
   profileId: 'prof_1',
-  courseTitle: 'A course',
-  courseImageUrl: null,
+  productName: 'A course',
+  imageUrl: null,
   amountCents: 8000,
   currency: 'sgd',
   applicationFeeCents: 1200,
@@ -67,12 +67,12 @@ describe('Stripe checkout sessions', () => {
     }))
     await provider.createCheckoutSession({
       ...input,
-      productName: 'A course: Saturday class',
+      productName: 'Saturday class',
       allowedPaymentMethods: ['card', 'paynow'],
       hideLink: true,
     })
     const params = calls[0]?.[0] as Stripe.Checkout.SessionCreateParams
-    expect(params.line_items?.[0]?.price_data?.product_data?.name).toBe('A course: Saturday class')
+    expect(params.line_items?.[0]?.price_data?.product_data?.name).toBe('Saturday class')
     expect(params.allowed_payment_method_types).toEqual(['card', 'paynow'])
     expect(params.wallet_options).toEqual({ link: { display: 'never' } })
   })

@@ -23,6 +23,7 @@ const LINK_CODE = 'ABCDEFGHJKMNPQRSTVWX'
 const context: CheckInContext = {
   blockId: BLOCK_ID,
   enrollmentId: '7a1f2c3e-0000-4000-8000-000000000002',
+  sessionName: 'Centring',
   className: 'March weekend class',
   startsAt: '2026-12-05T01:00:00.000Z',
   endsAt: '2026-12-05T04:00:00.000Z',

@@ -41,11 +41,9 @@ export function ClassCertificateCard({ page }: { page: LearnerClassPage }) {
   const lessonsLine = (): Line => ({
     testID: 'class-certificate-need-lessons',
     text: t(
-      progress.totalLessons === 0
-        ? 'learnerClass.certificate.needs.lessons.none'
-        : progress.totalLessons === 1
-          ? 'learnerClass.certificate.needs.lessons.one'
-          : 'learnerClass.certificate.needs.lessons.other',
+      progress.totalLessons === 1
+        ? 'learnerClass.certificate.needs.lessons.one'
+        : 'learnerClass.certificate.needs.lessons.other',
       { completed: progress.completedLessons, total: progress.totalLessons },
     ),
   })
@@ -105,7 +103,13 @@ export function ClassCertificateCard({ page }: { page: LearnerClassPage }) {
         </>
       ) : (
         <>
-          <Text tone="secondary">{t('learnerClass.certificate.rule')}</Text>
+          <Text tone="secondary">
+            {t(
+              progress.totalLessons === 0
+                ? 'learnerClass.certificate.ruleNoLessons'
+                : 'learnerClass.certificate.rule',
+            )}
+          </Text>
           <View style={{ gap: theme.space[2] }}>
             {lines.map((line) => (
               <Text key={line.testID} variant="small" testID={line.testID}>

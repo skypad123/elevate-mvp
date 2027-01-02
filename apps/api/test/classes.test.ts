@@ -3,6 +3,7 @@ import { schema as s } from '@elevate/db'
 import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { datedOnly } from '../src/lib/class-blocks'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
@@ -52,7 +53,9 @@ function create(body: Record<string, unknown> = {}, token = owner) {
   return t.api('POST', base, {
     token,
     body: {
-      courseId: liveCourseId,
+      courseIds: [liveCourseId],
+      category: 'craft-making',
+      priceCents: 12000,
       name: 'March weekend class',
       delivery: 'in_person',
       venueAddress: '1 Clay Street',
@@ -199,7 +202,7 @@ describe('creating and editing', () => {
     expect(res.body.error.code).toBe('instructor_not_member')
     const other = await t.createProfile('other-owner@example.com')
     const theirs = await t.createCourse(other.profile.id, { status: 'live' })
-    expect((await create({ courseId: theirs.courseId })).status).toBe(404)
+    expect((await create({ courseIds: [theirs.courseId] })).status).toBe(404)
   })
 
   it('answers a new class with an empty plan and no joining details', async () => {
@@ -301,7 +304,7 @@ describe('creating and editing', () => {
   it('sends both emails for one edit of a block’s time and the address (S36)', async () => {
     const c = await fixtureClass()
     const email = await seatIn(c.classId)
-    const [b] = await t.db.query.classBlocks.findMany({ where: { classId: c.classId } })
+    const [b] = datedOnly(await t.db.query.classBlocks.findMany({ where: { classId: c.classId } }))
     if (!b) throw new Error('no block')
     t.mailer.sent.length = 0
     const res = await t.api('PATCH', `${base}/${c.classId}`, {
@@ -325,6 +328,7 @@ describe('publishing', () => {
     const stranger = await t.ensureUser('publish-stranger@example.com')
     const empty = await t.createClass(profileId, draftCourseId, {
       status: 'draft',
+      priceCents: 0,
       blocks: [],
       instructorUserId: stranger.id,
       venueAddress: null,
@@ -333,13 +337,7 @@ describe('publishing', () => {
     expect(res.status).toBe(422)
     expect(res.body.error.code).toBe('class_not_publishable')
     expect(res.body.error.details.problems.sort()).toEqual(
-      [
-        'course_not_published',
-        'no_blocks',
-        'instructor_not_member',
-        'venue_address_missing',
-        'plan_below_minimum',
-      ].sort(),
+      ['price_missing', 'no_blocks', 'instructor_not_member', 'venue_address_missing'].sort(),
     )
     const ended = await t.createClass(profileId, liveCourseId, {
       status: 'draft',
@@ -356,8 +354,7 @@ describe('publishing', () => {
 
   it('publishes a class once; publishing again answers it unchanged', async () => {
     const c = (await create()).body.class
-    // a class made through the route has no plan, so a lesson is put in its first block (D19)
-    await t.planLessons(c.id, [{ lessonId: liveLessonA, blockId: c.blocks[0].id }])
+    // no lesson is in it, and none has to be (ADR 027)
     const first = await t.api('POST', `${base}/${c.id}/publish`, { token: owner })
     expect(first.status).toBe(200)
     expect(first.body.class.status).toBe('published')
@@ -367,50 +364,34 @@ describe('publishing', () => {
     expect(second.body.class.publishedAt).toBe(first.body.class.publishedAt)
     expect(await audits('class.published', c.id)).toHaveLength(1)
 
-    // after publishing: the name can change, the course and delivery cannot
+    // after publishing: the name can change, the delivery cannot
     const renamed = await t.api('PATCH', `${base}/${c.id}`, {
       token: owner,
       body: { name: 'Still open for edits' },
     })
     expect(renamed.status).toBe(200)
     expect(await audits('class.updated', c.id)).toHaveLength(1)
-    for (const body of [{ delivery: 'remote' }, { courseId: draftCourseId }]) {
-      const res = await t.api('PATCH', `${base}/${c.id}`, { token: owner, body })
-      expect(res.status).toBe(409)
-      expect(res.body.error.code).toBe('class_published')
-    }
+    const online = await t.api('PATCH', `${base}/${c.id}`, {
+      token: owner,
+      body: { delivery: 'remote' },
+    })
+    expect(online.status).toBe(409)
+    expect(online.body.error.code).toBe('class_published')
     // and it cannot be deleted
     const deleted = await t.api('DELETE', `${base}/${c.id}`, { token: owner })
     expect(deleted.status).toBe(409)
     expect(deleted.body.error.code).toBe('class_published')
   })
 
-  it('refuses a class with no lesson in a block: no plan, lessons only before the class, or a file alone (D19)', async () => {
-    const draft = () => fixtureClass({ status: 'draft', plan: false })
-    const expectBelowMinimum = async (classId: string) => {
-      const res = await t.api('POST', `${base}/${classId}/publish`, { token: owner })
-      expect(res.status).toBe(422)
-      expect(res.body.error.code).toBe('class_not_publishable')
-      expect(res.body.error.details.problems).toEqual(['plan_below_minimum'])
-      expect((await t.db.query.classes.findFirst({ where: { id: classId } }))?.status).toBe('draft')
-    }
-    await expectBelowMinimum((await draft()).classId)
-
-    const before = await draft()
-    await t.planLessons(before.classId, [
-      { lessonId: liveLessonA, blockId: null },
-      { lessonId: liveLessonB, blockId: null },
-    ])
-    await expectBelowMinimum(before.classId)
-
-    const fileOnly = await draft()
-    await t.classFile(fileOnly.classId, fileOnly.blockId, await t.createDocumentMedia(profileId))
-    await expectBelowMinimum(fileOnly.classId)
-
-    await t.planLessons(fileOnly.classId, [{ lessonId: liveLessonA, blockId: fileOnly.blockId }])
-    const published = await t.api('POST', `${base}/${fileOnly.classId}/publish`, { token: owner })
-    expect(published.status).toBe(200)
-    expect(published.body.class.status).toBe('published')
+  it('publishes a class with nothing in it but its sessions and a price (ADR 027)', async () => {
+    const bare = await t.createClass(profileId, null, { status: 'draft', blocks: [NEXT_WEEK] })
+    const res = await t.api('POST', `${base}/${bare.classId}/publish`, { token: owner })
+    expect(res.status).toBe(200)
+    expect(res.body.class).toMatchObject({
+      status: 'published',
+      courses: [],
+      plan: { lessons: 0, courseLessons: 0, files: 0 },
+    })
   })
 })
 
@@ -554,10 +535,12 @@ describe('the freeze rule', () => {
       requestId: 'test',
       createdAt: t.now(),
     })
-    const blocks = await t.db.query.classBlocks.findMany({
-      where: { classId: c.classId },
-      orderBy: { position: 'asc' },
-    })
+    const blocks = datedOnly(
+      await t.db.query.classBlocks.findMany({
+        where: { classId: c.classId },
+        orderBy: { position: 'asc' },
+      }),
+    )
     return { ...c, blocks }
   }
 

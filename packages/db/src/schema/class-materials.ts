@@ -14,10 +14,10 @@ import { mediaAssets } from './media'
  */
 
 /**
- * The plan: which lessons of the course the class covers, and in which set. A lesson is in one
+ * The plan: which lessons of its courses the class covers, and in which set. A lesson is in one
  * set at most. A null `blockId` means "before the class". No row means the lesson is not part of
- * the class. The database does not check that the lesson is live, that it belongs to the class's
- * course, or that the block belongs to the class; `ClassPlanService` does.
+ * the class. The database does not check that the lesson is live, that it belongs to a course the
+ * class is linked to, or that the block belongs to the class; `ClassPlanService` does.
  */
 export const classPlanLessons = snakeCase.table(
   'class_plan_lessons',

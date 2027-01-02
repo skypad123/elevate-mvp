@@ -1,7 +1,7 @@
 /**
  * The class certificate email (docs/designs/scheduled-classes-materials.md, S14), sent in the
  * account's language when a class certificate is issued. Every name and title in it (the
- * learner's, the class's, the course's and the teacher's) was typed by a person and goes in only
+ * learner's, the class's and the teacher's) was typed by a person and goes in only
  * through `simpleEmail`, which escapes it. The email carries no joining link (S11).
  */
 import type { Locale } from '@elevate/core'
@@ -26,20 +26,22 @@ export function classCertificateEmail(input: {
   learnerUrl: string
   enrollmentId: string
   learnerName: string
-  course: string
   teacher: string
+  /** Whether the class had lessons to complete; without any, attendance alone earned it. */
+  hadLessons: boolean
   class: { name: string; timeZone: string; sessions: { startsAt: string; endsAt: string }[] }
   verifyUrl: string
 }): MailMessage {
   const lang = input.locale
   const cls = input.class
   const paragraphs = [
-    translate(lang, 'email.classCertificate.congrats', {
-      name: input.learnerName,
-      className: cls.name,
-      course: input.course,
-      teacher: input.teacher,
-    }),
+    translate(
+      lang,
+      input.hadLessons
+        ? 'email.classCertificate.congrats'
+        : 'email.classCertificate.congratsNoLessons',
+      { name: input.learnerName, className: cls.name, teacher: input.teacher },
+    ),
   ]
   if (cls.sessions.length > 0) {
     const first = Math.min(...cls.sessions.map((b) => new Date(b.startsAt).getTime()))

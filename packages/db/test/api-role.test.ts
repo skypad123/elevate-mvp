@@ -47,9 +47,9 @@ beforeAll(async () => {
     [ids.course, ids.profile],
   )
   await client.query(
-    `insert into classes (id, profile_id, course_id, name, delivery, instructor_user_id, seats)
-     values ($1, $2, $3, 'Class', 'remote', $4, 10)`,
-    [ids.class, ids.profile, ids.course, ids.user],
+    `insert into classes (id, profile_id, name, category, price_cents, delivery, instructor_user_id, seats)
+     values ($1, $2, 'Class', 'x', 5000, 'remote', $3, 10)`,
+    [ids.class, ids.profile, ids.user],
   )
   await client.query(
     `insert into class_blocks (id, class_id, position, starts_at, ends_at, code_secret)
@@ -57,9 +57,9 @@ beforeAll(async () => {
     [ids.block, ids.class],
   )
   const { rows } = await client.query<{ id: string }>(
-    `insert into enrollments (user_id, course_id, class_id, status) values ($1, $2, $3, 'active')
+    `insert into enrollments (user_id, class_id, status) values ($1, $2, 'active')
      returning id`,
-    [ids.user, ids.course, ids.class],
+    [ids.user, ids.class],
   )
   enrollmentId = (rows[0] as { id: string }).id
   eventId = await insertEvent()

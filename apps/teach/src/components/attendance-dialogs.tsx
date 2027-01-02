@@ -52,7 +52,7 @@ function noteError(reasonCode: string, note: string): string | undefined {
 
 /**
  * Overturns a flagged check-in. The check-in itself is kept; a new record says it does not
- * stand. The learner cannot check in again for this block, and can still be marked by hand.
+ * stand. The learner cannot check in again for this session, and can still be marked by hand.
  */
 export function OverturnDialog({ learnerName, onClose, onSubmit }: DialogProps<Overturn>) {
   const open = learnerName !== null
@@ -85,7 +85,7 @@ export function OverturnDialog({ learnerName, onClose, onSubmit }: DialogProps<O
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title={`Overturn ${learnerName ?? ''}'s check-in`}
-      description="The check-in stays on the record, marked as overturned. They cannot check in again for this block; you can still mark them present by hand."
+      description="The check-in stays on the record, marked as overturned. They cannot check in again for this session; you can still mark them present by hand."
     >
       <form onSubmit={submit} className="space-y-4">
         <NativeSelect

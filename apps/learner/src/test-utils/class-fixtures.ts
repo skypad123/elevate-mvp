@@ -46,6 +46,7 @@ type Block = LearnerClass['blocks'][number]
 /** One session: 19 Dec 2026, 9:00 am to 12:00 pm in Singapore, not checked in. */
 export const block = (overrides: Partial<Block> = {}): Block => ({
   id: 'b1',
+  name: null,
   startsAt: '2026-12-19T01:00:00.000Z',
   endsAt: '2026-12-19T04:00:00.000Z',
   checkInOpen: false,
@@ -79,6 +80,7 @@ export const setLesson = (overrides: Partial<LearnerClassLesson> = {}): LearnerC
   status: 'available',
   percent: 0,
   blockedBy: [],
+  courseTitle: 'Wheel throwing',
   artefacts: [
     {
       id: 'a1',
@@ -137,14 +139,14 @@ export const classPage = (overrides: Partial<LearnerClassPage> = {}): LearnerCla
   class: {
     id: 'c1',
     name: 'Saturday mornings',
-    courseTitle: 'Wheel throwing',
+    thumbnailUrl: null,
     delivery: 'in_person',
     venueAddress: '1 Fixture Road',
     timeZone: 'Asia/Singapore',
   },
   blocks: [block()],
   seat: seat(),
-  course: { id: 'course-1', slug: 'wheel-throwing', title: 'Wheel throwing' },
+  courses: [{ id: 'course-1', slug: 'wheel-throwing', title: 'Wheel throwing' }],
   classStatus: 'published',
   instructorName: 'Mei Tan',
   joining: null,

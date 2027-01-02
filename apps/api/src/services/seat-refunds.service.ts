@@ -816,7 +816,7 @@ export class SeatRefundsService {
 
   // ── emails ───────────────────────────────────────────────────────────────
 
-  /** The row's payment, learner, class, course and profile owner, for its emails. */
+  /** The row's payment, learner, class and profile owner, for its emails. */
   private async context(row: SeatRefundRow) {
     return this.deps.db.query.seatRefunds.findFirst({
       where: { id: row.id },
@@ -825,7 +825,6 @@ export class SeatRefundsService {
         payment: {
           with: {
             user: { columns: { email: true, ...learnerLocaleColumns } },
-            course: { columns: { title: true, slug: true } },
             profile: { with: { owner: { columns: { email: true } } } },
           },
         },
@@ -850,7 +849,7 @@ export class SeatRefundsService {
           to: p.profile.owner.email,
           title: `A learner won a bank dispute in "${className}"`,
           paragraphs: [
-            `A learner in "${className}", a class of "${p.course.title}" by ${p.profile.displayName}, disputed their payment with their bank, and the bank decided for them. The bank returned the learner's money, and your share of the sale, ${formatSgd(row.learnerRefundCents ?? 0)}, was taken back from your Stripe balance. Elevate bears Stripe's fee and the dispute fee.`,
+            `A learner in "${className}", a class by ${p.profile.displayName}, disputed their payment with their bank, and the bank decided for them. The bank returned the learner's money, and your share of the sale, ${formatSgd(row.learnerRefundCents ?? 0)}, was taken back from your Stripe balance. Elevate bears Stripe's fee and the dispute fee.`,
             'If you had already been paid for this sale, the amount is taken from your next payouts.',
           ],
           cta: { href: `${env.TEACH_URL}/p/${p.profileId}/earnings`, label: 'View earnings' },
@@ -866,7 +865,7 @@ export class SeatRefundsService {
     let learner: MailMessage | null = null
     switch (row.kind) {
       case 'seat_lost':
-        learner = seatLostEmail({ ...base, className, courseSlug: p.course.slug, amountCents })
+        learner = seatLostEmail({ ...base, className, amountCents })
         break
       case 'teacher_cancelled':
       case 'teacher_cancelled_part':
@@ -883,7 +882,6 @@ export class SeatRefundsService {
       case 'changed_withdrew':
         learner = seatWithdrawnEmail({
           ...base,
-          courseSlug: p.course.slug,
           className,
           amountCents,
           full: row.kind === 'changed_withdrew',
@@ -906,7 +904,7 @@ export class SeatRefundsService {
         to: p.profile.owner.email,
         title: `A refund for "${className}" was made`,
         paragraphs: [
-          `${formatSgd(amountCents)} was returned to a learner in "${className}", a class of "${p.course.title}" by ${p.profile.displayName}, because ${KIND_FOR_OWNER[row.kind]}.`,
+          `${formatSgd(amountCents)} was returned to a learner in "${className}", a class by ${p.profile.displayName}, because ${KIND_FOR_OWNER[row.kind]}.`,
           ...(row.reason ? [`Reason: ${row.reason}`] : []),
           ...(x > 0
             ? [`${formatSgd(x)} of Elevate's fee on the sale was returned to you with it.`]

@@ -289,10 +289,7 @@ function Replaces({
       </ul>
       {replaces.classes.length > 0 ? (
         <div className="space-y-1">
-          <p>
-            These classes of v{major} go ahead for everyone with a seat, and stop selling the seats
-            that are left:
-          </p>
+          <p>These classes keep v{major} and go on taking bookings. Nothing in them changes:</p>
           <ul className="list-disc pl-5">
             {replaces.classes.map((c) => (
               <li key={c.id}>

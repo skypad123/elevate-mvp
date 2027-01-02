@@ -2,6 +2,7 @@ import type { Locale } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
+import { datedOnly } from '../../src/lib/class-blocks'
 import type { Logger } from '../../src/lib/logger'
 import { completeLessons } from './class-learning'
 import { attendance, block, MINUTE } from './selling'
@@ -54,12 +55,12 @@ export async function certificateClass(
     blocks: (options.days ?? [1, 2]).map((day) => block(day)),
     plan: false,
   })
-  const blocks = (
+  const blocks = datedOnly(
     await t.db.query.classBlocks.findMany({
       where: { classId },
       orderBy: { startsAt: 'asc' },
       columns: { id: true, startsAt: true, endsAt: true },
-    })
+    }),
   ).map((b) => ({ id: b.id, startsAt: b.startsAt, endsAt: b.endsAt }))
   const first = blocks[0]
   const last = blocks[blocks.length - 1]

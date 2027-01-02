@@ -27,6 +27,7 @@ import {
   classOfCertificate,
 } from './certificates.service'
 import { ClassAccessService } from './class-access.service'
+import { planCounts } from './class-courses'
 import { ClassLearningService } from './class-learning.service'
 import type { RunLock, TakeRunLock } from './release.service'
 import type { Tx } from './seat-refunds.service'
@@ -195,17 +196,16 @@ export class ClassCertificatesService {
     const facts = await this.access.forSeat(enrollmentId, { now })
     if (!classCertificateEarned(facts.input).earned) return notEarned
 
-    // The snapshot: the name printed, the course's title and the teacher, the profile (S15).
+    // The snapshot: the name printed, and the teacher, which is the class's profile (S15).
     const user = await db.query.users.findFirst({
       where: { id: facts.seat.userId },
       columns: studentNameColumns,
     })
-    const course = await db.query.courses.findFirst({
-      where: { id: facts.seat.courseId },
-      columns: { title: true },
-      with: { profile: { columns: { displayName: true } } },
+    const profile = await db.query.profiles.findFirst({
+      where: { id: facts.classRow.profileId },
+      columns: { displayName: true },
     })
-    if (!user || !course) throw errors.notFound('Class')
+    if (!user || !profile) throw errors.notFound('Class')
 
     const inserted = await db.transaction(async (tx) => {
       // The class first, then the enrollment, as every transaction that locks both does (ADR 013).
@@ -230,8 +230,9 @@ export class ClassCertificatesService {
           token: certificateToken(),
           pdfStorageKey: null,
           learnerName: studentName(user),
-          courseTitle: course.title,
-          teacherName: course.profile.displayName,
+          // What was completed is the class, whatever courses it was linked to (ADR 027).
+          courseTitle: again.classRow.name,
+          teacherName: profile.displayName,
           issuedAt: now,
           // The four class columns are written together, here only; a row lacking any of them
           // reads as self-paced.
@@ -266,7 +267,6 @@ export class ClassCertificatesService {
         userId: facts.seat.userId,
         name: ANALYTICS_EVENTS.certificateIssued,
         properties: {
-          courseId: facts.seat.courseId,
           classId: inserted.row.classId,
           certificateId: inserted.row.id,
         },
@@ -366,19 +366,21 @@ export class ClassCertificatesService {
           columns: { id: true },
           with: {
             user: { columns: { email: true, ...learnerLocaleColumns } },
-            course: { columns: { profileId: true } },
+            class: { columns: { id: true, profileId: true } },
           },
         })
-        if (!enrollment) throw new Error('enrollment not found')
+        if (!enrollment?.class) throw new Error('enrollment not found')
+        const { id: classId, profileId } = enrollment.class
+        const counts = await planCounts(db, [classId])
         await mailer.send(
           classCertificateEmail({
             to: enrollment.user.email,
             locale: learnerLocale(enrollment.user) ?? 'en',
-            learnerUrl: await profileSiteUrl(this.deps, enrollment.course.profileId),
+            learnerUrl: await profileSiteUrl(this.deps, profileId),
             enrollmentId: row.enrollmentId,
             learnerName: row.learnerName,
-            course: row.courseTitle,
             teacher: row.teacherName,
+            hadLessons: (counts.get(classId)?.lessons ?? 0) > 0,
             class: cls,
             verifyUrl: this.certificates.verifyUrl(row.token),
           }),

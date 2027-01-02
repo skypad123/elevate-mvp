@@ -94,9 +94,7 @@ function MoveDialog({
     </li>
   )
   const classes = profile?.classesEnabled ? (
-    <li>
-      Any scheduled class goes ahead for everyone with a seat. Seats that are left stop selling.
-    </li>
+    <li>Classes that use this course carry on and go on taking bookings. They are their own.</li>
   ) : null
   const say: Record<
     Asked,

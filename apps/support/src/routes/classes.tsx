@@ -29,10 +29,24 @@ export function classDay(iso: string | null, timeZone: string): string {
 export function dateRange(
   c: Pick<SupportClassSummary, 'firstBlockStartsAt' | 'lastBlockEndsAt' | 'timeZone'>,
 ) {
-  if (!c.firstBlockStartsAt) return 'No blocks'
+  if (!c.firstBlockStartsAt) return 'No dates yet'
   const first = classDay(c.firstBlockStartsAt, c.timeZone)
   const last = classDay(c.lastBlockEndsAt, c.timeZone)
   return first === last ? first : `${first} – ${last}`
+}
+
+/** The courses a class is linked to: none for a class that runs on its own (ADR 027). */
+export const coursesLine = (courses: readonly { title: string }[]): string =>
+  courses.length === 0 ? 'No course' : courses.map((course) => course.title).join(', ')
+
+/** On hold is beside a class's status, not one: it is published and takes no new learners. */
+export function ClassBadge({ c }: { c: Pick<SupportClassSummary, 'status' | 'onHold'> }) {
+  const held = c.onHold && c.status === 'published'
+  return (
+    <Badge tone={held ? 'warning' : c.status === 'published' ? 'success' : 'neutral'}>
+      {held ? 'On hold' : statusLabel(c.status)}
+    </Badge>
+  )
 }
 
 export const deliveryLabel = { in_person: 'In person', remote: 'Remote' } as const
@@ -48,7 +62,7 @@ export function Classes() {
       <PageHeader
         eyebrow="Classes"
         title="Scheduled classes"
-        description="Find a class to read its blocks and attendance. Nothing here changes a class or its record."
+        description="Find a class to read its sessions and attendance. Nothing here changes a class or its record."
       />
       <Toolbar>
         <Input
@@ -101,7 +115,7 @@ export function Classes() {
                   >
                     {c.name}
                   </Link>
-                  <p className="text-note text-ink-tertiary">{c.courseTitle}</p>
+                  <p className="text-note text-ink-tertiary">{coursesLine(c.courses)}</p>
                 </TD>
                 <TD className="text-ink-secondary">{c.profile.displayName}</TD>
                 <TD className="text-ink-secondary">{deliveryLabel[c.delivery]}</TD>
@@ -111,9 +125,7 @@ export function Classes() {
                   {c.enrolledCount} / {c.seats}
                 </TD>
                 <TD>
-                  <Badge tone={c.status === 'published' ? 'success' : 'neutral'}>
-                    {statusLabel(c.status)}
-                  </Badge>
+                  <ClassBadge c={c} />
                 </TD>
               </TR>
             ))}

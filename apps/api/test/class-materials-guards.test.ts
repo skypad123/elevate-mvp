@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest'
  *   `services/class-plan.service.ts`, the one writer (rule "plan write"). Reads, such as the
  *   coverage counts in `class-checkout.service.ts`, and the relation keys `planLessons` and
  *   `files`, are not writes;
+ * - inserts into, updates or deletes from a `classTemplate*` table, other than
+ *   `services/class-templates.service.ts` (rule "template write", ADR 028);
  * - names `classJoiningDetails` at all, other than `services/class-joining.service.ts` (rule
  *   "joining table"). No relation from `classes` loads the table under another name, so the
  *   identifier is the whole rule;
@@ -32,6 +34,7 @@ import { describe, expect, it } from 'vitest'
  */
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
 const PLAN_WRITER = 'services/class-plan.service.ts'
+const TEMPLATE_WRITER = 'services/class-templates.service.ts'
 const JOINING_OWNER = 'services/class-joining.service.ts'
 /** The services that may read a seat's progress, attempts and certificate on the full client. */
 const SEAT_READERS = [
@@ -55,6 +58,7 @@ type Rule = {
 }
 
 const PLAN_WRITE = /\.(?:insert|update|delete)\(\s*(?:s\.)?(?:classPlanLessons|classFiles)\b/
+const TEMPLATE_WRITE = /\.(?:insert|update|delete)\(\s*(?:s\.)?classTemplate[A-Za-z]+\b/
 const JOINING_TABLE = /\bclassJoiningDetails\b/
 // Only the call: its receiver is whatever comes before it, so `(tx ?? this.deps.db)` and
 // `this.deps['db']` are receivers too.
@@ -101,6 +105,11 @@ function readsSeatRows(code: string): boolean {
 
 const RULES: Rule[] = [
   { name: 'plan write', allowed: [PLAN_WRITER], breaks: (code) => PLAN_WRITE.test(code) },
+  {
+    name: 'template write',
+    allowed: [TEMPLATE_WRITER],
+    breaks: (code) => TEMPLATE_WRITE.test(code),
+  },
   { name: 'joining table', allowed: [JOINING_OWNER], breaks: (code) => JOINING_TABLE.test(code) },
   { name: 'seat read', allowed: SEAT_READERS, breaks: readsSeatRows },
   {
@@ -149,6 +158,9 @@ describe('class-materials guard', () => {
     expect(/\.insert\(\s*s\.classFiles\b/.test(plan)).toBe(true)
     expect(violations(plan, 'services/other.ts')).toContain('plan write')
     expect(violations(plan, PLAN_WRITER)).toEqual([])
+    const templates = readFileSync(join(SRC, TEMPLATE_WRITER), 'utf8')
+    expect(violations(templates, 'services/other.ts')).toEqual(['template write'])
+    expect(violations(templates, TEMPLATE_WRITER)).toEqual([])
     const joining = readFileSync(join(SRC, JOINING_OWNER), 'utf8')
     expect(JOINING_TABLE.test(joining)).toBe(true)
     expect(violations(joining, 'services/other.ts')).toContain('joining table')
@@ -160,6 +172,9 @@ describe('class-materials guard', () => {
       'plan write',
     ])
     expect(violations('db.delete(classFiles).where(w)', 'x.ts')).toEqual(['plan write'])
+    expect(violations('tx.insert(s.classTemplateFiles).values(v)', 'x.ts')).toEqual([
+      'template write',
+    ])
     expect(violations('db.query.classJoiningDetails.findFirst()', 'x.ts')).toEqual([
       'joining table',
     ])

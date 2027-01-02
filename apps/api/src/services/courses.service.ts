@@ -30,11 +30,13 @@ import { type AnyDb, type DraftDetails, schema as s } from '@elevate/db'
 import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { datedOnly } from '../lib/class-blocks'
 import { errors } from '../lib/errors'
 import { isPayable } from '../lib/payout'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit, trackEvent } from './audit.service'
 import { recordPlannedLessonDeleted } from './class-plan.service'
+import { followToVersion } from './class-templates.service'
 import {
   applyDraft,
   changesNothing,
@@ -758,6 +760,26 @@ export class CoursesService {
         .where(eq(s.enrollments.courseId, courseId))) as [{ count: number }]
       if (count > 0)
         throw errors.conflict('has_enrollments', 'Courses with enrolments cannot be deleted')
+      const [linked] = await tx
+        .select({ classId: s.classCourses.classId })
+        .from(s.classCourses)
+        .where(eq(s.classCourses.courseId, courseId))
+        .limit(1)
+      if (linked)
+        throw errors.conflict(
+          'has_classes',
+          'A class is linked to this course, so it cannot be deleted. Unlink it there first.',
+        )
+      const [planned] = await tx
+        .select({ templateId: s.classTemplateCourses.templateId })
+        .from(s.classTemplateCourses)
+        .where(eq(s.classTemplateCourses.courseId, courseId))
+        .limit(1)
+      if (planned)
+        throw errors.conflict(
+          'has_class_templates',
+          'A class template is linked to this course, so it cannot be deleted. Unlink it there first.',
+        )
       await tx.delete(s.courses).where(eq(s.courses.id, courseId))
     })
   }
@@ -890,14 +912,15 @@ export class CoursesService {
     })
   }
 
-  /** The published classes of a course that have not ended. */
+  /** The published classes linked to a course that have not ended. */
   private async openClasses(tx: DraftTx, courseId: string) {
     const now = this.deps.now()
     const classes = await tx.query.classes.findMany({
-      where: { courseId, status: 'published' },
+      where: { courses: { courseId }, status: 'published' },
       with: { blocks: { orderBy: { startsAt: 'asc' } } },
     })
     return classes
+      .map((c) => ({ ...c, blocks: datedOnly(c.blocks) }))
       .filter((c) => c.blocks.some((block) => block.endsAt > now))
       .map((c) => ({
         id: c.id,
@@ -994,6 +1017,8 @@ export class CoursesService {
           publishedAt: course.publishedAt ?? now,
         })
         .where(eq(s.courses.id, courseId))
+      // No new class can be linked to the version before, so the templates go on with this one.
+      if (before) await followToVersion(tx as unknown as Tx, before, courseId, now)
       await tx.insert(s.courseReleases).values({
         courseId,
         major: course.major,

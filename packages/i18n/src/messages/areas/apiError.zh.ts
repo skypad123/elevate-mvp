@@ -20,6 +20,7 @@ export const apiErrorZh = {
 
   'apiError.promo_invalid': '此优惠码无效。',
   'apiError.promo_wrong_course': '此优惠码不适用于这门课程。',
+  'apiError.promo_not_for_class': '此优惠码适用于课程，不能用于班级。',
   'apiError.promo_not_started': '此优惠码尚未生效。',
   'apiError.promo_expired': '此优惠码已过期。',
   'apiError.promo_exhausted': '此优惠码已达使用次数上限。',

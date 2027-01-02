@@ -1,47 +1,28 @@
 import { type ClassForSale, type CoursePublicView, formatSgd } from '@elevate/core'
-import { useRouter } from 'expo-router'
-import * as WebBrowser from 'expo-web-browser'
+import { Link, useRouter } from 'expo-router'
 import { ArrowRight, BookOpen, CalendarDays, MapPin, Users, Video } from 'lucide-react-native'
-import { useEffect } from 'react'
-import { Platform, View } from 'react-native'
-import { formatBlockTime } from '@/lib/classes'
+import { Platform, Pressable, View } from 'react-native'
+import { formatSessionStart, lessonsText, seatsLeftText, useBookClass } from '@/lib/class-sale'
+import { formatBlockTime, formatClassDay } from '@/lib/classes'
 import { usePreferences } from '@/lib/preferences'
-import { webBaseUrl } from '@/lib/web-url'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Badge, Button, Card, Text } from '@/ui'
 
+/** A class with more sessions than this is told in one line; its own page lists them all. */
+const LISTED = 3
+
 /**
- * "Take it as a class" on the course page (docs/designs/scheduled-classes-selling.md, "Buying a
- * seat"): the course's classes on sale, each with its own button. On the web the button opens the
- * class checkout page; in the installed app it opens this page on the web with the class named in
- * the address, and the web page opens with that class chosen. A class the learner has a seat in
- * links to their class screen instead.
+ * The classes linked to a course, on the course's page (ADR 027): those that can be booked, each
+ * with a way to its own page and its own button. A class the learner has a seat in links to their
+ * class screen instead.
  */
-export function ClassChoice({
-  course,
-  chosenClassId,
-  cancelled,
-}: {
-  course: CoursePublicView
-  /** The `class` in the address: scrolled to and marked. */
-  chosenClassId?: string
-  /** The learner came back from Stripe without paying for the chosen class. */
-  cancelled: boolean
-}) {
+export function ClassChoice({ course }: { course: CoursePublicView }) {
   const theme = useTheme()
   const { t } = usePreferences()
   const listed = new Set(course.classes.map((c) => c.id))
   const seatElsewhere = course.viewerClassSeats.find(
     (s) => s.status === 'active' && !listed.has(s.classId),
   )
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !chosenClassId || typeof document === 'undefined') return
-    document
-      .getElementById(`class-${chosenClassId}`)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [chosenClassId])
-
   if (course.classes.length === 0 && !seatElsewhere) return null
 
   return (
@@ -55,13 +36,7 @@ export function ClassChoice({
         />
       ) : null}
       {course.classes.map((c) => (
-        <ClassRow
-          key={c.id}
-          course={course}
-          item={c}
-          chosen={c.id === chosenClassId}
-          cancelled={cancelled && c.id === chosenClassId}
-        />
+        <ClassRow key={c.id} course={course} item={c} />
       ))}
       {Platform.OS !== 'web' && course.classes.length > 0 ? (
         <Text variant="note" tone="tertiary">
@@ -72,7 +47,7 @@ export function ClassChoice({
   )
 }
 
-function SeatLink({ enrollmentId, text }: { enrollmentId: string; text?: string }) {
+export function SeatLink({ enrollmentId, text }: { enrollmentId: string; text?: string }) {
   const theme = useTheme()
   const router = useRouter()
   const { t } = usePreferences()
@@ -98,58 +73,51 @@ function SeatLink({ enrollmentId, text }: { enrollmentId: string; text?: string 
   )
 }
 
-function ClassRow({
-  course,
-  item,
-  chosen,
-  cancelled,
-}: {
-  course: CoursePublicView
-  item: ClassForSale
-  chosen: boolean
-  cancelled: boolean
-}) {
+function ClassRow({ course, item }: { course: CoursePublicView; item: ClassForSale }) {
   const theme = useTheme()
-  const router = useRouter()
   const { t, locale } = usePreferences()
+  const book = useBookClass()
   const zoned = { timeZone: item.timeZone, locale }
   const seat = course.viewerClassSeats.find((s) => s.classId === item.id && s.status === 'active')
   const full = item.seatsLeft <= 0
-
-  async function book() {
-    if (Platform.OS === 'web') {
-      router.push(`/checkout/class/${item.id}`)
-      return
-    }
-    await WebBrowser.openBrowserAsync(
-      `${webBaseUrl()}/course/${course.slug}?class=${item.id}&lang=${locale}`,
-    )
-  }
+  const last = item.blocks.at(-1)
+  const times =
+    item.blocks.length > LISTED && item.blocks[0] && last
+      ? [
+          t('learnerClasses.book.manySessions', {
+            count: item.blocks.length,
+            start: formatSessionStart(item.blocks[0].startsAt, zoned, t),
+            end: formatClassDay(last.startsAt, zoned),
+          }),
+        ]
+      : item.blocks.map((block) => formatBlockTime(block, zoned, t))
 
   return (
-    <Card
-      nativeID={`class-${item.id}`}
-      testID={`class-row-${item.id}`}
-      style={[
-        { gap: theme.space[3] },
-        chosen ? { borderColor: theme.colors.brandFg, borderWidth: 2 } : null,
-      ]}
-    >
-      <View style={{ gap: 2 }}>
-        <Text variant="h3">{item.name}</Text>
-        <Text variant="small" tone="secondary">
-          {t('learnerCourse.class.instructor', { name: item.instructorName })}
-        </Text>
-      </View>
+    <Card testID={`class-row-${item.id}`} style={{ gap: theme.space[3] }}>
+      <Link href={`/classes/${item.id}`} asChild>
+        <Pressable
+          testID={`class-open-${item.id}`}
+          accessibilityRole="link"
+          style={({ pressed }) => ({ gap: 2, opacity: pressed ? 0.8 : 1 })}
+        >
+          <Text variant="h3">{item.name}</Text>
+          <Text variant="small" tone="secondary">
+            {t('learnerCourse.class.instructor', { name: item.instructorName })}
+          </Text>
+          <Text variant="smallStrong" style={{ color: theme.colors.brandFg }}>
+            {t('learnerCourse.class.details')}
+          </Text>
+        </Pressable>
+      </Link>
       <View style={{ gap: theme.space[1] }}>
-        {item.blocks.map((block) => (
+        {times.map((time) => (
           <View
-            key={block.startsAt}
+            key={time}
             style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}
           >
             <CalendarDays size={14} color={theme.colors.inkTertiary} />
             <Text variant="small" style={{ flexShrink: 1 }}>
-              {formatBlockTime(block, zoned, t)}
+              {time}
             </Text>
           </View>
         ))}
@@ -165,28 +133,18 @@ function ClassRow({
               : t('learnerCourse.class.venue', { address: item.venueAddress })}
           </Text>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-          <BookOpen size={14} color={theme.colors.inkTertiary} />
-          <Text variant="small" tone="secondary" testID={`class-covers-${item.id}`}>
-            {t(
-              item.courseLessons === 1
-                ? 'learnerCourse.class.covers.one'
-                : 'learnerCourse.class.covers.other',
-              { planned: item.plannedLessons, course: item.courseLessons },
-            )}
-          </Text>
-        </View>
+        {item.plannedLessons > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+            <BookOpen size={14} color={theme.colors.inkTertiary} />
+            <Text variant="small" tone="secondary" testID={`class-covers-${item.id}`}>
+              {lessonsText(item, t)}
+            </Text>
+          </View>
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
           <Users size={14} color={theme.colors.inkTertiary} />
           <Text variant="small" tone={full ? 'warning' : 'secondary'}>
-            {full
-              ? t('learnerCourse.class.full')
-              : t(
-                  item.seatsLeft === 1
-                    ? 'learnerCourse.class.seatsLeft.one'
-                    : 'learnerCourse.class.seatsLeft.other',
-                  { count: item.seatsLeft },
-                )}
+            {full ? t('learnerCourse.class.full') : seatsLeftText(item, t)}
           </Text>
         </View>
       </View>
@@ -200,17 +158,12 @@ function ClassRow({
               ? t('learnerCourse.class.book', { price: formatSgd(item.priceCents) })
               : t('learnerCourse.class.bookOnWeb')
           }
-          variant={chosen ? 'accent' : 'secondary'}
+          variant="secondary"
           iconRight={ArrowRight}
           fullWidth
-          onPress={book}
+          onPress={() => void book(item.id)}
         />
       )}
-      {cancelled && !seat ? (
-        <Text variant="small" tone="warning">
-          {t('learnerCourse.class.cancelled')}
-        </Text>
-      ) : null}
     </Card>
   )
 }

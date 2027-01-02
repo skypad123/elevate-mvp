@@ -1,5 +1,6 @@
 export * from './auth'
 export * from './class-materials'
+export * from './class-templates'
 export * from './classes'
 export * from './commerce'
 export * from './courses'

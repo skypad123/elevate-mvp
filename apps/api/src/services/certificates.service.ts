@@ -206,14 +206,34 @@ export class CertificatesService {
   async verify(token: string): Promise<CertificateVerification> {
     const row = await this.deps.db.query.certificates.findFirst({
       where: { token },
-      with: { enrollment: { with: { course: { columns: { slug: true, profileId: true } } } } },
+      with: {
+        enrollment: {
+          with: {
+            course: { columns: { slug: true, profileId: true } },
+            class: { columns: { id: true, profileId: true, status: true, onHoldAt: true } },
+          },
+        },
+      },
     })
     if (!row) return { valid: false, reason: 'not_found' }
     if (row.revokedAt)
       return { valid: false, reason: 'revoked', revokedAt: row.revokedAt.toISOString() }
-    const { course } = row.enrollment
-    const site = await profileSiteUrl(this.deps, course.profileId)
-    return { valid: true, certificate: this.view(row), courseUrl: `${site}/course/${course.slug}` }
+    return {
+      valid: true,
+      certificate: this.view(row),
+      pageUrl: await this.pageOf(row.enrollment),
+    }
+  }
+
+  /** The page of the course or class a certificate is for; null for a class with no page now. */
+  private async pageOf(enrollment: {
+    course: { slug: string; profileId: string } | null
+    class: { id: string; profileId: string; status: string; onHoldAt: Date | null } | null
+  }): Promise<string | null> {
+    const { course, class: cls } = enrollment
+    if (course) return `${await profileSiteUrl(this.deps, course.profileId)}/course/${course.slug}`
+    if (cls?.status !== 'published' || cls.onHoldAt !== null) return null
+    return `${await profileSiteUrl(this.deps, cls.profileId)}/classes/${cls.id}`
   }
 
   async pdf(

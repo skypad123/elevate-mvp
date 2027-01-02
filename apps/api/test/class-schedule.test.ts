@@ -3,6 +3,7 @@ import { schema as s } from '@elevate/db'
 import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { datedOnly } from '../src/lib/class-blocks'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
@@ -56,9 +57,9 @@ const newClass = (options: Parameters<TestApp['createClass']>[2] = {}) =>
   t.createClass(profileId, courseId, { plan: false, ...options })
 
 const blocksOf = async (classId: string): Promise<Block[]> =>
-  (await t.db.query.classBlocks.findMany({ where: { classId }, orderBy: { position: 'asc' } })).map(
-    (b) => ({ id: b.id, startsAt: b.startsAt, endsAt: b.endsAt }),
-  )
+  datedOnly(
+    await t.db.query.classBlocks.findMany({ where: { classId }, orderBy: { position: 'asc' } }),
+  ).map((b) => ({ id: b.id, startsAt: b.startsAt, endsAt: b.endsAt }))
 
 /** The block as the route takes it, moved by `shiftMs`; with no `id`, a new block. */
 const asInput = (block: { id?: string; startsAt: Date; endsAt: Date }, shiftMs = 0) => {
@@ -141,7 +142,7 @@ describe('a started block whose set is open (S41, block_set_open)', () => {
     expectRefused(res, 409, 'block_set_open')
     expect(res.body.error.details).toEqual({ blockId: started })
     expect(res.body.error.message).toBe(
-      'This block has started and learners can open its lessons and files, so its times cannot change. To change them, first move its lessons and files to "Before the class" or to another block that has started, on the plan page.',
+      'This session has started and learners can open its lessons and files, so its times cannot change. To change them, first move its lessons and files to "Before the class" or to another session that has started, under Material.',
     )
     expect(await blocksOf(c.classId)).toEqual(blocks)
     expect(t.mailer.sent).toEqual([])
@@ -235,7 +236,7 @@ describe('an ended class (S46, schedule_locked)', () => {
     const added = await patch(c.classId, { blocks: [...blocks.map((b) => asInput(b)), nextWeek()] })
     expectRefused(added, 409, 'schedule_locked')
     expect(added.body.error.message).toBe(
-      'This class has ended. A block can still be removed, but none can be added or given new times.',
+      'This class has ended. A session can still be removed, but none can be added or given new times.',
     )
     const retimed = await patch(c.classId, {
       blocks: [asInput(blocks[0] as Block, 30 * 60_000), asInput(blocks[1] as Block)],
@@ -340,7 +341,7 @@ describe('removing a block (S42)', () => {
     const res = await patch(c.classId, { blocks: [asInput(c.blocks[0] as Block)] })
     expectRefused(res, 422, 'removal_reason_required')
     expect(res.body.error.message).toBe(
-      'Give a reason for removing a block. Every learner with a seat is emailed the reason.',
+      'Give a reason for removing a session. Every learner with a seat is emailed the reason.',
     )
     expect(await blocksOf(c.classId)).toEqual(c.blocks)
     expect(await planOf(c.classId)).toEqual(plan)

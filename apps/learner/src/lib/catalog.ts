@@ -4,6 +4,8 @@ import type {
   CheckoutStartResponse,
   CheckoutSyncResponse,
   ClassCheckoutView,
+  ClassForSale,
+  ClassPublicView,
   CourseCard,
   CoursePublicView,
   EnrollmentSummary,
@@ -19,6 +21,9 @@ export const catalogKeys = {
   categories: ['catalog', 'categories'] as const,
   list: (params: { q?: string; category?: string; sort: CatalogSort }) =>
     ['catalog', 'courses', params] as const,
+  // Two prefixes of their own, so a booking refetches the classes and not the courses
+  classes: (params: { q?: string; category?: string }) => ['catalog', 'classes', params] as const,
+  class: (id: string) => ['catalog', 'class', id] as const,
   detail: (slug: string) => ['catalog', 'course', slug] as const,
   enrollments: ['me', 'enrollments'] as const,
   quote: (courseId: string, promo: string) => ['checkout', 'quote', courseId, promo] as const,
@@ -55,6 +60,29 @@ export function useCourseDetail(slug: string, enabled = true) {
     queryFn: async () =>
       (await unwrap(await api.catalog.courses[':slug'].$get({ param: { slug } })))
         .course as CoursePublicView,
+  })
+}
+
+/** The site's classes that can be booked, the next to start first. Empty with `CLASSES` off. */
+export function useClassList(params: { q?: string; category?: string } = {}) {
+  const query: Record<string, string> = {}
+  if (params.q) query.q = params.q
+  if (params.category) query.category = params.category
+  return useQuery({
+    queryKey: catalogKeys.classes(query),
+    queryFn: async () =>
+      (await unwrap(await api.catalog.classes.$get({ query }))).items as ClassForSale[],
+  })
+}
+
+/** A class's own page. 404 for one that is not on this site, is on hold or was cancelled. */
+export function useClassDetail(id: string) {
+  return useQuery({
+    queryKey: catalogKeys.class(id),
+    enabled: !!id,
+    queryFn: async () =>
+      (await unwrap(await api.catalog.classes[':id'].$get({ param: { id } })))
+        .class as ClassPublicView,
   })
 }
 

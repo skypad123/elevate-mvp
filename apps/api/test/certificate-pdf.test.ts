@@ -168,7 +168,7 @@ describe('class certificate line', () => {
 
   it('has S32’s footer for a class certificate and today’s for a self-paced one', () => {
     expect(certificateFooter(true)).toBe(
-      'Recorded as present at every session of this class, and completed the lessons it covers. Single tier, no scheme claim attached.',
+      'Recorded as present at every session of this class, and completed any lessons it covers. Single tier, no scheme claim attached.',
     )
     expect(certificateFooter(false)).toBe(
       'Elevate verifies completion of self-directed online courses. Single tier, no scheme claim attached.',

@@ -5,6 +5,7 @@ import { draftQuizSchema } from '../domain/quiz'
 import { richTextDocSchema } from '../domain/richtext'
 import { ENTITY_TYPES, type EntityType, isValidUen, normaliseUen, UEN_EXAMPLE } from '../domain/uen'
 import type { HeldClassView, ProfilePayoutView } from './class-sales'
+import type { ClassStatus } from './classes'
 import { emailSchema, uuidSchema } from './common'
 import type { PlanUsage } from './plans'
 import { type Locale, localeSchema } from './preferences'
@@ -362,7 +363,7 @@ export type DraftChanges = CourseChanges & {
     version: CourseVersion
     /** The learners who keep it. */
     enrolCount: number
-    /** Its published classes that have not ended: their unsold seats stop selling. */
+    /** The published classes linked to it that have not ended: they stay with this version. */
     classes: Array<{ id: string; name: string | null; startsAt: string | null }>
   } | null
 }
@@ -573,9 +574,22 @@ export type EarningsView = {
       major: number | null
     }
   >
+  /** One line for each class that was sold or can be: a class sale is the class's alone (ADR 027). */
+  classes: Array<
+    MoneyBreakdown & {
+      classId: string
+      name: string
+      status: ClassStatus
+      /** When it starts; null for a draft with no dates. */
+      startsAt: string | null
+      timeZone: string
+    }
+  >
   recent: Array<{
     paymentId: string
-    courseTitle: string
+    /** The course or the class that was sold, and which of the two it is. */
+    title: string
+    kind: 'course' | 'class'
     learner: string
     amountCents: number
     netCents: number

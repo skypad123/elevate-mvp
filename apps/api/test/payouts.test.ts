@@ -322,7 +322,7 @@ describe('paying a profile', () => {
     const className = (await classOf(c.classId))?.name
     expect(view.payouts[0].items.filter((i: { kind: string }) => i.kind === 'payment')).toEqual([
       { kind: 'payment', label: 'Wheel throwing', amountCents: N },
-      { kind: 'payment', label: `Wheel throwing: ${className}`, amountCents: N },
+      { kind: 'payment', label: className, amountCents: N },
     ])
   })
 
@@ -404,7 +404,7 @@ describe('paying a profile', () => {
     expect((await earnings(sell)).payouts[0].items).toEqual([
       expect.objectContaining({
         kind: 'payment',
-        label: `Refund on Wheel throwing: ${className}: Stripe’s fee you bear`,
+        label: `Refund on ${className}: Stripe’s fee you bear`,
         amountCents: -F,
       }),
       expect.objectContaining({ kind: 'payment', label: 'Wheel throwing', amountCents: N }),

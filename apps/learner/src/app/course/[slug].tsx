@@ -22,11 +22,7 @@ import { useTheme } from '@/theme/ThemeProvider'
 import { Avatar, Badge, Button, Card, EmptyState, Screen, Skeleton, Text } from '@/ui'
 
 export default function CourseDetail() {
-  const {
-    slug = '',
-    checkout,
-    class: chosenClassId,
-  } = useLocalSearchParams<{ slug: string; checkout?: string; class?: string }>()
+  const { slug = '', checkout } = useLocalSearchParams<{ slug: string; checkout?: string }>()
   const theme = useTheme()
   const router = useRouter()
   const { isLg, isXl } = useBreakpoint()
@@ -114,9 +110,7 @@ export default function CourseDetail() {
   const itemsText = (count: number) =>
     t(count === 1 ? 'learnerCourse.items.one' : 'learnerCourse.items.other', { count })
 
-  const classes = (
-    <ClassChoice course={c} chosenClassId={chosenClassId} cancelled={checkout === 'cancelled'} />
-  )
+  const classes = <ClassChoice course={c} />
 
   const cta = (
     <Card style={{ gap: theme.space[4] }}>
@@ -142,8 +136,7 @@ export default function CourseDetail() {
         loading={busy}
         onPress={enrol}
       />
-      {/* A class's own checkout comes back with `class` set; its row says so instead. */}
-      {checkout === 'cancelled' && !enrolled && !chosenClassId ? (
+      {checkout === 'cancelled' && !enrolled ? (
         <Text variant="small" tone="warning">
           {t('learnerCourse.cta.cancelled')}
         </Text>

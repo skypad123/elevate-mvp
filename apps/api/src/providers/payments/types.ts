@@ -27,10 +27,9 @@ export type CheckoutSessionInput = {
   /** The account being paid, and the profile it belongs to at the time of sale. */
   payoutAccountId: string
   profileId: string
-  courseTitle: string
-  /** The line item's name on Stripe's page; the course title when absent. */
-  productName?: string
-  courseImageUrl: string | null
+  /** The line item's name on Stripe's page: the course's title, or the class's name. */
+  productName: string
+  imageUrl: string | null
   amountCents: number
   currency: string
   applicationFeeCents: number

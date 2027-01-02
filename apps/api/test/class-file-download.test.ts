@@ -58,7 +58,7 @@ const download = (learner: LearnerSeat, fileId: string, token = learner.token) =
 
 const blockStart = async (blockId: string) => {
   const found = await t.db.query.classBlocks.findFirst({ where: { id: blockId } })
-  if (!found) throw new Error(`no block ${blockId}`)
+  if (!found?.startsAt) throw new Error(`no block ${blockId}`)
   return found.startsAt
 }
 

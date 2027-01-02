@@ -109,7 +109,7 @@ export class SitesService {
       where: {
         id: enrollmentId,
         classId: { isNotNull: true },
-        course: { profileId: site.profileId },
+        class: { profileId: site.profileId },
       },
       columns: { id: true },
     })

@@ -21,11 +21,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 import { ApiError, useErrorMessage } from '@/lib/api-error'
 import { fetchClassCheckout, startClassCheckout } from '@/lib/catalog'
+import { classWebUrl, lessonsText } from '@/lib/class-sale'
 import { formatBlockTime, formatClassInstant } from '@/lib/classes'
 import { usePreferences } from '@/lib/preferences'
 import { useBreakpoint } from '@/lib/responsive'
 import { useSession } from '@/lib/session'
-import { webBaseUrl } from '@/lib/web-url'
 import { useTheme } from '@/theme/ThemeProvider'
 import { Button, Card, EmptyState, Grid, Input, Screen, Skeleton, Split, Text } from '@/ui'
 
@@ -205,11 +205,7 @@ export default function ClassCheckout() {
             variant="accent"
             size="lg"
             fullWidth
-            onPress={() =>
-              WebBrowser.openBrowserAsync(
-                `${webBaseUrl()}/course/${view.courseSlug}?class=${view.class.id}&lang=${locale}`,
-              )
-            }
+            onPress={() => WebBrowser.openBrowserAsync(classWebUrl(view.class.id, locale))}
           />
           <Button label={t('learnerCheckout.back')} variant="ghost" onPress={() => router.back()} />
         </Card>
@@ -228,14 +224,12 @@ export default function ClassCheckout() {
     <Screen>
       <View style={{ gap: theme.space[5] }}>
         <Pressable
-          onPress={() =>
-            view ? router.replace(`/course/${view.courseSlug}?class=${classId}`) : router.back()
-          }
+          onPress={() => router.replace(`/classes/${classId}`)}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' }}
         >
           <ArrowLeft size={16} color={theme.colors.inkSecondary} />
           <Text variant="small" tone="secondary">
-            {t('learnerCheckout.backToCourse')}
+            {t('learnerCheckout.class.back')}
           </Text>
         </Pressable>
         <Text variant="h1">{t('learnerCheckout.class.title')}</Text>
@@ -393,10 +387,7 @@ export default function ClassCheckout() {
   )
 }
 
-/**
- * The class: course, name, instructor, sessions, place and seats left, and how many of the
- * course's lessons it covers.
- */
+/** The class: its name, instructor, sessions, place and seats left. */
 function ClassSummary({ view }: { view: ClassCheckoutView }) {
   const theme = useTheme()
   const { t } = usePreferences()
@@ -404,26 +395,20 @@ function ClassSummary({ view }: { view: ClassCheckoutView }) {
   return (
     <Card style={{ gap: theme.space[3] }} testID="class-checkout-summary">
       <View style={{ gap: 2 }}>
-        <Text variant="eyebrow" tone="secondary">
-          {t('learnerCheckout.class.course', { course: view.courseTitle })}
-        </Text>
         <Text variant="h3">{c.name}</Text>
         <Text variant="small" tone="secondary">
           {t('learnerCheckout.class.instructor', { name: c.instructorName })}
         </Text>
       </View>
       <ClassFacts item={c} heading={t('learnerCheckout.class.sessions')} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
-        <BookOpen size={14} color={theme.colors.inkTertiary} />
-        <Text variant="small" tone="secondary" testID="class-checkout-covers">
-          {t(
-            c.courseLessons === 1
-              ? 'learnerCheckout.class.covers.one'
-              : 'learnerCheckout.class.covers.other',
-            { planned: c.plannedLessons, course: c.courseLessons },
-          )}
-        </Text>
-      </View>
+      {c.plannedLessons > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
+          <BookOpen size={14} color={theme.colors.inkTertiary} />
+          <Text variant="small" tone="secondary" testID="class-checkout-covers">
+            {lessonsText(c, t)}
+          </Text>
+        </View>
+      ) : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[2] }}>
         <Users size={14} color={theme.colors.inkTertiary} />
         <Text variant="small" tone={c.seatsLeft <= 0 ? 'warning' : 'secondary'}>

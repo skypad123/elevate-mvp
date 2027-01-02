@@ -35,6 +35,7 @@ import {
   studentName,
   studentNameColumns,
 } from '../lib/account-settings'
+import { type Dated, datedOnly } from '../lib/class-blocks'
 import { errors, HttpError } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
 import { AttendanceService, NO_ATTENDANCE } from './attendance.service'
@@ -109,6 +110,15 @@ async function lockEnrollment(tx: Tx, enrollmentId: string) {
     .where(eq(s.enrollments.id, enrollmentId))
     .for('update')
   return row ?? null
+}
+
+/** The sessions of a class that have a date; of a published class, all of them. */
+async function datedBlocks(tx: Tx, classId: string): Promise<Dated[]> {
+  const rows = await tx
+    .select({ startsAt: s.classBlocks.startsAt, endsAt: s.classBlocks.endsAt })
+    .from(s.classBlocks)
+    .where(eq(s.classBlocks.classId, classId))
+  return datedOnly(rows)
 }
 
 const firstStartOf = (blocks: readonly { startsAt: Date }[]) =>
@@ -199,8 +209,8 @@ export class SeatsService {
   }
 
   /**
-   * `GET classes/:id/learners/:enrollmentId/move-targets`: the profile's other published classes
-   * of the course, each with the move problems `canMove` finds; an empty list means allowed.
+   * `GET classes/:id/learners/:enrollmentId/move-targets`: the profile's other published
+   * classes, each with the move problems `canMove` finds; an empty list means allowed.
    */
   async moveTargets(
     actor: ProfileActor,
@@ -220,7 +230,6 @@ export class SeatsService {
     const targets = await db.query.classes.findMany({
       where: {
         profileId: row.profileId,
-        courseId: row.courseId,
         status: 'published',
         cancelledAt: { isNull: true },
         id: { ne: row.id },
@@ -229,7 +238,8 @@ export class SeatsService {
     })
     const out: MoveTarget[] = []
     for (const target of targets) {
-      const first = firstStartOf(target.blocks)
+      const blocks = datedOnly(target.blocks)
+      const first = firstStartOf(blocks)
       if (!first) continue
       const left = seatsLeft(target.seats, await seatsTaken(db, target.id, now))
       const inTarget = await db.query.enrollments.findFirst({
@@ -240,8 +250,8 @@ export class SeatsService {
         attendance: a,
         hasUnfinishedRefund: unfinished !== null,
         bankDisputeOpen: payment?.bankDisputeStatus === 'open',
-        sameCourse: true,
-        target: { ...target, seatsLeft: left },
+        samePrice: target.priceCents === row.priceCents,
+        target: { ...target, blocks, seatsLeft: left },
         paidAt: payment?.paidAt ?? now,
         hasEnrollmentInTarget: !!inTarget,
         now,
@@ -296,10 +306,7 @@ export class SeatsService {
       if (payment.releasedAt) throw classReleased()
       const a = (await this.attendanceOf(tx, row.id)).get(enrollment.id) ?? NO_ATTENDANCE
       const unfinished = await this.refunds.unfinishedFor(tx, enrollment.id)
-      const blocks = await tx
-        .select({ startsAt: s.classBlocks.startsAt, endsAt: s.classBlocks.endsAt })
-        .from(s.classBlocks)
-        .where(eq(s.classBlocks.classId, to.id))
+      const blocks = await datedBlocks(tx, to.id)
       const [inTarget] = await tx
         .select({ id: s.enrollments.id })
         .from(s.enrollments)
@@ -309,7 +316,7 @@ export class SeatsService {
         attendance: a,
         hasUnfinishedRefund: unfinished !== null,
         bankDisputeOpen: payment.bankDisputeStatus === 'open',
-        sameCourse: to.courseId === from.courseId && to.profileId === from.profileId,
+        samePrice: to.priceCents === from.priceCents,
         target: {
           status: to.status,
           cancelledAt: to.cancelledAt,
@@ -346,13 +353,10 @@ export class SeatsService {
       profileId: actor.profileId,
       metadata: { fromClassId: moved.from.id, toClassId: moved.to.id },
     })
-    const [learner, course] = await Promise.all([
-      db.query.users.findFirst({
-        where: { id: moved.enrollment.userId },
-        columns: { email: true, ...learnerLocaleColumns },
-      }),
-      db.query.courses.findFirst({ where: { id: moved.to.courseId }, columns: { title: true } }),
-    ])
+    const learner = await db.query.users.findFirst({
+      where: { id: moved.enrollment.userId },
+      columns: { email: true, ...learnerLocaleColumns },
+    })
     if (learner) {
       await this.deps.mailer.send(
         seatMovedEmail({
@@ -361,7 +365,6 @@ export class SeatsService {
           learnerUrl: await profileSiteUrl(this.deps, actor.profileId),
           enrollmentId,
           fromClass: moved.from.name,
-          courseTitle: course?.title ?? '',
           class: { ...moved.to, blocks: moved.blocks },
         }),
       )
@@ -446,10 +449,7 @@ export class SeatsService {
     const { db, env, mailer } = this.deps
     const row = await db.query.classes.findFirst({
       where: { id: classId },
-      with: {
-        course: { columns: { title: true } },
-        profile: { with: { owner: { columns: { email: true } } } },
-      },
+      with: { profile: { with: { owner: { columns: { email: true } } } } },
     })
     if (!row) throw errors.notFound('Class')
     await this.cancel(row, { actorId: user.id, reason: input.note, ground: input.ground })
@@ -458,7 +458,7 @@ export class SeatsService {
         to: row.profile.owner.email,
         title: `Elevate cancelled "${row.name}"`,
         paragraphs: [
-          `Elevate has cancelled "${row.name}", a class of "${row.course.title}" by ${row.profile.displayName}.`,
+          `Elevate has cancelled "${row.name}", a class by ${row.profile.displayName}.`,
           `The ground: ${GROUND_FOR_OWNER[input.ground]}.`,
           `Elevate's note: ${input.note}`,
           'Every learner with a seat gets back what they paid. Each refund is taken back from your Stripe balance as it is made, never more than is returned to the learner.',
@@ -494,10 +494,7 @@ export class SeatsService {
       const tx = raw as unknown as Tx
       const locked = await lockClass(tx, row.id)
       if (isCancelled(locked)) throw classCancelled()
-      const blocks = await tx
-        .select({ startsAt: s.classBlocks.startsAt })
-        .from(s.classBlocks)
-        .where(eq(s.classBlocks.classId, row.id))
+      const blocks = await datedBlocks(tx, row.id)
       const blocksTotal = blocks.length
       const blocksUntaught = blocks.filter((b) => b.startsAt.getTime() > now.getTime()).length
       const seats = await tx
@@ -703,9 +700,9 @@ export class SeatsService {
     const found = await db.query.enrollments.findFirst({
       where: { id: enrollmentId, userId: user.id, classId: { isNotNull: true } },
       columns: { classId: true },
-      with: { course: { columns: { profileId: true } } },
+      with: { class: { columns: { profileId: true } } },
     })
-    if (!found?.classId) throw errors.notFound('Class')
+    if (!found?.classId || !found.class) throw errors.notFound('Class')
     const classId = found.classId
     const now = this.deps.now()
     await db.transaction(async (raw) => {
@@ -713,10 +710,7 @@ export class SeatsService {
       const cls = await lockClass(tx, classId)
       const enrollment = await lockEnrollment(tx, enrollmentId)
       if (!enrollment || enrollment.classId !== classId) throw errors.notFound('Class')
-      const blocks = await tx
-        .select({ startsAt: s.classBlocks.startsAt })
-        .from(s.classBlocks)
-        .where(eq(s.classBlocks.classId, classId))
+      const blocks = await datedBlocks(tx, classId)
       const first = firstStartOf(blocks) ?? now
       const payment = await seatPayment(tx, enrollment)
       const decision = withdrawal({
@@ -775,7 +769,7 @@ export class SeatsService {
         metadata: { classId, kind: decision, paymentId: payment.id },
       })
     })
-    const mine = await new AttendanceService(this.deps).listForLearner(user, found.course)
+    const mine = await new AttendanceService(this.deps).listForLearner(user, found.class)
     const updated = mine.find((c) => c.enrollmentId === enrollmentId)
     if (!updated) throw errors.notFound('Class')
     return updated

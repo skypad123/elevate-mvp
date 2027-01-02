@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { CalendarDays, CheckCircle2, Clock, MapPin, ShieldAlert, Video } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
@@ -15,14 +15,20 @@ type State =
   | { kind: 'checking' }
   | { kind: 'paid'; enrollmentId: string; courseSlug: string }
   // A seat in a class: the class screen, not the lessons, is where the learner goes next
-  | { kind: 'paidClass'; enrollmentId: string; courseSlug: string }
+  | { kind: 'paidClass'; enrollmentId: string }
   // The payment got no seat and is being returned in full
-  | { kind: 'seatLost'; courseSlug: string }
+  | { kind: 'seatLost' }
   | { kind: 'expired' }
   // Why it failed, worded at render so a language switch rewords it
   | { kind: 'noSession' }
   | { kind: 'slow' }
   | { kind: 'error'; error: unknown }
+
+/** The seats left are on every page that shows a class: its own, the lists and its courses' pages. */
+async function refetchClasses(queryClient: QueryClient) {
+  for (const key of ['class', 'classes', 'course'])
+    await queryClient.invalidateQueries({ queryKey: ['catalog', key] })
+}
 
 /** Stripe redirects here with ?session_id=; we confirm fulfilment with the API (webhook or sync). */
 export default function CheckoutSuccess() {
@@ -56,18 +62,23 @@ export default function CheckoutSuccess() {
         if (cancelled) return
         if (result.status === 'paid') {
           await queryClient.invalidateQueries({ queryKey: catalogKeys.enrollments })
+          if (result.classId !== undefined) {
+            await refetchClasses(queryClient)
+            await queryClient.invalidateQueries({ queryKey: classKeys.mine })
+            setState({ kind: 'paidClass', enrollmentId: result.enrollmentId })
+            return
+          }
           await queryClient.invalidateQueries({ queryKey: ['catalog', 'course'] })
-          if (result.classId) await queryClient.invalidateQueries({ queryKey: classKeys.mine })
           setState({
-            kind: result.classId ? 'paidClass' : 'paid',
+            kind: 'paid',
             enrollmentId: result.enrollmentId,
             courseSlug: result.courseSlug,
           })
           return
         }
         if (result.status === 'seat_lost') {
-          await queryClient.invalidateQueries({ queryKey: ['catalog', 'course'] })
-          setState({ kind: 'seatLost', courseSlug: result.courseSlug })
+          await refetchClasses(queryClient)
+          setState({ kind: 'seatLost' })
           return
         }
         if (result.status === 'expired') {
@@ -121,7 +132,7 @@ export default function CheckoutSuccess() {
           />
         </Card>
       ) : state.kind === 'paidClass' ? (
-        <ClassBooked enrollmentId={state.enrollmentId} courseSlug={state.courseSlug} />
+        <ClassBooked enrollmentId={state.enrollmentId} />
       ) : state.kind === 'seatLost' ? (
         <EmptyState
           icon={ShieldAlert}
@@ -130,7 +141,7 @@ export default function CheckoutSuccess() {
           body={t('learnerCheckout.seatLost.body')}
           action={{
             label: t('learnerCheckout.seatLost.back'),
-            onPress: () => router.replace(`/course/${state.courseSlug}`),
+            onPress: () => router.replace('/classes'),
           }}
         />
       ) : state.kind === 'expired' ? (
@@ -166,7 +177,7 @@ export default function CheckoutSuccess() {
 }
 
 /** The class confirmation: the seat is booked, with the class's sessions and place. */
-function ClassBooked({ enrollmentId, courseSlug }: { enrollmentId: string; courseSlug: string }) {
+function ClassBooked({ enrollmentId }: { enrollmentId: string }) {
   const theme = useTheme()
   const router = useRouter()
   const { t, locale } = usePreferences()
@@ -185,10 +196,7 @@ function ClassBooked({ enrollmentId, courseSlug }: { enrollmentId: string; cours
         </Text>
         {item ? (
           <Text tone="secondary" align="center">
-            {t('learnerCheckout.classSuccess.body', {
-              name: item.class.name,
-              course: item.class.courseTitle,
-            })}
+            {t('learnerCheckout.classSuccess.body', { name: item.class.name })}
           </Text>
         ) : null}
       </View>
@@ -231,12 +239,6 @@ function ClassBooked({ enrollmentId, courseSlug }: { enrollmentId: string; cours
         size="lg"
         fullWidth
         onPress={() => router.replace(`/class/${enrollmentId}`)}
-      />
-      <Button
-        label={t('learnerCheckout.success.backToCourse')}
-        variant="ghost"
-        centered
-        onPress={() => router.replace(`/course/${courseSlug}`)}
       />
     </Card>
   )

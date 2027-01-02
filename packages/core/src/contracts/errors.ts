@@ -29,6 +29,7 @@ export const USER_ERROR_CODES = [
   // Checkout (payments.service.ts)
   'promo_invalid', // no such code, or switched off
   'promo_wrong_course',
+  'promo_not_for_class', // a code for one course, used on a class (ADR 027)
   'promo_not_started',
   'promo_expired',
   'promo_exhausted',

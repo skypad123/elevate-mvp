@@ -103,7 +103,7 @@ const enrollmentOf = async (id: string) => {
 }
 const blockStart = async (blockId: string) => {
   const block = await t.db.query.classBlocks.findFirst({ where: { id: blockId } })
-  if (!block) throw new Error(`no block ${blockId}`)
+  if (!block?.startsAt) throw new Error(`no block ${blockId}`)
   return block.startsAt
 }
 

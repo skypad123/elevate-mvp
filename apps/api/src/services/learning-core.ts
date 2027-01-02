@@ -61,12 +61,14 @@ export type CourseGraph = NonNullable<Awaited<ReturnType<typeof loadCourseGraph>
 export type ArtefactProgressRow = typeof s.artefactProgress.$inferSelect
 export type QuizAttemptRow = typeof s.quizAttempts.$inferSelect
 
-/** What every function below reads: an enrollment, its course graph and its own rows. */
+/**
+ * What every function below reads: an enrollment, what it teaches and its own rows. For a class seat
+ * `course` is the class itself, with the lessons of every course it is linked to (ADR 027).
+ */
 export type LearnerGraph = {
   id: string
   userId: string
-  courseId: string
-  course: CourseGraph
+  course: Pick<CourseGraph, 'id' | 'slug' | 'title' | 'liveLessons'>
   progress: ArtefactProgressRow[]
   attempts: QuizAttemptRow[]
 }
@@ -279,9 +281,9 @@ export async function lessonContentView(
 }
 
 /** The properties of a `lessonStarted` event, with the class of a seat. */
-const startedProperties = (graph: LearnerGraph, lessonId: string, seat?: SeatOptions) => ({
-  courseId: graph.courseId,
-  lessonId,
+const startedProperties = (lesson: GraphLesson, seat?: SeatOptions) => ({
+  courseId: lesson.courseId,
+  lessonId: lesson.id,
   ...(seat ? { classId: seat.classId } : {}),
 })
 
@@ -322,7 +324,7 @@ export async function writeProgress(
     await trackEvent(deps, {
       userId: graph.userId,
       name: ANALYTICS_EVENTS.lessonStarted,
-      properties: startedProperties(graph, lesson.id, seat),
+      properties: startedProperties(lesson, seat),
     })
   return row
 }
@@ -368,7 +370,7 @@ export async function startQuizAttempt(
     await trackEvent(deps, {
       userId: graph.userId,
       name: ANALYTICS_EVENTS.lessonStarted,
-      properties: startedProperties(graph, lesson.id, seat),
+      properties: startedProperties(lesson, seat),
     })
   return {
     attempt: {
@@ -384,7 +386,7 @@ export async function startQuizAttempt(
 export async function scoreQuizAttempt(
   deps: Deps,
   graph: LearnerGraph,
-  found: { artefact: GraphArtefact; quizRow: GraphQuiz },
+  found: { lesson: GraphLesson; artefact: GraphArtefact; quizRow: GraphQuiz },
   attemptId: string,
   answers: QuizAnswers,
   seat?: SeatOptions,
@@ -442,7 +444,7 @@ export async function scoreQuizAttempt(
     userId: graph.userId,
     name: ANALYTICS_EVENTS.quizSubmitted,
     properties: {
-      courseId: graph.courseId,
+      courseId: found.lesson.courseId,
       quizId,
       score: grade.scorePercent,
       passed: grade.passed,

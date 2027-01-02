@@ -20,8 +20,9 @@ export const learnerClassEn = {
   'learnerClass.class.backToLearning': 'My Learning',
   'learnerClass.class.loadError': 'Could not open this class',
   'learnerClass.class.notFound': 'This class is not in your classes.',
-  // {course} is the course title the class runs
-  'learnerClass.class.course': 'Course: {course}',
+  // {courses} is the title of one linked course, or several joined as a list
+  'learnerClass.class.course': 'Course: {courses}',
+  'learnerClass.class.courses': 'Courses: {courses}',
   // {address} is the venue address the teacher typed
   'learnerClass.class.venue': 'Venue: {address}',
   'learnerClass.class.remote': 'Remote class',
@@ -186,7 +187,6 @@ export const learnerClassEn = {
   'learnerClass.materials.session': 'Materials for this session',
   'learnerClass.materials.files': 'Files',
   'learnerClass.materials.download': 'Download',
-  'learnerClass.materials.empty': 'Your teacher has not added lessons or files to this class yet.',
   'learnerClass.materials.cancelled':
     'This class was cancelled. You keep what was open to you. Nothing new will open.',
 
@@ -200,6 +200,9 @@ export const learnerClassEn = {
   'learnerClass.certificate.title': 'Class certificate',
   'learnerClass.certificate.rule':
     'You earn it when the class has ended, you are counted as attending every session, and you have finished every lesson.',
+  // The rule of a class whose sessions have no lessons
+  'learnerClass.certificate.ruleNoLessons':
+    'You earn it when the class has ended and you are counted as attending every session.',
   'learnerClass.certificate.ready': 'Your certificate is ready to download and share.',
   'learnerClass.certificate.preparing':
     'You have earned the certificate. It is being prepared and will appear here.',
@@ -210,8 +213,6 @@ export const learnerClassEn = {
     'This class was cancelled, so no certificate can be earned.',
   'learnerClass.certificate.needs.class_not_ended': 'The class has not ended yet.',
   'learnerClass.certificate.needs.attendance': 'You are not counted as attending every session.',
-  'learnerClass.certificate.needs.lessons.none':
-    'This class has no lessons yet. You can earn the certificate only once it has lessons and you have finished them.',
   // {completed} and {total} are whole numbers of lessons; the plural follows {total}
   'learnerClass.certificate.needs.lessons.one':
     'Finish every lesson: {completed} of {total} lesson done.',

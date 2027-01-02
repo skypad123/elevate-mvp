@@ -31,16 +31,22 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 type PaymentWithRelations = typeof s.payments.$inferSelect & {
   user: { email: string }
-  course: { title: string; slug: string }
+  course: { title: string } | null
+  class: { name: string } | null
   profile: { displayName: string }
 }
 
 /** The relations every transaction row is shown with. */
 const SUMMARY_RELATIONS = {
   user: { columns: { email: true } },
-  course: { columns: { title: true, slug: true } },
+  course: { columns: { title: true } },
+  class: { columns: { name: true } },
   profile: { columns: { displayName: true } },
 } as const
+
+/** What the payment was for, by name: a class, or a course. */
+const soldTitle = (p: Pick<PaymentWithRelations, 'course' | 'class'>): string =>
+  (p.class?.name ?? p.course?.title) as string
 
 const encodeCursor = (offset: number) => Buffer.from(String(offset)).toString('base64url')
 const decodeCursor = (cursor?: string) => {
@@ -58,8 +64,8 @@ function summary(p: PaymentWithRelations): TransactionSummary {
     applicationFeeCents: p.applicationFeeCents,
     teacherNetCents: p.teacherNetCents,
     learnerEmail: p.user.email,
-    courseTitle: p.course.title,
-    courseSlug: p.course.slug,
+    title: soldTitle(p),
+    kind: p.class ? 'class' : 'course',
     profileId: p.profileId,
     profileName: p.profile.displayName,
     payoutAccountId: p.payoutAccountId,
@@ -81,7 +87,8 @@ export class TransactionsService {
     const rows = await db.query.payments.findMany({
       where: {
         ...(query.status ? { status: query.status } : {}),
-        // Search matches the learner's email, the course title or the Stripe payment intent ID.
+        // Search matches the learner's email, the title of the course or class, or the
+        // Stripe payment intent ID.
         // The callback's `payment` is the query's own alias for the table, which the subqueries
         // must refer to.
         ...(like
@@ -99,6 +106,12 @@ export class TransactionsService {
                       .select({ one: sql`1` })
                       .from(s.courses)
                       .where(and(eq(s.courses.id, payment.courseId), ilike(s.courses.title, like))),
+                  ),
+                  exists(
+                    db
+                      .select({ one: sql`1` })
+                      .from(s.classes)
+                      .where(and(eq(s.classes.id, payment.classId), ilike(s.classes.name, like))),
                   ),
                   ilike(payment.stripePaymentIntentId, like),
                 ) ?? EmptyFilter,
@@ -240,9 +253,15 @@ export class TransactionsService {
     const { db, env, mailer } = this.deps
     const p = await db.query.payments.findFirst({
       where: { id: paymentId },
-      with: { user: true, course: true, enrollment: true, profile: { with: { owner: true } } },
+      with: {
+        ...SUMMARY_RELATIONS,
+        user: true,
+        enrollment: true,
+        profile: { with: { owner: true } },
+      },
     })
     if (!p) return
+    const title = soldTitle(p)
     const amount = `${(amountCents / 100).toFixed(2)} SGD`
     // The learner's copy is in their account's language (ADR 010); the teacher's stays English.
     const lang = learnerLocale(p.user) ?? 'en'
@@ -250,7 +269,7 @@ export class TransactionsService {
       simpleEmail({
         to: p.user.email,
         locale: lang,
-        title: translate(lang, 'email.refund.title', { course: p.course.title }),
+        title: translate(lang, 'email.refund.title', { course: title }),
         paragraphs: [
           translate(lang, 'email.refund.refunded', { amount }),
           translate(lang, 'email.refund.reason', {
@@ -261,7 +280,7 @@ export class TransactionsService {
           }),
           // A refunded duplicate payment leaves the course in place (see applyRefund).
           ...(p.enrollment.status === 'refunded'
-            ? [translate(lang, 'email.refund.accessRemoved')]
+            ? [translate(lang, p.class ? 'email.refund.seatRemoved' : 'email.refund.accessRemoved')]
             : []),
         ],
       }),
@@ -269,9 +288,9 @@ export class TransactionsService {
     await mailer.send(
       simpleEmail({
         to: p.profile.owner.email,
-        title: `A sale of "${p.course.title}" was refunded`,
+        title: `A sale of "${title}" was refunded`,
         paragraphs: [
-          `${amount} was refunded to a learner who bought "${p.course.title}" from ${p.profile.displayName}.`,
+          `${amount} was refunded to a learner who bought "${title}" from ${p.profile.displayName}.`,
           `Reason: ${reason}`,
           'Your earnings in Elevate Teach show the sale after this refund.',
         ],
@@ -402,10 +421,11 @@ export class TransactionsService {
         .update(s.enrollments)
         .set({ status: 'refunded' })
         .where(eq(s.enrollments.id, p.enrollmentId))
-      await tx
-        .update(s.courses)
-        .set({ enrolCount: sql`greatest(${s.courses.enrolCount} - 1, 0)` })
-        .where(eq(s.courses.id, p.courseId))
+      if (p.courseId)
+        await tx
+          .update(s.courses)
+          .set({ enrolCount: sql`greatest(${s.courses.enrolCount} - 1, 0)` })
+          .where(eq(s.courses.id, p.courseId))
       return true
     }
     if (input.tx) return run(input.tx)

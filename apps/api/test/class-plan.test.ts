@@ -107,8 +107,7 @@ describe('reading and saving the plan', () => {
     expect(ids(plan.unplannedLessons)).toEqual([lessonA, lessonB])
     expect(plan).toMatchObject({
       classId: c.classId,
-      courseId,
-      coverage: { planned: 0, course: 2 },
+      courses: [{ id: courseId, lessons: 2, planned: 0, locked: false }],
       editable: true,
       filesCount: 0,
       maxFiles: 50,
@@ -126,7 +125,7 @@ describe('reading and saving the plan', () => {
     const [before, first] = saved.body.plan.sets as PlanSet[]
     expect(ids(before?.lessons ?? [])).toEqual([lessonB])
     expect(ids(first?.lessons ?? [])).toEqual([lessonA])
-    expect(saved.body.plan.coverage.planned).toBe(2)
+    expect(saved.body.plan.courses[0].planned).toBe(2)
     expect(saved.body.plan.unplannedLessons).toEqual([])
     const rows = await planRows(c.classId)
 
@@ -305,7 +304,7 @@ describe('started sets (S3)', () => {
   })
 })
 
-describe('the minimum (D19, S44)', () => {
+describe('no minimum (ADR 027)', () => {
   it('lets a draft save any plan, the empty one included', async () => {
     const c = await newClass({ blocks: [TOMORROW] })
     await t.planLessons(c.classId, [{ lessonId: lessonA, blockId: c.blockId }])
@@ -318,33 +317,12 @@ describe('the minimum (D19, S44)', () => {
     expect(await setsOf(c.classId)).toEqual({ [lessonA]: null, [lessonB]: null })
   })
 
-  it('keeps a lesson in a block of a published class', async () => {
+  it('lets a published class save one too, with no lesson in a session', async () => {
     const c = await newClass({ status: 'published', blocks: [TOMORROW, LATER] })
     await t.planLessons(c.classId, [{ lessonId: lessonA, blockId: c.blockId }])
-    const below = await putPlan(c.classId, [{ lessonId: lessonA, blockId: null }])
-    expectRefused(below, 409, 'plan_below_minimum')
-    expect(below.body.error.message).toBe(
-      'A published class needs at least one lesson in a block. Keep a lesson in a block, or add one.',
-    )
-    expect(await setsOf(c.classId)).toEqual({ [lessonA]: c.blockId })
-    expect(await audits('class.plan_changed', c.classId)).toEqual([])
-    const kept = await putPlan(c.classId, [
-      { lessonId: lessonA, blockId: c.blockId },
-      { lessonId: lessonB, blockId: null },
-    ])
-    expect(kept.status).toBe(200)
-  })
-
-  it('refuses a published class with no plan rows anything but a lesson in a block', async () => {
-    const c = await newClass({ status: 'published', blocks: [TOMORROW, LATER] })
-    const before = [
-      { lessonId: lessonA, blockId: null },
-      { lessonId: lessonB, blockId: null },
-    ]
-    expectRefused(await putPlan(c.classId, before), 409, 'plan_below_minimum')
-    expectRefused(await putPlan(c.classId, []), 409, 'plan_below_minimum')
+    expect((await putPlan(c.classId, [{ lessonId: lessonA, blockId: null }])).status).toBe(200)
+    expect((await putPlan(c.classId, [])).status).toBe(200)
     expect(await planRows(c.classId)).toEqual([])
-    expect((await putPlan(c.classId, [{ lessonId: lessonA, blockId: c.blockId }])).status).toBe(200)
   })
 })
 
@@ -363,7 +341,10 @@ describe('the course and the class', () => {
     await t.planLessons(c.classId, [{ lessonId: course.lessonA, blockId: c.blockId }])
     const detailOf = async () =>
       (await t.api('GET', `${base}/${c.classId}`, { token: owner })).body.class.plan
-    expect((await getPlan(c.classId)).body.plan.coverage).toEqual({ planned: 1, course: 2 })
+    expect((await getPlan(c.classId)).body.plan.courses[0]).toMatchObject({
+      planned: 1,
+      lessons: 2,
+    })
     expect(await detailOf()).toEqual({ lessons: 1, courseLessons: 2, files: 0 })
 
     await states.change(course.courseId, async () => {
@@ -388,12 +369,12 @@ describe('the course and the class', () => {
     })
     expect(lesson?.changeSetId).toBeNull()
     const plan = (await getPlan(c.classId)).body.plan
-    expect(plan.coverage).toEqual({ planned: 1, course: 3 })
+    expect(plan.courses[0]).toMatchObject({ planned: 1, lessons: 3 })
     expect(ids(plan.unplannedLessons)).toContain(lesson?.id)
     expect(await detailOf()).toEqual({ lessons: 1, courseLessons: 3, files: 0 })
   })
 
-  it('clears a draft’s plan when its course changes, and keeps its file', async () => {
+  it('takes a course’s lessons out when it is unlinked, and keeps the files', async () => {
     const c = await newClass({ blocks: [TOMORROW] })
     await t.planLessons(c.classId, [
       { lessonId: lessonA, blockId: c.blockId },
@@ -401,9 +382,9 @@ describe('the course and the class', () => {
     ])
     const fileId = await t.classFile(c.classId, null, await t.createDocumentMedia(profileId))
     const other = await t.createCourse(profileId, { status: 'live' })
-    const res = await t.api('PATCH', `${base}/${c.classId}`, {
+    const res = await t.api('PUT', `${base}/${c.classId}/courses`, {
       token: owner,
-      body: { courseId: other.courseId },
+      body: { courseIds: [other.courseId] },
     })
     expect(res.status).toBe(200)
     expect(await planRows(c.classId)).toEqual([])

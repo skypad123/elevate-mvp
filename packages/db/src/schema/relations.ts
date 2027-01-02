@@ -1,7 +1,20 @@
 import { defineRelations } from 'drizzle-orm'
 import { identities, magicLinks, sessions, userRoles, users } from './auth'
 import { classFiles, classJoiningDetails, classPlanLessons } from './class-materials'
-import { attendanceEventLocations, attendanceEvents, classBlocks, classes } from './classes'
+import {
+  classTemplateCourses,
+  classTemplateFiles,
+  classTemplateLessons,
+  classTemplateSessions,
+  classTemplates,
+} from './class-templates'
+import {
+  attendanceEventLocations,
+  attendanceEvents,
+  classBlocks,
+  classCourses,
+  classes,
+} from './classes'
 import { enrollments, payments, promoCodes, refunds } from './commerce'
 import {
   artefacts,
@@ -62,12 +75,18 @@ const tables = {
   quizAttempts,
   certificates,
   classes,
+  classCourses,
   classBlocks,
   attendanceEvents,
   attendanceEventLocations,
   classPlanLessons,
   classFiles,
   classJoiningDetails,
+  classTemplates,
+  classTemplateSessions,
+  classTemplateCourses,
+  classTemplateLessons,
+  classTemplateFiles,
   seatRefunds,
   classCancellations,
   payoutRuns,
@@ -247,7 +266,8 @@ export const relations = defineRelations(tables, (r) => ({
   },
   enrollments: {
     user: r.one.users({ from: r.enrollments.userId, to: r.users.id, optional: false }),
-    course: r.one.courses({ from: r.enrollments.courseId, to: r.courses.id, optional: false }),
+    /** Null for a class enrollment. */
+    course: r.one.courses({ from: r.enrollments.courseId, to: r.courses.id }),
     promoCode: r.one.promoCodes({ from: r.enrollments.promoCodeId, to: r.promoCodes.id }),
     progress: r.many.artefactProgress({
       from: r.enrollments.id,
@@ -269,7 +289,8 @@ export const relations = defineRelations(tables, (r) => ({
       to: r.enrollments.id,
       optional: false,
     }),
-    course: r.one.courses({ from: r.payments.courseId, to: r.courses.id, optional: false }),
+    /** Null for a class sale. */
+    course: r.one.courses({ from: r.payments.courseId, to: r.courses.id }),
     user: r.one.users({ from: r.payments.userId, to: r.users.id, optional: false }),
     profile: r.one.profiles({ from: r.payments.profileId, to: r.profiles.id, optional: false }),
     payoutAccount: r.one.payoutAccounts({
@@ -322,7 +343,9 @@ export const relations = defineRelations(tables, (r) => ({
   },
   classes: {
     profile: r.one.profiles({ from: r.classes.profileId, to: r.profiles.id, optional: false }),
-    course: r.one.courses({ from: r.classes.courseId, to: r.courses.id, optional: false }),
+    thumbnail: r.one.mediaAssets({ from: r.classes.thumbnailMediaId, to: r.mediaAssets.id }),
+    /** The courses it is linked to, if any. */
+    courses: r.many.classCourses({ from: r.classes.id, to: r.classCourses.classId }),
     instructor: r.one.users({
       from: r.classes.instructorUserId,
       to: r.users.id,
@@ -338,6 +361,10 @@ export const relations = defineRelations(tables, (r) => ({
     files: r.many.classFiles({ from: r.classes.id, to: r.classFiles.classId }),
     // No relation to `classJoiningDetails`, on purpose: no `with: { ... }` on a class can load the
     // joining link. `ClassJoiningService` queries that table by `classId`.
+  },
+  classCourses: {
+    class: r.one.classes({ from: r.classCourses.classId, to: r.classes.id, optional: false }),
+    course: r.one.courses({ from: r.classCourses.courseId, to: r.courses.id, optional: false }),
   },
   classBlocks: {
     class: r.one.classes({ from: r.classBlocks.classId, to: r.classes.id, optional: false }),
@@ -397,6 +424,31 @@ export const relations = defineRelations(tables, (r) => ({
     class: r.one.classes({
       from: r.classJoiningDetails.classId,
       to: r.classes.id,
+      optional: false,
+    }),
+  },
+  classTemplates: {
+    thumbnail: r.one.mediaAssets({
+      from: r.classTemplates.thumbnailMediaId,
+      to: r.mediaAssets.id,
+    }),
+    /** Null when nobody usually teaches it. */
+    instructor: r.one.users({ from: r.classTemplates.instructorUserId, to: r.users.id }),
+    sessions: r.many.classTemplateSessions({
+      from: r.classTemplates.id,
+      to: r.classTemplateSessions.templateId,
+    }),
+    files: r.many.classTemplateFiles({
+      from: r.classTemplates.id,
+      to: r.classTemplateFiles.templateId,
+    }),
+    /** The classes started from it. */
+    classes: r.many.classes({ from: r.classTemplates.id, to: r.classes.templateId }),
+  },
+  classTemplateFiles: {
+    media: r.one.mediaAssets({
+      from: r.classTemplateFiles.mediaAssetId,
+      to: r.mediaAssets.id,
       optional: false,
     }),
   },

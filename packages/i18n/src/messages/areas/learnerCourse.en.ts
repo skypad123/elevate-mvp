@@ -45,38 +45,29 @@ export const learnerCourseEn = {
   'learnerCourse.about.title': 'About this course',
   'learnerCourse.teacher.eyebrow': 'Your teacher',
 
-  // "Take it as a class": the classes of this course on sale, below the enrol card. A class is
-  // the course taught live, on fixed dates, to a small group; a seat is its own purchase. A seat
-  // opens the lessons its class plans, and nothing of the self-paced course.
-  'learnerCourse.class.title': 'Take it as a class',
+  // The classes linked to this course that are on sale, below the enrol card. A class stands on its
+  // own (ADR 027): its seat opens the lessons its class plans, and nothing of the self-paced course.
+  'learnerCourse.class.title': 'Classes with this course',
   'learnerCourse.class.intro':
-    'A class is this course taught live by an instructor on the dates shown. A seat is bought on its own. It includes the lessons the class covers, on your class page, and not the self-paced course.',
+    'These classes go with this course and meet live on the dates shown. A seat is bought on its own and does not include the self-paced course.',
   // {name} is the instructor's name
   'learnerCourse.class.instructor': 'Taught by {name}',
   // {address} is the venue address the teacher typed
   'learnerCourse.class.venue': 'Venue: {address}',
   'learnerCourse.class.remote': 'Remote class',
-  // {planned} is the number of lessons in the class's plan, {course} the number of lessons in the
-  // course; the plural follows {course}
-  'learnerCourse.class.covers.one': 'Covers {planned} of {course} lesson',
-  'learnerCourse.class.covers.other': 'Covers {planned} of {course} lessons',
-  // {count} is the number of seats still free
-  'learnerCourse.class.seatsLeft.one': '{count} seat left',
-  'learnerCourse.class.seatsLeft.other': '{count} seats left',
   'learnerCourse.class.full': 'This class is full.',
   // The button on the web; it opens the class checkout page. {price} is like "S$500.00".
   'learnerCourse.class.book': 'Book this class · {price}',
-  // The button in the phone app; it opens this page on the web with the class chosen
+  // The button in the phone app; it opens the class's page on the web
   'learnerCourse.class.bookOnWeb': 'Book on the web',
   // Phone app only, under the classes
   'learnerCourse.class.nativeNote':
-    'Booking opens this page in your browser with the class chosen. Your seat appears here afterwards.',
+    'Booking opens the class in your browser. Your seat appears here afterwards.',
   // The learner has a seat in this class; the link opens their class screen
   'learnerCourse.class.haveSeat': 'You have a seat',
+  // The link to the class's own page
+  'learnerCourse.class.details': 'About this class',
   'learnerCourse.class.viewSeat': 'View your class',
   // The learner has a seat in a class of this course that is no longer listed (it has started)
   'learnerCourse.class.seatElsewhere': 'You have a seat in a class of this course.',
-  // Shown on the chosen class after the learner left Stripe's checkout without paying
-  'learnerCourse.class.cancelled':
-    'Payment was cancelled, and your seat is no longer held. You can book again while seats are left.',
 } as const

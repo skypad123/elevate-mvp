@@ -261,8 +261,8 @@ describe('moving a learner', () => {
     const sell = await seller()
     const token = await teach(sell.email)
     const from = await newClass(sell, [block(10), block(11)])
-    const otherCourse = await t.createCourse(sell.profileId, { status: 'live', priceCents: A })
-    const elsewhere = await t.createClass(sell.profileId, otherCourse.courseId, {
+    const dearer = await t.createClass(sell.profileId, sell.courseId, {
+      priceCents: A + 1,
       blocks: [block(20)],
     })
     const draft = await t.createClass(sell.profileId, sell.courseId, {
@@ -313,12 +313,12 @@ describe('moving a learner', () => {
     expect(await problems(disputed, ok.classId)).toEqual(['bank_dispute_open'])
     expect(await problems(before, ok.classId)).toEqual(['already_in_target'])
     const fresh = await seat(from.classId)
-    expect(await problems(fresh, elsewhere.classId)).toEqual(['different_course'])
+    expect(await problems(fresh, dearer.classId)).toEqual(['different_price'])
     expect(await problems(fresh, draft.classId)).toEqual(['target_not_published'])
     expect(await problems(fresh, started.classId)).toEqual(['target_started'])
     expect(await problems(fresh, full.classId)).toEqual(['target_full'])
     expect(await problems(fresh, tooLate.classId)).toEqual(['beyond_limit'])
-    // the list of targets says the same, and leaves out drafts and other courses
+    // the list of targets says the same, and leaves out drafts
     const targets = await t.api(
       'GET',
       teachPath(sell, from.classId, `/learners/${fresh.enrollmentId}/move-targets`),
@@ -332,6 +332,7 @@ describe('moving a learner', () => {
         ]),
       ),
     ).toEqual({
+      [dearer.classId]: ['different_price'],
       [started.classId]: ['target_started'],
       [full.classId]: ['target_full'],
       [tooLate.classId]: ['beyond_limit'],

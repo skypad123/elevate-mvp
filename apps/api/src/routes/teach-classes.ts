@@ -8,6 +8,7 @@ import {
   moveSeatSchema,
   overturnSchema,
   seatRefundRequestSchema,
+  setClassCoursesSchema,
   setInstructorSchema,
   setJoiningDetailsSchema,
   setPlanLessonsSchema,
@@ -128,6 +129,35 @@ export const teachClassRoutes = (deps: Deps) => {
         const published = await classes.publish(ensureActor(c.get('actor')), c.req.param('id'))
         return c.json({ class: published }, 200)
       })
+      // On hold a class takes no new learners and is off the course site; its learners keep it.
+      .post(`${base}/:id/hold`, enabled, on('class.manage'), classId, async (c) => {
+        const held = await classes.setOnHold(ensureActor(c.get('actor')), c.req.param('id'), true)
+        return c.json({ class: held }, 200)
+      })
+      .post(`${base}/:id/resume`, enabled, on('class.manage'), classId, async (c) => {
+        const resumed = await classes.setOnHold(
+          ensureActor(c.get('actor')),
+          c.req.param('id'),
+          false,
+        )
+        return c.json({ class: resumed }, 200)
+      })
+      // The courses the class is linked to (ADR 027): the whole list, in the order to show them.
+      .put(
+        `${base}/:id/courses`,
+        enabled,
+        on('class.manage'),
+        classId,
+        validate('json', setClassCoursesSchema),
+        async (c) => {
+          const linked = await classes.setCourses(
+            ensureActor(c.get('actor')),
+            c.req.param('id'),
+            c.req.valid('json'),
+          )
+          return c.json({ class: linked }, 200)
+        },
+      )
       .put(
         `${base}/:id/instructor`,
         enabled,

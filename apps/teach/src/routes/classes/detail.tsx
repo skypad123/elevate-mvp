@@ -1,18 +1,12 @@
 import {
-  type CheckInMix,
   type ClassDetail,
-  type DisputeDecision,
-  type DisputeView,
+  type ClassPublishProblem,
+  COURSE_CATEGORIES,
   formatSgd,
   type NotOnSaleReason,
-  type SeatRefundKind,
-  type SeatRefundStatus,
-  type SeatRefundView,
-  type SeatView,
-  UNFINISHED_SEAT_REFUND_STATUSES,
 } from '@elevate/core'
 import {
-  Badge,
+  ActionMenu,
   Button,
   Card,
   CardHeader,
@@ -22,11 +16,13 @@ import {
   NativeSelect,
   PageHeader,
   Skeleton,
-  StatCard,
   Table,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
   TBody,
   TD,
-  Textarea,
   TH,
   THead,
   TR,
@@ -34,138 +30,83 @@ import {
   WithAside,
 } from '@elevate/web-ui'
 import { ApiError, errorMessage } from '@elevate/web-ui/portal'
-import { ArrowLeft, Ban, Lock, Pencil, Send, Trash2, UserRoundCog } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
-import { MANUAL_MARK_REASON_LABEL } from '../../components/attendance-dialogs'
-import { JoiningDetailsCard } from '../../components/joining-details-card'
-import { CancelClassDialog, MoveSeatDialog, RefundSeatDialog } from '../../components/seat-dialogs'
-import { blocksWithoutAttendance, coverageLine, filesLine } from '../../lib/class-plan'
 import {
+  ArrowLeft,
+  ExternalLink,
+  Lock,
+  Pause,
+  Pencil,
+  Send,
+  UserRoundCog,
+  Users,
+} from 'lucide-react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { DELIVERY_LABEL } from '../../components/class-fields'
+import { Material, type MaterialActions } from '../../components/class-material'
+import { useClassMoves, useClassPage, useSaveCourses } from '../../components/class-moves'
+import {
+  DisputesSection,
+  MixCards,
+  MixLine,
+  SeatStatusBadge,
+  SeatsSection,
+} from '../../components/class-people'
+import { Bar, ClassStatusBadge, DateTile } from '../../components/class-status'
+import { JoiningDetailsCard } from '../../components/joining-details-card'
+import { CoursesCard } from '../../components/link-courses'
+import {
+  blocksWithoutAttendance,
+  certificateLine,
+  materialLine,
+  sessionLabel,
+} from '../../lib/class-plan'
+import { classState } from '../../lib/class-state'
+import {
+  daysUntil,
   formatBlockSpan,
   formatClassInstant,
   formatClassTime,
+  formatTimes,
+  placeOf,
   useClass,
   useClassActions,
-  useDisputes,
+  usePlan,
   useSeats,
   zoneLabel,
 } from '../../lib/classes'
 import { useMembers } from '../../lib/members'
 import { useCurrentProfile } from '../../lib/profile'
-import { CLASS_STATUS, DELIVERY_LABEL } from './list'
 
-/** The check-in mix, in the order the design lists it. `enrolled` is the sum of the rest. */
-export const MIX_LABEL: Record<Exclude<keyof CheckInMix, 'enrolled'>, string> = {
-  selfCheckIn: 'Self check-in',
-  flaggedFromApp: 'Flagged, from the app',
-  flaggedOther: 'Flagged, other',
-  overturned: 'Overturned',
-  markedByHand: 'Marked by hand',
-  notArrived: 'Not arrived',
-}
-
-const PUBLISH_PROBLEM: Record<string, string> = {
-  course_not_published: 'The course is not on sale.',
-  no_blocks: 'The class has no blocks.',
-  block_ended: 'A block has already ended. Move it or remove it.',
+const PUBLISH_PROBLEM: Record<ClassPublishProblem, string> = {
+  price_missing: 'Set the price of a seat.',
+  no_blocks: 'Add a session.',
+  session_undated: 'Give every session a date and time.',
+  block_ended: 'A session has already ended. Move it or remove it.',
   instructor_not_member: 'The instructor is no longer the owner or a member of this organisation.',
   venue_address_missing: 'An in-person class needs a venue address.',
-  plan_below_minimum:
-    'No block covers a lesson yet. On the plan page, put at least one lesson in a block.',
 }
 
-/** Why learners cannot buy a seat in a published class, in words. */
-const NOT_ON_SALE: Record<NotOnSaleReason, string> = {
+/** Why learners cannot book a seat in a published class, in words. */
+const NOT_ON_SALE: Partial<Record<NotOnSaleReason, string>> = {
   sales_off: 'Class sales are switched off on Elevate for now.',
-  not_published: 'The class is not published.',
-  cancelled: 'The class was cancelled.',
-  started: 'The class has started, so no more seats are sold.',
   too_far_ahead:
-    'Its last block ends more than 75 days from now. It goes on sale once it ends within 75 days.',
+    'Its last session ends more than 75 days from now. It goes on sale once it ends within 75 days.',
   profile_not_opted_in:
     'This organisation does not sell classes yet. The owner can start selling classes in Settings.',
   profile_leaving: 'This organisation has stopped selling classes.',
   account_not_payable:
     'The organisation’s Stripe account cannot take payments. The owner can finish it from Settings.',
-  course_not_on_sale: 'The course is not taking new learners, so no seats are sold.',
-  plan_below_minimum:
-    'No block covers a lesson, so no seats are sold. On the plan page, put at least one lesson in a block.',
 }
 
-type Tone = 'neutral' | 'warning' | 'success' | 'danger'
+const TABS = [
+  { key: 'overview', label: 'Overview' },
+  { key: 'material', label: 'Material' },
+  { key: 'people', label: 'People' },
+  { key: 'details', label: 'Details' },
+] as const
 
-const SEAT_STATUS: Record<SeatView['status'], { label: string; tone: Tone }> = {
-  pending_payment: { label: 'Paying', tone: 'neutral' },
-  active: { label: 'Seat', tone: 'success' },
-  refunded: { label: 'Refunded', tone: 'neutral' },
-  cancelled: { label: 'Cancelled', tone: 'neutral' },
-}
-
-/** A refunded seat whose refund is not done yet, by the refund's state. */
-const SEAT_REFUND_PENDING: Record<
-  Exclude<SeatRefundStatus, 'done'>,
-  { label: string; tone: Tone }
-> = {
-  waiting: { label: 'Refund waiting', tone: 'warning' },
-  pending: { label: 'Refund queued', tone: 'warning' },
-  refund_sent: { label: 'Refund sent', tone: 'warning' },
-  closed: { label: 'Refund closed', tone: 'neutral' },
-  failed: { label: 'Refund failed', tone: 'danger' },
-}
-
-const WITHDREW: readonly SeatRefundKind[] = ['learner_withdrew', 'changed_withdrew']
-
-/**
- * A seat's status in words. A seat the learner withdrew from says so, and a refunded seat whose
- * refund is still on its way shows the refund's state instead of "Refunded".
- */
-function seatStatus(seat: SeatView): { label: string; tone: Tone } {
-  if (seat.status === 'cancelled' && seat.refunds.some((r) => WITHDREW.includes(r.kind)))
-    return { label: 'Withdrew', tone: 'neutral' }
-  // The refunds are listed oldest first; the last is the one that refunded the seat.
-  const latest = seat.refunds.at(-1)
-  if (seat.status === 'refunded' && latest && latest.status !== 'done')
-    return SEAT_REFUND_PENDING[latest.status]
-  return SEAT_STATUS[seat.status]
-}
-
-export const REFUND_KIND_LABEL: Record<SeatRefundKind, string> = {
-  teacher_cancelled: 'Class cancelled',
-  teacher_cancelled_part: 'Class cancelled, part refund',
-  changed_withdrew: 'Withdrew after a change',
-  learner_withdrew: 'Withdrew',
-  discretionary: 'Refund given',
-  elevate_cancelled: 'Cancelled by Elevate',
-  seat_lost: 'Seat lost while paying',
-  dispute_lost: 'Bank dispute lost',
-}
-
-const REFUND_STATUS: Record<
-  SeatRefundStatus,
-  { label: string; tone: 'neutral' | 'warning' | 'success' | 'danger' }
-> = {
-  waiting: { label: 'Waiting', tone: 'warning' },
-  pending: { label: 'Queued', tone: 'warning' },
-  refund_sent: { label: 'Sent to Stripe', tone: 'warning' },
-  done: { label: 'Refunded', tone: 'success' },
-  closed: { label: 'Closed', tone: 'neutral' },
-  failed: { label: 'Failed', tone: 'danger' },
-}
-
-const WAITING_FOR: Record<string, string> = {
-  manual_mark: 'Waits until the learner’s manual mark is settled or disputed.',
-  bank_dispute: 'Waits for the learner’s bank to decide a dispute.',
-  stripe_fee: 'Waits for Stripe to report its fee.',
-}
-
-const CLOSED_REASON: Record<string, string> = {
-  mark_settled: 'The manual mark settled, so the learner counts as attended.',
-  bank_returned: 'The learner’s bank returned the money.',
-  support: 'Closed by Elevate.',
-}
-
-/** One class: its details, its blocks with their check-in mix, publishing and its disputes. */
+/** A class's own page: its sessions, what goes with them, who is in it and its details. */
 export function ClassDetailPage() {
   const { id = '' } = useParams()
   const { path } = useCurrentProfile()
@@ -174,10 +115,9 @@ export function ClassDetailPage() {
   const back = (
     <Link
       to={path('/classes')}
-      className="mb-4 inline-flex items-center gap-1.5 text-small font-semibold text-brand-fg hover:underline"
+      className="mb-4 inline-flex items-center gap-1 text-small text-ink-secondary hover:text-ink"
     >
-      <ArrowLeft className="size-4" />
-      Classes
+      <ArrowLeft className="size-4" aria-hidden /> Classes
     </Link>
   )
   if (query.isPending)
@@ -187,7 +127,8 @@ export function ClassDetailPage() {
         <Skeleton className="h-96 w-full rounded-card" />
       </>
     )
-  if (query.isError)
+  // A failed read in the background keeps what is on the page.
+  if (query.isError && !query.data)
     return (
       <>
         {back}
@@ -205,38 +146,49 @@ export function ClassDetailPage() {
   return (
     <>
       {back}
-      <ClassView detail={query.data} />
+      <ClassHome key={id} detail={query.data} />
     </>
   )
 }
 
-function ClassView({ detail }: { detail: ClassDetail }) {
+/** When it starts and where, beside its state. */
+function startsLine(detail: ClassDetail): string {
+  const { firstBlockStartsAt: first, timeZone } = detail
+  const where = placeOf(detail)
+  if (!first) return `No dates yet · ${where}`
+  const day = new Intl.DateTimeFormat('en-SG', {
+    timeZone,
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+  }).format(new Date(first))
+  const until = daysUntil(first, timeZone, Date.now())
+  return `${until === null ? 'Started' : 'Starts'} ${day}${until ? `, ${until}` : ''} · ${where}`
+}
+
+function ClassHome({ detail }: { detail: ClassDetail }) {
   const { path, can } = useCurrentProfile()
   const navigate = useNavigate()
   const actions = useClassActions()
   const { toast } = useToast()
+  const moves = useClassMoves(() => navigate(path('/classes')))
+  const pageOf = useClassPage()
+  const saveCourses = useSaveCourses(detail.id)
+  const [params, setParams] = useSearchParams()
   const [problems, setProblems] = useState<string[]>([])
-  const [busy, setBusy] = useState<string | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [reassigning, setReassigning] = useState(false)
-
-  const [cancelling, setCancelling] = useState(false)
+  const [publishing, setPublishing] = useState(false)
 
   const manages = can('class.manage')
-  const readsRosters = detail.viewerIsInstructor || can('attendance.read')
   const readsSeats = can('earnings.read')
   const seats = useSeats(detail.id, readsSeats)
-  const draft = detail.status === 'draft'
   const cancelled = detail.status === 'cancelled'
-  // A released class cannot be cancelled by the organisation; a Support admin still can.
-  const canCancel =
-    manages && detail.status === 'published' && detail.releasedAt === null && seats.isSuccess
-  const zone = detail.timeZone
-  const remote = detail.delivery === 'remote'
-  const unattended = blocksWithoutAttendance(detail, Date.now())
+  const edits = manages && !cancelled
+  const tab = TABS.find((t) => t.key === params.get('tab'))?.key ?? 'overview'
+  const page = pageOf(detail)
+  const entries = moves.entriesOf(detail, { own: true })
 
   async function publish() {
-    setBusy('publish')
+    setPublishing(true)
     setProblems([])
     try {
       await actions.publish(detail.id)
@@ -247,112 +199,228 @@ function ClassView({ detail }: { detail: ClassDetail }) {
           ? ((error.details as { problems?: string[] } | undefined)?.problems ?? [])
           : []
       setProblems(list)
-      toast({ tone: 'danger', title: 'Could not publish', description: errorMessage(error) })
+      if (list.length === 0)
+        toast({ tone: 'danger', title: 'Could not publish', description: errorMessage(error) })
     } finally {
-      setBusy(null)
+      setPublishing(false)
     }
   }
 
-  async function remove() {
-    setBusy('delete')
+  const courses = (
+    <CoursesCard
+      courses={detail.courses}
+      onSave={edits ? saveCourses : undefined}
+      alone={
+        edits
+          ? 'This class runs on its own. Link one or more courses if you want learners to have their lessons too.'
+          : 'This class runs on its own.'
+      }
+      note={
+        edits && detail.courses.some((c) => c.locked)
+          ? 'People have a seat, so a course stays linked while its lessons are in a session.'
+          : null
+      }
+    />
+  )
+
+  return (
+    <>
+      <PageHeader
+        title={detail.name}
+        className="mb-4"
+        description={
+          <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+            <ClassStatusBadge of={detail} />
+            <span>{startsLine(detail)}</span>
+          </span>
+        }
+        actions={
+          <>
+            {page ? (
+              <Button asChild variant="secondary" icon={ExternalLink}>
+                <a href={page} target="_blank" rel="noreferrer">
+                  View class page
+                </a>
+              </Button>
+            ) : null}
+            {edits ? (
+              <Button asChild variant="secondary" icon={Pencil}>
+                <Link to={path(`/classes/${detail.id}/edit`)}>Edit</Link>
+              </Button>
+            ) : null}
+            {edits && detail.status === 'draft' ? (
+              <Button icon={Send} loading={publishing} onClick={() => void publish()}>
+                Publish
+              </Button>
+            ) : null}
+            <ActionMenu label={`Actions for ${detail.name}`} entries={entries} />
+          </>
+        }
+      />
+      <Notices detail={detail} problems={detail.status === 'draft' ? problems : []} />
+
+      <Tabs
+        value={tab}
+        onValueChange={(next) =>
+          setParams(next === 'overview' ? {} : { tab: next }, { replace: true })
+        }
+      >
+        <TabsList>
+          {TABS.map((t) => (
+            <TabsTrigger key={t.key} value={t.key}>
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        <TabsContent value="overview">
+          <WithAside
+            aside={
+              <>
+                <AtAGlance detail={detail} />
+                {courses}
+              </>
+            }
+          >
+            <Sessions detail={detail} />
+            {readsSeats ? (
+              <LatestBookings
+                detail={detail}
+                seats={seats.data}
+                onAll={() => setParams({ tab: 'people' }, { replace: true })}
+              />
+            ) : null}
+          </WithAside>
+        </TabsContent>
+
+        <TabsContent value="material">
+          <WithAside aside={courses}>
+            <ClassMaterial detail={detail} manages={manages} />
+          </WithAside>
+        </TabsContent>
+
+        <TabsContent value="people" className="space-y-8">
+          <section className="space-y-3">
+            <h2 className="text-h3 text-ink">Check-in</h2>
+            <p className="max-w-reading text-small text-ink-secondary">
+              Each learner counted once per session, over the sessions whose check-in has opened.
+            </p>
+            <MixCards mix={detail.mix} />
+          </section>
+          {readsSeats ? <SeatsSection detail={detail} seats={seats} /> : null}
+          {can('attendance.review') ? <DisputesSection detail={detail} /> : null}
+        </TabsContent>
+
+        <TabsContent value="details">
+          <Details detail={detail} edits={edits} />
+        </TabsContent>
+      </Tabs>
+      {moves.dialog}
+    </>
+  )
+}
+
+function Notice({
+  tone = 'warning',
+  title,
+  children,
+}: {
+  tone?: 'warning' | 'danger' | 'neutral'
+  title?: string
+  children?: ReactNode
+}) {
+  const look = {
+    warning: 'border-warning bg-warning-tint',
+    danger: 'border-danger bg-danger-tint',
+    neutral: 'border-border bg-surface-muted',
+  }[tone]
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      className={`mb-4 space-y-1 rounded-card border px-4 py-3 text-small text-ink ${look}`}
+    >
+      {title ? <p className="font-semibold">{title}</p> : null}
+      {children}
+    </div>
+  )
+}
+
+/** What needs to be known or done before anything else on the page. */
+function Notices({ detail, problems }: { detail: ClassDetail; problems: string[] }) {
+  const { path, can } = useCurrentProfile()
+  const actions = useClassActions()
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const zone = detail.timeZone
+  const manages = can('class.manage')
+  const state = classState(detail, Date.now())
+  const why = detail.notOnSaleReason && NOT_ON_SALE[detail.notOnSaleReason]
+  const unattended = blocksWithoutAttendance(detail, Date.now())
+
+  async function resume() {
+    setBusy(true)
     try {
-      await actions.remove(detail.id)
-      toast({ tone: 'success', title: 'Draft class deleted' })
-      navigate(path('/classes'))
+      await actions.setOnHold(detail.id, false)
+      toast({ tone: 'success', title: 'Taking bookings again' })
     } catch (error) {
-      toast({ tone: 'danger', title: 'Could not delete', description: errorMessage(error) })
+      toast({
+        tone: 'danger',
+        title: 'Could not reopen the class',
+        description: errorMessage(error),
+      })
     } finally {
-      setBusy(null)
-      setConfirmDelete(false)
+      setBusy(false)
     }
   }
 
   return (
     <>
-      <PageHeader
-        eyebrow={detail.courseTitle}
-        title={detail.name}
-        description={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            <Badge tone={CLASS_STATUS[detail.status].tone}>
-              {CLASS_STATUS[detail.status].label}
-            </Badge>
-            <span>{DELIVERY_LABEL[detail.delivery]}</span>
-            {detail.viewerIsInstructor ? <Badge tone="brand">You instruct this class</Badge> : null}
-          </span>
-        }
-        actions={
-          manages ? (
-            <>
-              {cancelled ? null : (
-                <Button asChild variant="secondary" icon={Pencil}>
-                  <Link to={path(`/classes/${detail.id}/edit`)}>Edit</Link>
-                </Button>
-              )}
-              {canCancel ? (
-                <Button variant="danger" icon={Ban} onClick={() => setCancelling(true)}>
-                  Cancel class
-                </Button>
-              ) : null}
-              {draft ? (
-                <Button icon={Send} loading={busy === 'publish'} onClick={() => void publish()}>
-                  Publish
-                </Button>
-              ) : null}
-            </>
-          ) : undefined
-        }
-      />
-
-      {cancelled ? (
-        <div
-          role="status"
-          className="mb-6 rounded-card border border-border bg-surface-muted px-4 py-3 text-small text-ink"
+      {state === 'cancelled' ? (
+        <Notice
+          tone="neutral"
+          title={`This class was cancelled${
+            detail.cancelledAt ? ` on ${formatClassInstant(detail.cancelledAt, zone)}` : ''
+          }.`}
         >
-          <p className="font-semibold">
-            This class was cancelled
-            {detail.cancelledAt ? ` on ${formatClassInstant(detail.cancelledAt, zone)}` : ''}.
+          {detail.cancelReason ? <p>Reason: “{detail.cancelReason}”</p> : null}
+          <p className="text-ink-secondary">
+            {can('earnings.read')
+              ? 'Each learner’s refund and its state are under People.'
+              : 'Elevate sends the learners’ refunds.'}
           </p>
-          {detail.cancelReason ? <p className="mt-1">Reason: “{detail.cancelReason}”</p> : null}
-          <p className="mt-1 text-ink-secondary">
-            {readsSeats
-              ? 'Each learner’s refund and its state are listed under Seats.'
-              : 'The learners’ refunds are sent by Elevate.'}
-          </p>
-        </div>
-      ) : detail.status === 'published' && detail.notOnSaleReason ? (
-        <div
-          role="status"
-          className="mb-6 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
-        >
-          <p className="font-semibold">Not on sale</p>
-          <p className="mt-1">{NOT_ON_SALE[detail.notOnSaleReason]}</p>
-        </div>
+        </Notice>
       ) : null}
-
+      {state === 'on_hold' ? (
+        <Notice tone="neutral">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-start gap-2">
+              <Pause className="mt-0.5 size-4 shrink-0" aria-hidden />
+              On hold: it is not on your course site, and nobody new can book. Everyone with a seat
+              keeps it.
+            </p>
+            {manages ? (
+              <Button variant="secondary" size="sm" loading={busy} onClick={() => void resume()}>
+                Take bookings again
+              </Button>
+            ) : null}
+          </div>
+        </Notice>
+      ) : null}
+      {state === 'not_on_sale' && why ? <Notice title="Not on sale">{why}</Notice> : null}
       {problems.length > 0 ? (
-        <div
-          role="alert"
-          className="mb-6 rounded-card border border-danger bg-danger-tint px-4 py-3 text-small text-ink"
-        >
-          <p className="font-semibold">The class cannot be published yet:</p>
-          <ul className="mt-1 list-disc pl-5">
+        <Notice tone="danger" title="Before you can publish:">
+          <ul className="list-disc pl-5">
             {problems.map((p) => (
-              <li key={p}>{PUBLISH_PROBLEM[p] ?? p}</li>
+              <li key={p}>{PUBLISH_PROBLEM[p as ClassPublishProblem] ?? p}</li>
             ))}
           </ul>
-        </div>
+        </Notice>
       ) : null}
-
       {unattended.map((block) => (
-        <div
-          key={block.id}
-          role="status"
-          className="mb-6 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
-        >
+        <Notice key={block.id}>
           <p>
-            Block {block.number} ({formatBlockSpan(block, zone)}) has ended with no attendance.
-            While it stays in the schedule, nobody in this class can earn the certificate.{' '}
+            {block.label} ({formatBlockSpan(block, zone)}) has ended with no attendance. While it
+            stays in the schedule, nobody in this class can earn the certificate.{' '}
             {block.removable
               ? 'If it was not held, remove it and give the reason.'
               : 'Check-in attempts were made for it, so it cannot be removed.'}
@@ -360,252 +428,336 @@ function ClassView({ detail }: { detail: ClassDetail }) {
           {block.removable && manages ? (
             <Link
               to={path(`/classes/${detail.id}/edit`)}
-              className="mt-1 inline-block font-semibold text-brand-fg hover:underline"
+              className="inline-block font-semibold text-brand-fg hover:underline"
             >
-              Edit the schedule
+              Edit the sessions
             </Link>
           ) : null}
-        </div>
+        </Notice>
       ))}
-
-      {remote && !cancelled && !detail.joiningDetailsSet ? (
-        <div
-          role="status"
-          className="mb-6 rounded-card border border-warning bg-warning-tint px-4 py-3 text-small text-ink"
-        >
-          <p>
-            This remote class has no joining details. Learners with a seat see “Joining details have
-            not been provided yet” on their class page.
-          </p>
-        </div>
-      ) : null}
-
-      <div className="space-y-8">
-        <section className="space-y-3">
-          <h2 className="text-h3 text-ink">Check-in mix</h2>
-          <p className="text-small text-ink-secondary">
-            Each learner counted once per block, over the blocks whose check-in has opened.
-          </p>
-          <MixCards mix={detail.mix} />
-        </section>
-
-        <WithAside
-          aside={
-            <>
-              <Card as="section">
-                <CardHeader title="Plan" />
-                <p className="text-small text-ink">
-                  {coverageLine(detail.plan.lessons, detail.plan.courseLessons)}.
-                </p>
-                <p className="mt-1 text-small text-ink-secondary">{filesLine(detail.plan.files)}</p>
-                <div className="mt-4">
-                  <Button asChild variant="secondary" size="sm">
-                    <Link to={path(`/classes/${detail.id}/plan`)}>
-                      {manages && !cancelled ? 'Plan lessons and files' : 'View plan'}
-                    </Link>
-                  </Button>
-                </div>
-              </Card>
-              {remote ? <JoiningDetailsCard detail={detail} /> : null}
-              <Card as="section">
-                <CardHeader title="Details" />
-                <DescriptionList
-                  items={[
-                    { label: 'Course', value: detail.courseTitle },
-                    { label: 'Delivery', value: DELIVERY_LABEL[detail.delivery] },
-                    ...(detail.delivery === 'in_person'
-                      ? [
-                          {
-                            label: 'Venue',
-                            value:
-                              detail.status === 'published' && detail.venueAddress ? (
-                                <>
-                                  {detail.venueAddress}
-                                  <span className="block text-note text-ink-tertiary">
-                                    Public: the course page shows this address to everyone.
-                                  </span>
-                                </>
-                              ) : (
-                                detail.venueAddress || 'No address yet'
-                              ),
-                          },
-                          {
-                            label: 'Venue position',
-                            value: detail.venue
-                              ? `Set ${formatClassInstant(detail.venue.setAt, zone)}, accurate to ${Math.round(detail.venue.accuracyM)} m`
-                              : 'Not set. The instructor sets it from the roster screen, at the venue.',
-                          },
-                        ]
-                      : []),
-                    {
-                      label: 'Seats',
-                      value: `${detail.enrolledCount} enrolled of ${detail.seats}${
-                        detail.seatsTaken > detail.enrolledCount
-                          ? ` (${detail.seatsTaken} taken, counting learners paying now)`
-                          : ''
-                      }`,
-                    },
-                    ...(detail.status === 'published'
-                      ? [{ label: 'On sale', value: detail.notOnSaleReason ? 'No' : 'Yes' }]
-                      : []),
-                    { label: 'Instructor', value: detail.instructor.displayName },
-                    { label: 'Time zone', value: `${zoneLabel(zone)} (${zone})` },
-                    ...(detail.publishedAt
-                      ? [
-                          {
-                            label: 'Published',
-                            value: formatClassInstant(detail.publishedAt, zone),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-                {manages && !cancelled ? (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      icon={UserRoundCog}
-                      onClick={() => setReassigning(true)}
-                    >
-                      Change instructor
-                    </Button>
-                    {draft ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        icon={Trash2}
-                        onClick={() => setConfirmDelete(true)}
-                      >
-                        Delete draft
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </Card>
-            </>
-          }
-        >
-          <section className="space-y-3">
-            <h2 className="text-h3 text-ink">Blocks</h2>
-            <Table>
-              <THead>
-                <TR>
-                  <TH>When</TH>
-                  <TH>Check-in</TH>
-                  <TH>Mix</TH>
-                  <TH>
-                    <span className="sr-only">Roster</span>
-                  </TH>
-                </TR>
-              </THead>
-              <TBody>
-                {detail.blocks.map((block, index) => (
-                  <TR key={block.id}>
-                    <TD>
-                      <span className="font-semibold">Block {index + 1}</span>
-                      <span className="block text-ink-secondary">
-                        {formatBlockSpan(block, zone)}
-                      </span>
-                      {block.frozen ? (
-                        <span className="mt-1 inline-flex items-center gap-1 text-note text-ink-tertiary">
-                          <Lock className="size-3" aria-hidden /> Times fixed
-                        </span>
-                      ) : null}
-                    </TD>
-                    <TD className="whitespace-nowrap text-ink-secondary">
-                      {formatClassTime(block.checkInOpensAt, zone)}–
-                      {formatClassTime(block.checkInClosesAt, zone)} {zoneLabel(zone)}
-                    </TD>
-                    <TD className="text-ink-secondary">
-                      <MixLine
-                        mix={block.mix}
-                        notOpenYet={Date.parse(block.checkInOpensAt) > Date.now()}
-                      />
-                    </TD>
-                    <TD className="text-right">
-                      {readsRosters ? (
-                        <Button asChild size="sm" variant="secondary">
-                          <Link to={path(`/classes/${detail.id}/blocks/${block.id}`)}>
-                            {detail.viewerIsInstructor && !cancelled ? 'Run block' : 'View roster'}
-                          </Link>
-                        </Button>
-                      ) : null}
-                    </TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          </section>
-        </WithAside>
-
-        {/* The widest table on the page, so it has the whole row. */}
-        {readsSeats ? <SeatsSection detail={detail} seats={seats} /> : null}
-
-        {can('attendance.review') ? <DisputesSection detail={detail} /> : null}
-      </div>
-
-      <Dialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={`Delete ${detail.name}?`}
-        description="The draft and its blocks are deleted. This cannot be undone."
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </Button>
-            <Button variant="danger" loading={busy === 'delete'} onClick={() => void remove()}>
-              Delete
-            </Button>
-          </>
-        }
-      />
-      <ReassignDialog detail={detail} open={reassigning} onOpenChange={setReassigning} />
-      {canCancel ? (
-        <CancelClassDialog
-          detail={detail}
-          seats={seats.data ?? []}
-          open={cancelling}
-          onOpenChange={setCancelling}
-        />
+      {detail.delivery === 'remote' &&
+      detail.status === 'published' &&
+      state !== 'ended' &&
+      !detail.joiningDetailsSet ? (
+        <Notice>
+          This online class has no joining link yet. Learners with a seat see that it is still to
+          come. Add it under Details.
+        </Notice>
       ) : null}
     </>
   )
 }
 
-function MixCards({ mix }: { mix: CheckInMix }) {
+/** The sessions with the way into each one's roster. */
+function Sessions({ detail }: { detail: ClassDetail }) {
+  const { path, can } = useCurrentProfile()
+  const plan = usePlan(detail.id)
+  const zone = detail.timeZone
+  const now = Date.now()
+  const readsRosters = detail.viewerIsInstructor || can('attendance.read')
+  const material = (blockId: string) => {
+    const set = plan.data?.sets.find((s) => s.blockId === blockId)
+    return set ? materialLine(set.lessons.length, set.files.length) : ''
+  }
+  // The next one to run is the one its instructor is here for.
+  const next = detail.blocks.find((b) => b.endsAt && Date.parse(b.endsAt) > now)?.id
+  const opened = (at: string | null) => at !== null && Date.parse(at) <= now
+
+  const roster = (block: ClassDetail['blocks'][number]) =>
+    readsRosters && block.startsAt && detail.status !== 'draft' ? (
+      <Button
+        asChild
+        size="sm"
+        variant={block.id === next ? 'primary' : 'secondary'}
+        icon={block.id === next ? Users : undefined}
+      >
+        <Link to={path(`/classes/${detail.id}/blocks/${block.id}`)}>Open roster</Link>
+      </Button>
+    ) : null
+
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-7">
-      <StatCard label="Enrolled" value={mix.enrolled} />
-      {(Object.keys(MIX_LABEL) as (keyof typeof MIX_LABEL)[]).map((key) => (
-        <StatCard key={key} label={MIX_LABEL[key]} value={mix[key]} />
-      ))}
-    </div>
+    <section className="space-y-3">
+      <h2 className="text-small-strong text-ink-secondary">Sessions</h2>
+      <Table>
+        <THead>
+          <tr>
+            <TH className="w-full">When</TH>
+            <TH className="hidden md:table-cell">Check-in</TH>
+            <TH className="hidden md:table-cell">Material</TH>
+            {readsRosters ? (
+              <TH className="hidden sm:table-cell">
+                <span className="sr-only">Roster</span>
+              </TH>
+            ) : null}
+          </tr>
+        </THead>
+        <TBody>
+          {detail.blocks.map((block, index) => (
+            <TR key={block.id}>
+              <TD>
+                <div className="flex items-center gap-4">
+                  <DateTile at={block.startsAt} timeZone={zone} />
+                  <div className="min-w-0">
+                    <p className="break-words text-body-strong text-ink">
+                      {sessionLabel(index, block.name)}
+                    </p>
+                    <p className="text-ink-secondary">{formatTimes(block, zone)}</p>
+                    {block.frozen ? (
+                      <p className="inline-flex items-center gap-1 text-note text-ink-tertiary">
+                        <Lock className="size-3" aria-hidden /> Times fixed
+                      </p>
+                    ) : null}
+                    <p className="text-note text-ink-secondary md:hidden">{material(block.id)}</p>
+                  </div>
+                </div>
+                <div className="mt-3 empty:hidden sm:hidden [&>*]:w-full">{roster(block)}</div>
+              </TD>
+              <TD className="hidden whitespace-nowrap text-ink-secondary md:table-cell">
+                {!block.checkInOpensAt ? (
+                  <span className="text-ink-tertiary">None yet</span>
+                ) : opened(block.checkInOpensAt) ? (
+                  <MixLine mix={block.mix} />
+                ) : (
+                  `Opens ${formatClassTime(block.checkInOpensAt, zone)}`
+                )}
+              </TD>
+              <TD className="hidden whitespace-nowrap text-ink-secondary md:table-cell">
+                {material(block.id)}
+              </TD>
+              {readsRosters ? (
+                <TD className="hidden text-right sm:table-cell">{roster(block)}</TD>
+              ) : null}
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+    </section>
   )
 }
 
-/**
- * A block's mix on one line, leaving out the counts that are zero. Before check-in opens every
- * learner is "not arrived" by rule, so the line says that check-in has not opened instead.
- */
-export function MixLine({ mix, notOpenYet = false }: { mix: CheckInMix; notOpenYet?: boolean }) {
-  if (notOpenYet) {
-    return (
-      <span className="text-small">
-        {mix.enrolled} enrolled
-        <span className="block text-note">Check-in not open yet</span>
-      </span>
+/** Who paid last, for those who may see money. */
+function LatestBookings({
+  detail,
+  seats,
+  onAll,
+}: {
+  detail: ClassDetail
+  /** Undefined until they are here; People says what went wrong if they never are. */
+  seats: ReturnType<typeof useSeats>['data']
+  onAll: () => void
+}) {
+  if (!seats) return null
+  const paid = seats
+    .filter((s) => s.paidAt)
+    .sort((a, b) => Date.parse(b.paidAt ?? '') - Date.parse(a.paidAt ?? ''))
+  if (paid.length === 0)
+    return detail.status === 'draft' ? null : (
+      <section className="space-y-3">
+        <h2 className="text-small-strong text-ink-secondary">Latest bookings</h2>
+        <p className="text-small text-ink-tertiary">Nobody has booked yet.</p>
+      </section>
     )
-  }
-  const parts = (Object.keys(MIX_LABEL) as (keyof typeof MIX_LABEL)[])
-    .filter((key) => mix[key] > 0)
-    .map((key) => `${MIX_LABEL[key]} ${mix[key]}`)
   return (
-    <span className="text-small">
-      {mix.enrolled} enrolled
-      {parts.length ? <span className="block text-note">{parts.join(' · ')}</span> : null}
-    </span>
+    <section className="space-y-3">
+      <h2 className="text-small-strong text-ink-secondary">Latest bookings</h2>
+      <Table>
+        <THead>
+          <tr>
+            <TH className="w-full">Learner</TH>
+            <TH className="hidden sm:table-cell">Booked</TH>
+            <TH className="text-right">Paid</TH>
+            <TH className="text-right">Status</TH>
+          </tr>
+        </THead>
+        <TBody>
+          {paid.slice(0, 3).map((seat) => (
+            <TR key={seat.enrollmentId}>
+              <TD className="font-semibold">{seat.learner.displayName}</TD>
+              <TD className="hidden whitespace-nowrap text-ink-secondary sm:table-cell">
+                {seat.paidAt ? formatClassInstant(seat.paidAt, detail.timeZone) : ''}
+              </TD>
+              <TD className="whitespace-nowrap text-right tabular-nums">
+                {formatSgd(seat.paidCents)}
+              </TD>
+              <TD className="text-right">
+                <SeatStatusBadge seat={seat} />
+              </TD>
+            </TR>
+          ))}
+        </TBody>
+      </Table>
+      {seats.length > 3 ? (
+        <Button variant="ghost" size="sm" onClick={onAll}>
+          See all {seats.length} people
+        </Button>
+      ) : null}
+    </section>
+  )
+}
+
+/** The class in a few lines, as someone who books it sees it. */
+function AtAGlance({ detail }: { detail: ClassDetail }) {
+  return (
+    <Card as="section" aria-label="About this class" className="space-y-5">
+      {detail.thumbnailUrl ? (
+        <img
+          src={detail.thumbnailUrl}
+          alt=""
+          className="aspect-video w-full rounded-control object-cover"
+        />
+      ) : null}
+      <div>
+        <div className="flex items-baseline justify-between gap-4 text-small">
+          <span className="text-ink-secondary">Seats sold</span>
+          <span className="font-semibold text-ink tabular-nums">
+            {detail.enrolledCount} of {detail.seats}
+          </span>
+        </div>
+        <Bar share={detail.enrolledCount / detail.seats} className="mt-2" />
+      </div>
+      <DescriptionList
+        items={[
+          {
+            label: 'Price',
+            value: detail.priceCents > 0 ? formatSgd(detail.priceCents) : 'No price yet',
+          },
+          { label: 'Instructor', value: detail.instructor.displayName },
+          {
+            label: 'Certificate',
+            value: certificateLine(detail.blocks.length, detail.plan.lessons),
+          },
+        ]}
+      />
+    </Card>
+  )
+}
+
+function ClassMaterial({ detail, manages }: { detail: ClassDetail; manages: boolean }) {
+  const plan = usePlan(detail.id)
+  const actions = useClassActions()
+  const { id } = detail
+  const material: MaterialActions = {
+    saveLessons: (input) => actions.savePlanLessons(id, input),
+    addFile: (input) => actions.addClassFile(id, input),
+    updateFile: (fileId, input) => actions.updateClassFile(id, fileId, input),
+    removeFile: (fileId) => actions.removeClassFile(id, fileId),
+  }
+  if (plan.isPending) return <Skeleton className="h-96 w-full rounded-card" />
+  if (plan.isError && !plan.data)
+    return (
+      <EmptyState
+        tone="danger"
+        title="Could not load the material"
+        body={errorMessage(plan.error)}
+      />
+    )
+  return (
+    <>
+      {detail.status === 'cancelled' ? (
+        <Notice tone="neutral">
+          This class was cancelled, so only files can still be removed here.
+        </Notice>
+      ) : null}
+      <Material plan={plan.data} timeZone={detail.timeZone} manages={manages} actions={material} />
+    </>
+  )
+}
+
+function Details({ detail, edits }: { detail: ClassDetail; edits: boolean }) {
+  const { path } = useCurrentProfile()
+  const [reassigning, setReassigning] = useState(false)
+  const zone = detail.timeZone
+  const inPerson = detail.delivery === 'in_person'
+  const category = COURSE_CATEGORIES.find((k) => k.slug === detail.category)?.label
+  const about = (
+    <Card as="section">
+      <CardHeader
+        title="About the class"
+        action={
+          edits ? (
+            <Button asChild variant="secondary" size="sm" icon={Pencil}>
+              <Link to={path(`/classes/${detail.id}/edit`)}>Edit</Link>
+            </Button>
+          ) : undefined
+        }
+      />
+      <p className="max-w-reading whitespace-pre-line break-words text-body text-ink">
+        {detail.description || (
+          <span className="text-ink-tertiary">
+            No description yet. Say what people will do and who it is for.
+          </span>
+        )}
+      </p>
+      <DescriptionList
+        spread
+        className="mt-6 border-t border-border pt-5"
+        items={[
+          { label: 'Category', value: category ?? detail.category },
+          {
+            label: 'Price for one seat',
+            value: detail.priceCents > 0 ? formatSgd(detail.priceCents) : 'No price yet',
+          },
+          {
+            label: 'Seats',
+            value: `${detail.enrolledCount} sold of ${detail.seats}${
+              detail.seatsTaken > detail.enrolledCount
+                ? `, and ${detail.seatsTaken - detail.enrolledCount} being paid for now`
+                : ''
+            }`,
+          },
+          { label: 'How it meets', value: DELIVERY_LABEL[detail.delivery] },
+          ...(inPerson
+            ? [
+                { label: 'Venue', value: detail.venueAddress || 'No address yet' },
+                {
+                  label: 'Venue position',
+                  value: detail.venue
+                    ? `Set ${formatClassInstant(detail.venue.setAt, zone)}, accurate to ${Math.round(detail.venue.accuracyM)} m`
+                    : 'Not set. The instructor sets it from the roster, at the venue.',
+                },
+              ]
+            : []),
+          {
+            label: 'Instructor',
+            value: (
+              <>
+                {detail.instructor.displayName}
+                {detail.viewerIsInstructor ? ' (you)' : ''}
+              </>
+            ),
+          },
+          {
+            label: 'Certificate',
+            value: certificateLine(detail.blocks.length, detail.plan.lessons),
+          },
+          { label: 'Time zone', value: `${zoneLabel(zone)} (${zone})` },
+          ...(detail.publishedAt
+            ? [{ label: 'Published', value: formatClassInstant(detail.publishedAt, zone) }]
+            : []),
+        ]}
+      />
+      {edits ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={UserRoundCog}
+          className="mt-6"
+          onClick={() => setReassigning(true)}
+        >
+          Change instructor
+        </Button>
+      ) : null}
+    </Card>
+  )
+  return (
+    <>
+      {inPerson ? (
+        about
+      ) : (
+        <WithAside aside={<JoiningDetailsCard detail={detail} />}>{about}</WithAside>
+      )}
+      <ReassignDialog detail={detail} open={reassigning} onOpenChange={setReassigning} />
+    </>
   )
 }
 
@@ -663,8 +815,8 @@ function ReassignDialog({
       title="Change instructor"
       description={
         detail.status === 'published'
-          ? 'Only the instructor runs the blocks and corrects attendance. The change is recorded. Learners with a seat are emailed the new instructor’s name.'
-          : 'Only the instructor runs the blocks and corrects attendance. The change is recorded.'
+          ? 'Only the instructor runs the sessions and corrects attendance. The change is recorded. Learners with a seat are emailed the new instructor’s name.'
+          : 'Only the instructor runs the sessions and corrects attendance. The change is recorded.'
       }
     >
       <form onSubmit={submit} className="space-y-4">
@@ -688,349 +840,5 @@ function ReassignDialog({
         </div>
       </form>
     </Dialog>
-  )
-}
-
-/** Disputed manual marks, open ones first. The owner or a manager upholds or voids each. */
-function DisputesSection({ detail }: { detail: ClassDetail }) {
-  const disputes = useDisputes(detail.id)
-  const actions = useClassActions()
-  const { toast } = useToast()
-  const [deciding, setDeciding] = useState<{
-    dispute: DisputeView
-    decision: DisputeDecision
-  } | null>(null)
-  const [reason, setReason] = useState('')
-  const [busy, setBusy] = useState(false)
-  const zone = detail.timeZone
-  const blockLabel = (blockId: string) => {
-    const index = detail.blocks.findIndex((b) => b.id === blockId)
-    const block = detail.blocks[index]
-    return block ? `Block ${index + 1}, ${formatBlockSpan(block, zone)}` : 'A removed block'
-  }
-
-  async function decide(e: FormEvent) {
-    e.preventDefault()
-    if (!deciding || !reason.trim()) return
-    setBusy(true)
-    try {
-      await actions.decide(detail.id, deciding.dispute.disputeEventId, {
-        decision: deciding.decision,
-        reason: reason.trim(),
-      })
-      toast({
-        tone: 'success',
-        title: deciding.decision === 'upheld' ? 'Mark upheld' : 'Mark voided',
-      })
-      setDeciding(null)
-    } catch (error) {
-      toast({ tone: 'danger', title: 'Could not decide', description: errorMessage(error) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section className="space-y-3">
-      <h2 className="text-h3 text-ink">Disputes</h2>
-      <p className="text-small text-ink-secondary">
-        A learner can dispute a manual mark for 7 days. Upholding keeps them present. Voiding means
-        the mark no longer stands; the instructor can mark them again.
-      </p>
-      {disputes.isPending ? (
-        <Skeleton className="h-24 w-full rounded-card" />
-      ) : disputes.isError ? (
-        <EmptyState
-          tone="danger"
-          title="Could not load disputes"
-          body={errorMessage(disputes.error)}
-        />
-      ) : disputes.data.length === 0 ? (
-        <p className="text-small text-ink-tertiary">No disputes.</p>
-      ) : (
-        <ul className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2 3xl:grid-cols-3">
-          {disputes.data.map((d) => (
-            <li key={d.disputeEventId}>
-              <Card className="space-y-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-ink">{d.learnerName}</p>
-                    <p className="text-small text-ink-secondary">{blockLabel(d.blockId)}</p>
-                  </div>
-                  {d.decision ? (
-                    <Badge tone={d.decision.decision === 'upheld' ? 'success' : 'danger'}>
-                      {d.decision.decision === 'upheld' ? 'Upheld' : 'Voided'}
-                    </Badge>
-                  ) : (
-                    <Badge tone="warning">Waiting for a decision</Badge>
-                  )}
-                </div>
-                <p className="text-small text-ink">
-                  Marked present by {d.markedByName}, {formatClassInstant(d.markedAt, zone)}:{' '}
-                  {MANUAL_MARK_REASON_LABEL[d.markReasonCode]}
-                  {d.markReason ? ` (“${d.markReason}”)` : ''}
-                </p>
-                <p className="text-small text-ink">
-                  Disputed {formatClassInstant(d.disputedAt, zone)}: “{d.disputeReason}”
-                </p>
-                {d.decision ? (
-                  <p className="text-small text-ink-secondary">
-                    {d.decision.decision === 'upheld' ? 'Upheld' : 'Voided'} by{' '}
-                    {d.decision.decidedByName}, {formatClassInstant(d.decision.decidedAt, zone)}: “
-                    {d.decision.reason}”
-                  </p>
-                ) : (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setReason('')
-                        setDeciding({ dispute: d, decision: 'upheld' })
-                      }}
-                    >
-                      Uphold
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="danger"
-                      onClick={() => {
-                        setReason('')
-                        setDeciding({ dispute: d, decision: 'voided' })
-                      }}
-                    >
-                      Void
-                    </Button>
-                  </div>
-                )}
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Dialog
-        open={!!deciding}
-        onOpenChange={(open) => !open && setDeciding(null)}
-        title={
-          deciding?.decision === 'upheld'
-            ? `Uphold the mark for ${deciding.dispute.learnerName}`
-            : `Void the mark for ${deciding?.dispute.learnerName ?? ''}`
-        }
-        description={
-          deciding?.decision === 'upheld'
-            ? 'The learner stays present, shown as upheld. The decision is final.'
-            : 'The learner is no longer present for this block. The instructor can mark them again. The decision is final.'
-        }
-      >
-        <form onSubmit={decide} className="space-y-4">
-          <Textarea
-            label="Reason"
-            hint="Kept on the record with the decision."
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            maxLength={500}
-            rows={3}
-            required
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setDeciding(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant={deciding?.decision === 'voided' ? 'danger' : 'primary'}
-              loading={busy}
-              disabled={!reason.trim()}
-            >
-              {deciding?.decision === 'upheld' ? 'Uphold' : 'Void'}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
-    </section>
-  )
-}
-
-/** A seat refund's state in words: its status, and what it waits for or why it was closed. */
-function RefundState({ refund, zone }: { refund: SeatRefundView; zone: string }) {
-  const status = REFUND_STATUS[refund.status]
-  const note =
-    refund.status === 'waiting' && refund.waitingFor
-      ? WAITING_FOR[refund.waitingFor]
-      : refund.status === 'closed' && refund.closedReason
-        ? CLOSED_REASON[refund.closedReason]
-        : refund.status === 'failed'
-          ? 'Stripe refused it. Elevate is looking at it.'
-          : refund.status === 'done' && refund.completedAt
-            ? `On ${formatClassInstant(refund.completedAt, zone)}.`
-            : null
-  return (
-    <span className="block">
-      <span className="inline-flex flex-wrap items-center gap-1.5">
-        <span className="font-semibold">{REFUND_KIND_LABEL[refund.kind]}</span>
-        <Badge tone={status.tone}>{status.label}</Badge>
-        {refund.learnerRefundCents !== null ? (
-          <span className="tabular-nums">{formatSgd(refund.learnerRefundCents)}</span>
-        ) : null}
-      </span>
-      {note ? <span className="block text-note text-ink-secondary">{note}</span> : null}
-    </span>
-  )
-}
-
-/**
- * The seats bought in the class, for those who read earnings: each learner's money, attendance
- * as the refund rules count it, and their refunds. The owner and managers move a learner; a
- * discretionary refund needs `class.refund`.
- */
-function SeatsSection({
-  detail,
-  seats,
-}: {
-  detail: ClassDetail
-  seats: ReturnType<typeof useSeats>
-}) {
-  const { can } = useCurrentProfile()
-  const [moving, setMoving] = useState<SeatView | null>(null)
-  const [refunding, setRefunding] = useState<SeatView | null>(null)
-  const zone = detail.timeZone
-  const manages = can('class.manage')
-  const refunds = can('class.refund')
-
-  return (
-    <section className="space-y-3">
-      <h2 className="text-h3 text-ink">Seats</h2>
-      <p className="text-small text-ink-secondary">
-        A learner counts as attended once they check in themselves, or once a manual mark has gone 7
-        days without a dispute. Refunds are sent within 15 minutes.
-      </p>
-      {seats.isPending ? (
-        <Skeleton className="h-24 w-full rounded-card" />
-      ) : seats.isError ? (
-        <EmptyState
-          tone="danger"
-          title="Could not load the seats"
-          body={errorMessage(seats.error)}
-        />
-      ) : seats.data.length === 0 ? (
-        <p className="text-small text-ink-tertiary">No seats sold yet.</p>
-      ) : (
-        <Table>
-          <THead>
-            <TR>
-              <TH>Learner</TH>
-              <TH>Status</TH>
-              <TH className="text-right">Paid</TH>
-              <TH className="text-right">Refunded</TH>
-              <TH>Attendance</TH>
-              <TH>Refund</TH>
-              <TH>
-                <span className="sr-only">Actions</span>
-              </TH>
-            </TR>
-          </THead>
-          <TBody>
-            {seats.data.map((seat) => {
-              const canMove = manages && seat.canMove
-              const canRefund = refunds && seat.canRefundUpToCents > 0
-              const status = seatStatus(seat)
-              // Nothing has gone back while the latest refund is on its way: no S$0.00.
-              const latest = seat.refunds.at(-1)
-              const refundPending =
-                seat.refundedCents === 0 &&
-                !!latest &&
-                (UNFINISHED_SEAT_REFUND_STATUSES as readonly string[]).includes(latest.status)
-              return (
-                <TR key={seat.enrollmentId}>
-                  <TD>
-                    <span className="font-semibold">{seat.learner.displayName}</span>
-                    <span className="block text-note text-ink-secondary">{seat.learner.email}</span>
-                    {seat.movedAt ? (
-                      <span className="block text-note text-ink-tertiary">
-                        Moved here {formatClassInstant(seat.movedAt, zone)}
-                      </span>
-                    ) : null}
-                  </TD>
-                  <TD>
-                    <Badge tone={status.tone}>{status.label}</Badge>
-                    {seat.bankDisputeStatus === 'open' ? (
-                      <span className="mt-1 block text-note text-warning">Bank dispute open</span>
-                    ) : seat.bankDisputeStatus === 'lost' ? (
-                      <span className="mt-1 block text-note text-danger">Bank dispute lost</span>
-                    ) : null}
-                  </TD>
-                  <TD className="text-right">
-                    <span className="tabular-nums">{formatSgd(seat.paidCents)}</span>
-                    {seat.released ? (
-                      <span className="block text-note text-ink-tertiary">Released</span>
-                    ) : null}
-                  </TD>
-                  <TD className="text-right">
-                    {refundPending ? (
-                      <span className="text-ink-tertiary">—</span>
-                    ) : (
-                      <span className="tabular-nums text-ink-secondary">
-                        {formatSgd(seat.refundedCents)}
-                      </span>
-                    )}
-                  </TD>
-                  <TD className="text-small">
-                    {seat.counted ? (
-                      'Counted as attended'
-                    ) : seat.openMarkUntil ? (
-                      <>
-                        Manual mark open until
-                        <span className="block text-note text-ink-secondary">
-                          {formatClassInstant(seat.openMarkUntil, zone)}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-ink-tertiary">Not attended</span>
-                    )}
-                    {seat.classChangedAt && !seat.counted && seat.status === 'active' ? (
-                      <span className="block text-note text-ink-secondary">
-                        Can withdraw in full until the class starts
-                      </span>
-                    ) : null}
-                  </TD>
-                  <TD className="text-small">
-                    {seat.refunds.length > 0 ? (
-                      <div className="space-y-1">
-                        {seat.refunds.map((refund) => (
-                          <RefundState key={refund.id} refund={refund} zone={zone} />
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-ink-tertiary">—</span>
-                    )}
-                  </TD>
-                  <TD className="text-right">
-                    <div className="flex justify-end gap-2">
-                      {canMove ? (
-                        <Button size="sm" variant="secondary" onClick={() => setMoving(seat)}>
-                          Move
-                        </Button>
-                      ) : null}
-                      {canRefund ? (
-                        <Button size="sm" variant="secondary" onClick={() => setRefunding(seat)}>
-                          Refund
-                        </Button>
-                      ) : null}
-                    </div>
-                  </TD>
-                </TR>
-              )
-            })}
-          </TBody>
-        </Table>
-      )}
-      <MoveSeatDialog
-        classId={detail.id}
-        seat={moving}
-        timeZone={zone}
-        onClose={() => setMoving(null)}
-      />
-      <RefundSeatDialog classId={detail.id} seat={refunding} onClose={() => setRefunding(null)} />
-    </section>
   )
 }

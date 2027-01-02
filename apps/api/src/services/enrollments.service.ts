@@ -61,7 +61,7 @@ export class EnrollmentsService {
       where: { userId },
       columns: { courseId: true, status: true },
     })
-    return new Set(rows.filter((r) => r.status === 'active').map((r) => r.courseId))
+    return new Set(rows.flatMap((r) => (r.status === 'active' && r.courseId ? [r.courseId] : [])))
   }
 
   async ensureActive(userId: string, enrollmentId: string) {

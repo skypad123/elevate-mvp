@@ -8,9 +8,15 @@ export const learnerExploreEn = {
   // The search field's accessible name
   'learnerExplore.search.label': 'Search courses',
 
+  // The same field on a site that has classes too
+  'learnerExplore.search.both': 'Search classes and courses',
+  // The heading over the courses, on a site that has classes too
+  'learnerExplore.courses.title': 'Courses',
+
   // The category chip that clears the category filter
   'learnerExplore.category.all': 'All',
-  // A category chip: {category} is the category's name, {count} the number of courses in it
+  // A category chip: {category} is the category's name, {count} the number of courses and classes
+  // in it
   'learnerExplore.category.withCount': '{category} · {count}',
 
   // The result count while the list is loading
@@ -30,7 +36,8 @@ export const learnerExploreEn = {
   'learnerExplore.none.title': 'No courses yet',
   'learnerExplore.none.body': 'New courses will show here.',
 
-  'learnerExplore.empty.title': 'No courses match',
+  // A search or a category that finds no course, and no class either
+  'learnerExplore.empty.title': 'Nothing matches',
   'learnerExplore.empty.body': 'Try another search or category.',
   'learnerExplore.empty.clear': 'Clear filters',
 

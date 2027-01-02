@@ -517,7 +517,7 @@ describe('major versions', () => {
     await until(() => text().includes('v1.3 was published after'))
   })
 
-  it('name the classes that stop selling before they are published', async () => {
+  it('name the classes that keep the version before they are published', async () => {
     courses.v2 = v2Draft()
     changes = {
       ...changes,

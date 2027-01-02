@@ -505,8 +505,7 @@ function addDays(date: string, days: number): string {
 /**
  * The demo class on the first demo profile: the newest one, or a new one dated today in Singapore
  * when there is none or the newest has ended. Then, for a class with no plan row, one live lesson
- * of its course in each block, in course order, so that the class meets the minimum to be on sale
- * (docs/designs/scheduled-classes-materials.md, S50). Then any missing class enrollment for the
+ * of its course in each block, in course order (docs/designs/scheduled-classes-materials.md, S50). Then any missing class enrollment for the
  * demo learner, the made-up class learners and the testers. No existing row is changed.
  */
 async function seedDemoClass(
@@ -528,21 +527,28 @@ async function seedDemoClass(
     with: { blocks: { columns: { endsAt: true } } },
   })
   let demo: { id: string; name: string } | undefined = candidates[0]
-  if (!demo || !candidates[0]?.blocks.some((b) => b.endsAt.getTime() > now.getTime())) {
+  if (!demo || !candidates[0]?.blocks.some((b) => b.endsAt && b.endsAt > now)) {
     // The first course of the profile, in content order, that is on sale.
     const course = seedCourses.find(
       (c) => c.teacherEmail === input.teacher.email && c.status === 'live',
     )
     const courseId = course ? input.courseIds.get(course.slug) : undefined
     const instructor = await db.query.users.findFirst({ where: { email: 'writer@example.com' } })
-    if (!courseId || !instructor) throw new Error('the demo class needs a live course and a writer')
+    const courseRow = courseId
+      ? await db.query.courses.findFirst({ where: { id: courseId } })
+      : undefined
+    if (!courseRow || !instructor)
+      throw new Error('the demo class needs a live course and a writer')
     const today = instantToZoned(now, CLASS_TIME_ZONE).date
     const [created] = await db
       .insert(s.classes)
       .values({
         profileId: owner.profileId,
-        courseId,
         name: `${DEMO_CLASS_NAME_PREFIX}${today}`,
+        description: courseRow.summary,
+        category: courseRow.category,
+        thumbnailMediaId: courseRow.thumbnailMediaId,
+        priceCents: courseRow.priceCents,
         delivery: 'in_person',
         venueAddress: DEMO_CLASS_VENUE_ADDRESS,
         instructorUserId: instructor.id,
@@ -555,12 +561,16 @@ async function seedDemoClass(
       })
       .returning()
     if (!created) throw new Error('failed to create the demo class')
+    await db
+      .insert(s.classCourses)
+      .values({ classId: created.id, courseId: courseRow.id, addedBy: owner.userId })
     await db.insert(s.classBlocks).values(
       Array.from({ length: DEMO_CLASS_DAYS }, (_, position) => {
         const date = addDays(today, position)
         return {
           classId: created.id,
           position,
+          durationMinutes: 8 * 60,
           startsAt: zonedToInstant(date, '09:00', CLASS_TIME_ZONE),
           endsAt: zonedToInstant(date, '17:00', CLASS_TIME_ZONE),
           codeSecret: randomBytes(32).toString('base64url'),
@@ -585,8 +595,16 @@ async function seedDemoClass(
       orderBy: { position: 'asc' },
       columns: { id: true },
     })
+    const linked = await db.query.classCourses.findMany({
+      where: { classId: classRow.id },
+      orderBy: { position: 'asc' },
+      columns: { courseId: true },
+    })
     const liveLessons = await db.query.lessons.findMany({
-      where: { courseId: classRow.courseId, changeSetId: { isNull: true } },
+      where: {
+        courseId: { in: linked.map((link) => link.courseId) },
+        changeSetId: { isNull: true },
+      },
       orderBy: { position: 'asc' },
       columns: { id: true },
     })
@@ -623,7 +641,6 @@ async function seedDemoClass(
     if (existing) continue
     await db.insert(s.enrollments).values({
       userId: learner.id,
-      courseId: classRow.courseId,
       classId: classRow.id,
       status: 'active',
       enrolledAt: now,

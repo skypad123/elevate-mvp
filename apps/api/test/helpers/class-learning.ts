@@ -113,11 +113,16 @@ export async function completeLessons(
 ): Promise<void> {
   const enrollment = await t.db.query.enrollments.findFirst({ where: { id: enrollmentId } })
   if (!enrollment) throw new Error(`no enrollment ${enrollmentId}`)
+  const courseIds = enrollment.classId
+    ? (await t.db.query.classCourses.findMany({ where: { classId: enrollment.classId } })).map(
+        (link) => link.courseId,
+      )
+    : [enrollment.courseId as string]
   const ids =
     lessonIds ??
     (
       await t.db.query.lessons.findMany({
-        where: { courseId: enrollment.courseId, changeSetId: { isNull: true } },
+        where: { courseId: { in: courseIds }, changeSetId: { isNull: true } },
         columns: { id: true },
       })
     ).map((l) => l.id)

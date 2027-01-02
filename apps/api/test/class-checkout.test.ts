@@ -10,6 +10,7 @@ import { translate } from '@elevate/i18n'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { escapeHtml } from '../src/emails/templates'
+import { datedOnly } from '../src/lib/class-blocks'
 import { ClassSalesService } from '../src/services/class-sales.service'
 import { courseStates } from './helpers/course-states'
 import { createTestApp, type TestApp } from './helpers/test-app'
@@ -107,7 +108,7 @@ async function expectSeatLost(sessionId: string, email: string, classId: string)
   ).toEqual([])
   expect(t.mailer.sent.filter((m) => m.to === email)).toEqual([])
   const token = await t.learnerToken(email)
-  expect(await sync(sessionId, token)).toEqual({ status: 'seat_lost', classId, courseSlug })
+  expect(await sync(sessionId, token)).toEqual({ status: 'seat_lost', classId })
 }
 
 describe('when a class is on sale', () => {
@@ -176,15 +177,18 @@ describe('when a class is on sale', () => {
       .update(s.payoutAccounts)
       .set({ chargesEnabled: true })
       .where(eq(s.payoutAccounts.id, other.payoutAccount?.id as string))
+    // what becomes of a linked course is nothing to the class (ADR 027)
     await t.db
       .update(s.courses)
-      .set({ status: 'draft' })
+      .set({ status: 'archived' })
       .where(eq(s.courses.id, otherCourse.courseId))
-    expect(await reason(otherClass.classId)).toBe('course_not_on_sale')
+    expect(await reason(otherClass.classId)).toBe(true)
     await t.db
-      .update(s.courses)
-      .set({ status: 'live' })
-      .where(eq(s.courses.id, otherCourse.courseId))
+      .update(s.classes)
+      .set({ onHoldAt: t.now() })
+      .where(eq(s.classes.id, otherClass.classId))
+    expect(await reason(otherClass.classId)).toBe('on_hold')
+    await t.db.update(s.classes).set({ onHoldAt: null }).where(eq(s.classes.id, otherClass.classId))
     const owner = await t.ensureUser('other-seller@example.com')
     await new ClassSalesService(t.deps).leave({
       role: 'owner',
@@ -209,8 +213,6 @@ describe('when a class is on sale', () => {
     })
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
-      courseSlug,
-      courseTitle: 'Wheel throwing',
       refundTermsVersion: REFUND_TERMS_VERSION,
       stripeFeeBps: 340,
       stripeFixedCents: 50,
@@ -221,6 +223,7 @@ describe('when a class is on sale', () => {
         timeZone: CLASS_TIME_ZONE,
         seatsLeft: 12,
         instructorName: ownerEmail,
+        courses: [{ id: courseId, slug: courseSlug, title: 'Wheel throwing' }],
       },
       quote: { quote: { amountCents: 50000, applicationFeeCents: 8988, teacherNetCents: 41012 } },
     })
@@ -236,13 +239,16 @@ describe('when a class is on sale', () => {
       expect(res.body.error.code).toBe('own_class')
     }
     await t.db.insert(s.promoCodes).values([
-      { code: 'FREECLASS', type: 'percent', value: 100, courseId },
-      { code: 'ALMOSTFREE', type: 'fixed', value: 49950, courseId },
+      { code: 'FREECLASS', type: 'percent', value: 100 },
+      { code: 'ALMOSTFREE', type: 'fixed', value: 49950 },
+      // a code for one course works on that course alone, a linked one too
+      { code: 'COURSEONLY', type: 'percent', value: 10, courseId },
     ])
     const token = await t.learnerToken(learner())
     for (const [promoCode, status, code] of [
       ['FREECLASS', 422, 'class_requires_payment'],
       ['ALMOSTFREE', 422, 'below_minimum'],
+      ['COURSEONLY', 400, 'promo_not_for_class'],
     ] as const) {
       const viewed = await t.api('GET', `/api/checkout/classes/${classId}?promoCode=${promoCode}`, {
         token,
@@ -268,75 +274,25 @@ describe('when a class is on sale', () => {
       (c: { id: string }) => c.id === classId,
     )
 
-  it('shows the buyer how many of the course’s lessons the class covers (S47)', async () => {
+  it('shows the buyer how many lessons the class has', async () => {
     const { classId } = await newClass()
     const token = await t.learnerToken(learner())
     const view = async () =>
       (await t.api('GET', `/api/checkout/classes/${classId}`, { token })).body.class
-    expect(await view()).toMatchObject({ plannedLessons: 1, courseLessons: 2 })
-    expect(await listedOnCoursePage(classId)).toMatchObject({
-      plannedLessons: 1,
-      courseLessons: 2,
-    })
+    expect(await view()).toMatchObject({ plannedLessons: 1, files: 0 })
+    expect(await listedOnCoursePage(classId)).toMatchObject({ plannedLessons: 1 })
     await t.planLessons(classId, [{ lessonId: lessonB, blockId: null }])
-    expect(await view()).toMatchObject({ plannedLessons: 2, courseLessons: 2 })
-    expect(await listedOnCoursePage(classId)).toMatchObject({
-      plannedLessons: 2,
-      courseLessons: 2,
-    })
+    expect(await view()).toMatchObject({ plannedLessons: 2 })
+    expect(await listedOnCoursePage(classId)).toMatchObject({ plannedLessons: 2 })
   })
 
-  it('takes a class with no lesson in a block off sale, with the reason plan_below_minimum (D19)', async () => {
-    const token = await t.learnerToken(learner())
-    const expectBelowMinimum = async (classId: string) => {
-      expect(await listedOnCoursePage(classId)).toBeUndefined()
-      const viewed = await t.api('GET', `/api/checkout/classes/${classId}`, { token })
-      expect(viewed.status).toBe(409)
-      expect(viewed.body.error).toMatchObject({
-        code: 'class_not_on_sale',
-        details: { reason: 'plan_below_minimum' },
-      })
-      const started = await start(classId, token)
-      expect(started.status).toBe(409)
-      expect(started.body.error).toMatchObject({
-        code: 'class_not_on_sale',
-        details: { reason: 'plan_below_minimum' },
-      })
-      expect(await t.db.$count(s.enrollments, eq(s.enrollments.classId, classId))).toBe(0)
-    }
-
-    // no plan rows
+  it('sells a class with no lesson and no file in it (ADR 027)', async () => {
     const empty = await newClass({ plan: false })
-    await expectBelowMinimum(empty.classId)
-
-    // both lessons only in "before the class"
-    const before = await newClass({ plan: false })
-    await t.planLessons(before.classId, [
-      { lessonId: lessonA, blockId: null },
-      { lessonId: lessonB, blockId: null },
-    ])
-    await expectBelowMinimum(before.classId)
-
-    // a file in the block and no lesson
-    const fileOnly = await newClass({ plan: false })
-    await t.classFile(
-      fileOnly.classId,
-      fileOnly.blockIds[0] as string,
-      await t.createDocumentMedia(profileId),
-    )
-    await expectBelowMinimum(fileOnly.classId)
-
-    // once a lesson is in the block, the class is listed and a seat can be bought
-    await t.planLessons(fileOnly.classId, [
-      { lessonId: lessonA, blockId: fileOnly.blockIds[0] as string },
-    ])
-    expect(await listedOnCoursePage(fileOnly.classId)).toMatchObject({ id: fileOnly.classId })
-    const seat = await t.buySeat(learner(), fileOnly.classId)
+    expect(await listedOnCoursePage(empty.classId)).toMatchObject({ plannedLessons: 0, files: 0 })
+    const seat = await t.buySeat(learner(), empty.classId)
     expect(seat.payment?.status).toBe('succeeded')
   })
-})
 
-describe('seats and reservations', () => {
   it('sells the last seat to one of two learners, and frees it when the reservation ends', async () => {
     const { classId } = await newClass({ seats: 1 })
     const a = learner()
@@ -398,7 +354,7 @@ describe('seats and reservations', () => {
     expect((await enrollmentOf(email, classId))?.reservationCount).toBe(1)
   })
 
-  it('ends a reservation in another class of the course when the learner starts paying for a second', async () => {
+  it('ends a reservation in another class of the organisation when the learner starts paying for a second', async () => {
     const x = await newClass()
     const y = await newClass({ blocks: [{ startMs: 21 * DAY, endMs: 21 * DAY + HOUR }] })
     const email = learner()
@@ -472,22 +428,23 @@ describe('the payment page', () => {
     expect(session).toMatchObject({
       allowedPaymentMethods: ['card', 'paynow'],
       hideLink: true,
-      productName: expect.stringContaining('Wheel throwing'),
+      productName: expect.stringMatching(/^Fixture class \d+$/),
       amountCents: 50000,
       applicationFeeCents: 8988,
       successUrl: `${await t.siteOf(profileId)}/checkout/success?session_id={CHECKOUT_SESSION_ID}&lang=zh`,
-      cancelUrl: `${await t.siteOf(profileId)}/course/${courseSlug}?class=${classId}&checkout=cancelled&lang=zh`,
+      cancelUrl: `${await t.siteOf(profileId)}/classes/${classId}?checkout=cancelled&lang=zh`,
     })
     expect(session?.metadata).toMatchObject({
       enrollmentId: enrollment?.id,
-      courseId,
       classId,
       refundTermsVersion: REFUND_TERMS_VERSION,
       amountCents: '50000',
       teacherNetCents: '41012',
       locale: 'zh',
     })
+    expect(session?.metadata).not.toHaveProperty('courseId')
     expect(enrollment).toMatchObject({
+      courseId: null,
       status: 'pending_payment',
       refundTermsVersion: REFUND_TERMS_VERSION,
       stripeCheckoutSessionId: res.body.sessionId,
@@ -506,9 +463,7 @@ describe('fulfilment', () => {
     const user = await t.ensureUser(email)
     await t.db.update(s.users).set({ locale: 'zh' }).where(eq(s.users.id, user.id))
     const course = await t.db.query.courses.findFirst({ where: { id: courseId } })
-    await t.db
-      .insert(s.promoCodes)
-      .values({ code: 'CLASS10', type: 'percent', value: 10, courseId })
+    await t.db.insert(s.promoCodes).values({ code: 'CLASS10', type: 'percent', value: 10 })
     t.mailer.sent.length = 0
     const seat = await t.buySeat(email, classId, { promoCode: 'CLASS10' })
     expect(seat.payment).toMatchObject({ classId, amountCents: 45000, discountCents: 5000 })
@@ -528,7 +483,6 @@ describe('fulfilment', () => {
     expect(await sync(seat.sessionId, seat.token)).toEqual({
       status: 'paid',
       enrollmentId: seat.enrollmentId,
-      courseSlug,
       classId,
     })
 
@@ -558,7 +512,7 @@ describe('fulfilment', () => {
     const local = instantToZoned(start, CLASS_TIME_ZONE)
     expect(mail?.subject).toBe('Your seat is booked: Saturday mornings')
     expect(mail?.text).toContain(
-      'You paid S$500.00 for a seat in "Saturday mornings", a class of "Wheel throwing" by Mei Lin.',
+      'You paid S$500.00 for a seat in "Saturday mornings", a class by Mei Lin.',
     )
     expect(mail?.text).toContain('Singapore Standard Time')
     expect(mail?.text).toContain(`${local.time}–`)
@@ -692,8 +646,8 @@ describe('the Teach class page and edits once seats are sold', () => {
   })
   const classPath = (classId: string) => `/api/teach/profiles/${profileId}/classes/${classId}`
   const blocksOf = async (classId: string) =>
-    (
-      await t.db.query.classBlocks.findMany({ where: { classId }, orderBy: { position: 'asc' } })
+    datedOnly(
+      await t.db.query.classBlocks.findMany({ where: { classId }, orderBy: { position: 'asc' } }),
     ).map((b) => ({ id: b.id, startsAt: b.startsAt, endsAt: b.endsAt }))
   const asInput = (block: { id?: string; startsAt: Date; endsAt: Date }) => {
     const from = instantToZoned(block.startsAt, CLASS_TIME_ZONE)
@@ -840,16 +794,7 @@ describe('the Teach class page and edits once seats are sold', () => {
     expect(mail?.text).not.toContain(translate('en', 'email.classTimesChanged.withdraw'))
   })
 
-  it('says plan_below_minimum for a published class with no lesson in a block, and null once it has one', async () => {
-    const { classId, blockIds } = await newClass({ plan: false })
-    const reason = async () =>
-      (await t.api('GET', classPath(classId), { token })).body.class.notOnSaleReason
-    expect(await reason()).toBe('plan_below_minimum')
-    await t.planLessons(classId, [{ lessonId: lessonA, blockId: blockIds[0] as string }])
-    expect(await reason()).toBeNull()
-  })
-
-  it('takes a class off sale when its only planned block is removed, and keeps the seat sold (S49)', async () => {
+  it('keeps a class on sale, and its seat, when a session with its only lesson is removed', async () => {
     const { classId, blockIds } = await newClass({
       plan: false,
       blocks: [
@@ -858,8 +803,7 @@ describe('the Teach class page and edits once seats are sold', () => {
       ],
     })
     await t.planLessons(classId, [{ lessonId: lessonA, blockId: blockIds[1] as string }])
-    const email = learner()
-    const seat = await t.buySeat(email, classId)
+    const seat = await t.buySeat(learner(), classId)
     const [first] = await blocksOf(classId)
     if (!first) throw new Error('no block')
     const res = await t.api('PATCH', classPath(classId), {
@@ -867,9 +811,8 @@ describe('the Teach class page and edits once seats are sold', () => {
       body: { blocks: [asInput(first)], removalReason: 'The second session is cancelled' },
     })
     expect(res.status, JSON.stringify(res.body)).toBe(200)
-    expect(res.body.class.notOnSaleReason).toBe('plan_below_minimum')
+    expect(res.body.class.notOnSaleReason).toBeNull()
     const mine = await t.api('GET', '/api/me/classes', { token: seat.token })
-    expect(mine.status).toBe(200)
     expect(
       mine.body.items.find((c: { enrollmentId: string }) => c.enrollmentId === seat.enrollmentId),
     ).toBeDefined()
@@ -883,16 +826,16 @@ describe('the Teach class page and edits once seats are sold', () => {
     const reason = async () =>
       (await t.api('GET', classPath(classId), { token })).body.class.notOnSaleReason
     expect(await reason()).toBeNull()
-    // while the course is on hold nobody can buy a seat, and the plan is as it was
+    // the class sells on while the course is on hold, and the plan is as it was (ADR 027)
     await states.holdWithDraft(own.courseId)
-    expect(await reason()).toBe('course_not_on_sale')
+    expect(await reason()).toBeNull()
     const copy = await states.copyOf(own.lessonA)
     const gone = await t.api('DELETE', states.teach(`/lessons/${copy}`), { token })
     expect(gone.body.error.code).toBe('needs_major_version')
-    expect(await reason()).toBe('course_not_on_sale')
+    expect(await reason()).toBeNull()
     await t.api('PATCH', states.teach(`/lessons/${copy}`), { token, body: { title: 'Fixed' } })
     expect((await states.publish(own.courseId)).status).toBe(200)
-    expect(await reason()).toBe('course_not_on_sale')
+    expect(await reason()).toBeNull()
     expect((await states.resume(own.courseId)).status).toBe(200)
     expect(await reason()).toBeNull()
   })

@@ -220,6 +220,11 @@ export const lessons = snakeCase.table(
     title: text().notNull(),
     summary: text(),
     position: integer().notNull().default(0),
+    /**
+     * The lesson this one was copied from when its course's next major version was started, so that
+     * a class template can follow the course to it (ADR 028).
+     */
+    originId: uuid().references((): AnyPgColumn => lessons.id, { onDelete: 'set null' }),
     ...draftColumns((): AnyPgColumn => lessons.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -228,6 +233,7 @@ export const lessons = snakeCase.table(
     index().on(t.courseId, t.position),
     index().on(t.changeSetId),
     index().on(t.sourceId),
+    index().on(t.originId),
     check('lessons_live_row_is_clean', liveRowIsClean(t)),
   ],
 )

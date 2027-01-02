@@ -2,12 +2,13 @@ import {
   type CatalogQuery,
   type CategoryCount,
   type ClassForSale,
+  type ClassListQuery,
+  type ClassPublicView,
   COURSE_CATEGORIES,
   type CourseCard,
   type CoursePublicView,
   type Page,
   previewIsShown,
-  seatsLeft,
   type ViewerClassSeat,
 } from '@elevate/core'
 import { schema as s } from '@elevate/db'
@@ -17,11 +18,10 @@ import { errors } from '../lib/errors'
 import { hasRole, type SessionUser } from '../middleware/auth'
 import { loadActor } from './auth.service'
 import {
+  type ClassForSaleRow,
   FOR_SALE_RELATIONS,
-  onSale,
-  planCoverage,
-  seatsTaken,
-  toClassForSale,
+  saleState,
+  toClassesForSale,
 } from './class-checkout.service'
 import { enrolCountOf, enrolCounts, versionIds } from './course-versions'
 import { MediaService } from './media.service'
@@ -72,14 +72,18 @@ export class CatalogService {
     }
   }
 
-  /** The categories the profile has live courses in, and none that would come up empty. */
+  /** The categories the profile has something in, a course or a class that can be booked. */
   async categories(site: Site): Promise<CategoryCount[]> {
-    const rows = await this.deps.db
-      .select({ category: s.courses.category, count: sql<number>`count(*)::int` })
-      .from(s.courses)
-      .where(and(eq(s.courses.status, 'live'), eq(s.courses.profileId, site.profileId)))
-      .groupBy(s.courses.category)
+    const [rows, classes] = await Promise.all([
+      this.deps.db
+        .select({ category: s.courses.category, count: sql<number>`count(*)::int` })
+        .from(s.courses)
+        .where(and(eq(s.courses.status, 'live'), eq(s.courses.profileId, site.profileId)))
+        .groupBy(s.courses.category),
+      this.classesOnSale({ profileId: site.profileId }),
+    ])
     const counts = new Map(rows.map((r) => [r.category, r.count]))
+    for (const { category } of classes) counts.set(category, (counts.get(category) ?? 0) + 1)
     return COURSE_CATEGORIES.flatMap((c) => {
       const count = counts.get(c.slug) ?? 0
       return count > 0 ? [{ slug: c.slug, label: c.label, count }] : []
@@ -280,35 +284,20 @@ export class CatalogService {
   }
 
   /**
-   * The classes of every version of the course that are on sale, with seats left (a full class is listed, with none),
-   * and the signed-in learner's seats in classes of the course. Class rows are not course
-   * content, so they are read with `db`; the self-paced `viewer` is left as it is.
+   * The classes linked to any version of the course that are on sale, and the signed-in learner's
+   * seats in classes linked to it. Class rows are not course content, so they are read with `db`;
+   * the self-paced `viewer` is left as it is.
    */
   private async classesOf(
     courseIds: string[],
     viewer: Viewer | null,
   ): Promise<{ classes: ClassForSale[]; viewerClassSeats: ViewerClassSeat[] }> {
-    const { db } = this.deps
-    const now = this.deps.now()
-    const rows = await db.query.classes.findMany({
-      where: { courseId: { in: courseIds }, status: 'published' },
-      with: FOR_SALE_RELATIONS,
-    })
-    const coverage = await planCoverage(db, rows)
-    const classes: ClassForSale[] = []
-    for (const row of rows) {
-      const c = coverage.get(row.id)
-      if (!c) continue
-      if (onSale(this.deps, row, now, c.meetsMinimum) !== true) continue
-      classes.push(toClassForSale(row, seatsLeft(row.seats, await seatsTaken(db, row.id, now)), c))
-    }
-    classes.sort((a, b) => (a.blocks[0]?.startsAt ?? '').localeCompare(b.blocks[0]?.startsAt ?? ''))
+    const rows = await this.classesOnSale({ courses: { courseId: { in: courseIds } } })
     const seats = viewer
-      ? await db.query.enrollments.findMany({
+      ? await this.deps.db.query.enrollments.findMany({
           where: {
             userId: viewer.id,
-            courseId: { in: courseIds },
-            classId: { isNotNull: true },
+            class: { courses: { courseId: { in: courseIds } } },
             status: 'active',
           },
           columns: { id: true, classId: true, status: true },
@@ -316,10 +305,96 @@ export class CatalogService {
         })
       : []
     return {
-      classes,
+      classes: await toClassesForSale(this.deps, rows, this.deps.now()),
       viewerClassSeats: seats.flatMap((seat) =>
         seat.classId ? [{ classId: seat.classId, enrollmentId: seat.id, status: seat.status }] : [],
       ),
+    }
+  }
+
+  // ── classes (ADR 027) ────────────────────────────────────────────────────
+
+  /** The published classes that can be booked now, the next to start first. A full one is among them. */
+  private async classesOnSale(
+    where: { profileId: string } | { courses: { courseId: { in: string[] } } },
+  ): Promise<ClassForSaleRow[]> {
+    if (!this.deps.env.CLASSES) return []
+    const now = this.deps.now()
+    const rows = await this.deps.db.query.classes.findMany({
+      where: { ...where, status: 'published' },
+      with: FOR_SALE_RELATIONS,
+    })
+    const startOf = (row: ClassForSaleRow) =>
+      Math.min(...row.blocks.map((b) => b.startsAt?.getTime() ?? Number.POSITIVE_INFINITY))
+    return rows
+      .filter((row) => saleState(this.deps, row, now) === true)
+      .sort((a, b) => startOf(a) - startOf(b) || a.name.localeCompare(b.name))
+  }
+
+  /** `GET /catalog/classes`. The search reads a class's name, its description and its courses. */
+  async classes(
+    site: Site,
+    query: ClassListQuery,
+  ): Promise<{ items: ClassForSale[]; total: number }> {
+    const rows = await this.classesOnSale({ profileId: site.profileId })
+    const items = await toClassesForSale(
+      this.deps,
+      query.category ? rows.filter((row) => row.category === query.category) : rows,
+      this.deps.now(),
+    )
+    const q = query.q?.toLowerCase()
+    const found = q
+      ? items.filter((c) =>
+          [c.name, c.description ?? '', ...c.courses.map((course) => course.title)].some((text) =>
+            text.toLowerCase().includes(q),
+          ),
+        )
+      : items
+    return { items: query.limit ? found.slice(0, query.limit) : found, total: found.length }
+  }
+
+  /**
+   * `GET /catalog/classes/:id`: a class's own page. Anyone can open a published class, and the page
+   * says why a seat cannot be booked when one cannot. A draft, one on hold and a cancelled one have
+   * no page, except for a learner with a seat, the people on the profile and staff.
+   */
+  async classPage(site: Site, id: string, viewer: Viewer | null): Promise<ClassPublicView> {
+    const { db } = this.deps
+    const row = await db.query.classes.findFirst({
+      where: { id, profileId: site.profileId },
+      with: FOR_SALE_RELATIONS,
+    })
+    if (!row) throw errors.notFound('Class')
+    const seat = viewer
+      ? await db.query.enrollments.findFirst({
+          where: { classId: row.id, userId: viewer.id, status: 'active' },
+          columns: { id: true, status: true },
+        })
+      : undefined
+    const open = row.status === 'published' && row.cancelledAt === null && row.onHoldAt === null
+    if (!open && !seat && !(viewer && (await this.maySeeAll(viewer, row.profileId))))
+      throw errors.notFound('Class')
+    const now = this.deps.now()
+    const [[view], profile] = await Promise.all([
+      toClassesForSale(this.deps, [row], now),
+      db.query.profiles.findFirst({
+        where: { id: row.profileId },
+        with: { owner: true, avatar: true },
+      }),
+    ])
+    if (!view || !profile) throw errors.notFound('Class')
+    const sale = saleState(this.deps, row, now)
+    return {
+      ...view,
+      notOnSaleReason: sale === true ? null : sale,
+      teacher: {
+        id: profile.id,
+        displayName: profile.displayName,
+        headline: profile.headline,
+        bio: profile.bio,
+        avatarUrl: await profileAvatarUrl(this.media, profile),
+      },
+      viewerSeat: seat ? { classId: row.id, enrollmentId: seat.id, status: seat.status } : null,
     }
   }
 }

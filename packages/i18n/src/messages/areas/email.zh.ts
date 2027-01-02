@@ -30,13 +30,17 @@ export const emailZh = {
   'email.classCertificate.date': '班级上课日期：{date}。',
   // The class certificate, new sentence: drafted by Claude; signed off by the author on 2026-11-28.
   'email.classCertificate.congrats':
-    '恭喜您，{name}！您在“{className}”的每个课节均被记录为出席，并完成了该班级涵盖的课时。该班级讲授 {teacher} 的“{course}”。',
+    '恭喜您，{name}！您在“{className}”的每个课节均被记录为出席，并完成了该班级涵盖的课时。该班级由 {teacher} 开设。',
+  // Standalone classes (ADR 027), new sentence: drafted by Claude, not yet reviewed.
+  'email.classCertificate.congratsNoLessons':
+    '恭喜您，{name}！您在“{className}”的每个课节均被记录为出席。该班级由 {teacher} 开设。',
 
   'email.refund.title': '已为“{course}”办理退款',
   'email.refund.refunded': '我们已将 {amount} 退回您的原付款方式。款项可能需要 5–10 个工作日到账。',
   'email.refund.reason': '原因：{reason}',
   'email.refund.reasonStripe': '已在 Stripe 中退款',
   'email.refund.accessRemoved': '您对这门课程的访问权限已被移除。',
+  'email.refund.seatRemoved': '您不再拥有该班级的名额。',
 
   'email.duplicate.title': '您为“{course}”重复付款，已办理退款',
   'email.duplicate.refunded':
@@ -52,7 +56,7 @@ export const emailZh = {
 
   'email.classReceipt.title': '您已报名班级：{className}',
   'email.classReceipt.paid':
-    '感谢您的购买。您已支付 {amount}，获得 {teacher} 的“{course}”课程班级“{className}”的一个名额。',
+    '感谢您的购买。您已支付 {amount}，获得 {teacher} 开设的班级“{className}”的一个名额。',
   'email.classReceipt.when': '上课时间如下（{timeZone}）：',
   'email.classReceipt.where': '地点：{address}',
   // Class changes (Part 3), new sentence: drafted by Claude; signed off by the author on 2026-11-28.
@@ -67,7 +71,7 @@ export const emailZh = {
     '您为“{className}”支付的名额费用到账时，名额已不再可用，因此您未获得名额。',
   'email.seatLost.refunded':
     '我们已将全部 {amount} 退回您的原付款方式。款项可能需要 5–10 个工作日到账。',
-  'email.seatLost.button': '前往课程',
+  'email.seatLost.button': '查看即将开始的班级',
 
   'email.classTimesChanged.title': '“{className}”的上课时间已更改',
   'email.classTimesChanged.changed': '教师已更改您所报名班级“{className}”的上课时间。',
@@ -113,7 +117,7 @@ export const emailZh = {
     '我们已将 {amount}（您的付款扣除支付手续费）退回您的原付款方式。款项可能需要 5–10 个工作日到账。',
   'email.seatWithdrawn.refundedFull':
     '我们已将全部 {amount} 退回您的原付款方式。款项可能需要 5–10 个工作日到账。',
-  'email.seatWithdrawn.button': '前往课程',
+  'email.seatWithdrawn.button': '查看即将开始的班级',
 
   'email.seatRefunded.title': '“{className}”的退款',
   'email.seatRefunded.refunded':
@@ -122,7 +126,7 @@ export const emailZh = {
   'email.seatRefunded.button': '查看班级',
 
   'email.seatMoved.title': '您的班级已更改：{className}',
-  'email.seatMoved.moved': '教师已将您从“{fromClass}”调到“{course}”课程的另一个班级“{className}”。',
+  'email.seatMoved.moved': '教师已将您从“{fromClass}”调到“{className}”。',
   'email.seatMoved.when': '新班级的上课时间如下（{timeZone}）：',
   'email.seatMoved.materials':
     '您现在可以在新班级的班级页面上查看该班级的资料。原班级的资料不再向您开放。',

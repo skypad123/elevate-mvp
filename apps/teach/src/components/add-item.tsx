@@ -1,4 +1,4 @@
-import type { ArtefactView, LessonView } from '@elevate/core'
+import type { ArtefactView, LessonView, MediaKind } from '@elevate/core'
 import { ActionMenu, Button, cn } from '@elevate/web-ui'
 import { Plus } from 'lucide-react'
 import { type DragEvent, type ReactNode, useState } from 'react'
@@ -9,7 +9,7 @@ import { accepts } from '../lib/uploads'
 
 /** Opens the browser's file picker. Nothing happens when nothing is picked. */
 export function pickFiles(
-  kind: 'video' | 'audio' | 'image',
+  kind: MediaKind,
   onPick: (files: File[]) => void,
   { many = false } = {},
 ): void {

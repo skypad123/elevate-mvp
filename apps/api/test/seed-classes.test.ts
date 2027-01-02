@@ -2,7 +2,8 @@ import { schema as s } from '@elevate/db'
 import { seedDatabase } from '@elevate/db/seed'
 import { asc, eq, isNotNull } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { planCoverage } from '../src/services/class-checkout.service'
+import { datedOnly } from '../src/lib/class-blocks'
+import { linkedCourses, planCounts } from '../src/services/class-courses'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
 /**
@@ -71,7 +72,9 @@ describe('the demo class', () => {
     })
     const writer = await t.db.query.users.findFirst({ where: { email: 'writer@example.com' } })
     expect(demo?.instructorUserId).toBe(writer?.id)
-    expect(demo?.blocks.map((b) => [b.startsAt.toISOString(), b.endsAt.toISOString()])).toEqual([
+    expect(
+      datedOnly(demo?.blocks ?? []).map((b) => [b.startsAt.toISOString(), b.endsAt.toISOString()]),
+    ).toEqual([
       ['2026-11-08T01:00:00.000Z', '2026-11-08T09:00:00.000Z'],
       ['2026-11-09T01:00:00.000Z', '2026-11-09T09:00:00.000Z'],
       ['2026-11-10T01:00:00.000Z', '2026-11-10T09:00:00.000Z'],
@@ -79,8 +82,9 @@ describe('the demo class', () => {
     expect(new Set(demo?.blocks.map((b) => b.codeSecret)).size).toBe(3)
     expect(demo?.enrollments).toHaveLength(20)
     expect(demo?.enrollments.every((e) => e.status === 'active')).toBe(true)
-    const course = await t.db.query.courses.findFirst({ where: { id: demo?.courseId } })
-    expect(course?.status).toBe('live')
+    const courses = (await linkedCourses(t.db, [demo?.id as string])).get(demo?.id as string)
+    expect(courses?.map((c) => c.status)).toEqual(['live'])
+    expect(demo?.priceCents).toBeGreaterThan(0)
     // the demo learner's self-paced Sourdough enrollment is still the only self-paced one
     const learner = await t.db.query.users.findFirst({ where: { email: 'learner@example.com' } })
     const own = await t.db.query.enrollments.findMany({
@@ -89,10 +93,12 @@ describe('the demo class', () => {
     expect(own).toHaveLength(1)
   })
 
-  it('plans one lesson in each block, so the class meets the minimum', async () => {
+  it('plans one lesson in each block', async () => {
     const [demo] = await demoClasses()
     if (!demo) throw new Error('no demo class')
-    const lessons = await liveLessonIds(demo.courseId)
+    const [course] = (await linkedCourses(t.db, [demo.id])).get(demo.id) ?? []
+    if (!course) throw new Error('the demo class is linked to no course')
+    const lessons = await liveLessonIds(course.id)
     expect(lessons).toHaveLength(4)
     const rows = await planRows(demo.id)
     expect(rows).toHaveLength(3)
@@ -102,11 +108,10 @@ describe('the demo class', () => {
     const profile = await t.db.query.profiles.findFirst({ where: { id: demo.profileId } })
     expect(rows.every((r) => r.createdBy === profile?.ownerUserId)).toBe(true)
 
-    const coverage = await planCoverage(t.db, [{ id: demo.id, courseId: demo.courseId }])
-    expect(coverage.get(demo.id)).toEqual({
-      planned: 3,
-      course: lessons.length,
-      meetsMinimum: true,
+    expect((await planCounts(t.db, [demo.id])).get(demo.id)).toEqual({
+      lessons: 3,
+      files: 0,
+      byCourse: new Map([[course.id, { lessons: lessons.length, planned: 3 }]]),
     })
 
     // a demo class that exists with no plan row is planned on the next run

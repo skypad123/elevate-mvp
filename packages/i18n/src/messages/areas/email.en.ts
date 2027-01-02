@@ -47,7 +47,9 @@ export const emailEn = {
   // email.certificate.verify and email.certificate.button.
   'email.classCertificate.title': 'Your class certificate: {className}',
   'email.classCertificate.congrats':
-    'Congratulations, {name}. You were recorded as present at every session of "{className}" and completed the lessons it covers. The class teaches "{course}" by {teacher}.',
+    'Congratulations, {name}. You were recorded as present at every session of "{className}", a class by {teacher}, and you completed the lessons it covers.',
+  'email.classCertificate.congratsNoLessons':
+    'Congratulations, {name}. You were recorded as present at every session of "{className}", a class by {teacher}.',
   'email.classCertificate.dates': 'The class ran from {start} to {end}.',
   'email.classCertificate.date': 'The class was held on {date}.',
 
@@ -60,6 +62,7 @@ export const emailEn = {
   // The reason given when the refund was made in the Stripe dashboard
   'email.refund.reasonStripe': 'Refunded in Stripe',
   'email.refund.accessRemoved': 'Access to the course has been removed.',
+  'email.refund.seatRemoved': 'You no longer have a seat in the class.',
 
   // A second payment for a course the learner already had, refunded automatically
   'email.duplicate.title': 'Refund issued: you paid twice for {course}',
@@ -85,7 +88,7 @@ export const emailEn = {
   // a refund less the payment processing fee closes, an email.class.instant.
   'email.classReceipt.title': 'Your seat is booked: {className}',
   'email.classReceipt.paid':
-    'Thanks for your purchase. You paid {amount} for a seat in "{className}", a class of "{course}" by {teacher}.',
+    'Thanks for your purchase. You paid {amount} for a seat in "{className}", a class by {teacher}.',
   'email.classReceipt.when': 'The class meets at these times ({timeZone}):',
   'email.classReceipt.where': 'Where: {address}',
   'email.classReceipt.online':
@@ -101,7 +104,7 @@ export const emailEn = {
     'Your payment for a seat in "{className}" arrived after the seat was no longer available, so you do not have a seat.',
   'email.seatLost.refunded':
     'We have returned the whole {amount} to your original payment method. It can take 5–10 working days to appear.',
-  'email.seatLost.button': 'Go to the course',
+  'email.seatLost.button': 'See upcoming classes',
 
   // The teacher changed a block's time in a class where the learner has a seat. The old and the
   // new times follow .before and .after, one email.class.block each. .withdraw is only for a
@@ -181,7 +184,7 @@ export const emailEn = {
     'We have returned {amount}, what you paid less the payment processing fee, to your original payment method. It can take 5–10 working days to appear.',
   'email.seatWithdrawn.refundedFull':
     'We have returned the whole {amount} to your original payment method. It can take 5–10 working days to appear.',
-  'email.seatWithdrawn.button': 'Go to the course',
+  'email.seatWithdrawn.button': 'See upcoming classes',
 
   // The teacher refunded part or all of a seat; the learner keeps the seat. {reason} is what the
   // teacher typed.
@@ -191,12 +194,11 @@ export const emailEn = {
   'email.seatRefunded.kept': 'You keep your seat in the class.',
   'email.seatRefunded.button': 'View your class',
 
-  // The teacher moved the learner to another class of the course. {fromClass} and {className}
+  // The teacher moved the learner to another class. {fromClass} and {className}
   // are the old and the new class. The new class's times follow .when, one email.class.block
   // each; {timeZone} is like "Singapore Standard Time". .materials follows the place line.
   'email.seatMoved.title': 'Your class has changed: {className}',
-  'email.seatMoved.moved':
-    'The teacher has moved you from "{fromClass}" to "{className}", another class of "{course}".',
+  'email.seatMoved.moved': 'The teacher has moved you from "{fromClass}" to "{className}".',
   'email.seatMoved.when': 'The new class meets at these times ({timeZone}):',
   'email.seatMoved.materials':
     'You now see the materials of your new class on its class page. The materials of your old class are no longer open to you.',

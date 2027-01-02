@@ -19,13 +19,18 @@ export function useNavItems(): NavItem[] {
       href: '/',
       label: t('nav.courses'),
       icon: Compass,
-      match: (p) => p === '/' || p.startsWith('/course') || p.startsWith('/checkout'),
+      match: (p) =>
+        p === '/' ||
+        p.startsWith('/course') ||
+        p.startsWith('/checkout') ||
+        // the classes of the site; a class the learner has a seat in is at /class/<id>
+        /^\/classes(\/|$)/.test(p),
     },
     {
       href: '/learning',
       label: t('nav.myLearning'),
       icon: GraduationCap,
-      match: (p) => p.startsWith('/learn') || p.startsWith('/class'),
+      match: (p) => p.startsWith('/learn') || p.startsWith('/class/'),
     },
   ]
 }
