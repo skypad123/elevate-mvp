@@ -55,6 +55,14 @@ export const courses = snakeCase.table(
     reviewedAt: ts(),
     reviewedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     publishedAt: ts(),
+    /**
+     * The version (ADR 023). Each major version is a course row of its own, with its own learners,
+     * classes and payments; the rows of one course share `versionGroupId`. `minor` is that of the
+     * last publication.
+     */
+    versionGroupId: uuid().notNull().defaultRandom(),
+    major: integer().notNull().default(1),
+    minor: integer().notNull().default(0),
     /** Denormalised for the "most enrolled" sort. */
     enrolCount: integer().notNull().default(0),
     createdAt: createdAt(),
@@ -64,12 +72,38 @@ export const courses = snakeCase.table(
     index().on(t.profileId),
     index().on(t.status, t.publishedAt),
     index().on(t.status, t.enrolCount),
+    uniqueIndex('courses_one_of_each_major').on(t.versionGroupId, t.major),
+    uniqueIndex('courses_one_live_per_group').on(t.versionGroupId).where(sql`${t.status} = 'live'`),
+    uniqueIndex('courses_one_unpublished_per_group')
+      .on(t.versionGroupId)
+      .where(sql`${t.publishedAt} is null`),
     check('courses_price_cents_non_negative', sql`${t.priceCents} >= 0`),
     check(
       'courses_preview_start_seconds_non_negative',
       sql`${t.previewStartSeconds} is null or ${t.previewStartSeconds} >= 0`,
     ),
   ],
+)
+
+/**
+ * One row for each publication of a course (ADR 023): a log, which holds none of the content. The
+ * API only adds to it.
+ */
+export const courseReleases = snakeCase.table(
+  'course_releases',
+  {
+    id: id(),
+    courseId: uuid()
+      .notNull()
+      .references(() => courses.id, { onDelete: 'cascade' }),
+    major: integer().notNull(),
+    minor: integer().notNull(),
+    note: text(),
+    /** Null on a publication from before the log, and once the person is gone. */
+    publishedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    publishedAt: ts().notNull(),
+  },
+  (t) => [uniqueIndex('course_releases_one_of_each_minor').on(t.courseId, t.minor)],
 )
 
 /** What the draft of a published course changes about the course itself. An absent field is as published. */

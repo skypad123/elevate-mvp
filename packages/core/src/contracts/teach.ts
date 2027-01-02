@@ -296,7 +296,7 @@ import type { MediaAssetView } from './media'
  * unpublishing a live course makes it a draft again; an archived course is put away, and comes back
  * as a draft. Nobody reviews a course in between (ADR 017).
  */
-export const COURSE_STATUSES = ['draft', 'live', 'archived'] as const
+export const COURSE_STATUSES = ['draft', 'live', 'archived', 'replaced'] as const
 export type CourseStatus = (typeof COURSE_STATUSES)[number]
 export type ArtefactType = 'video' | 'audio' | 'text' | 'quiz'
 
