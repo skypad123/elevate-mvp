@@ -1,39 +1,37 @@
-import {
-  COURSE_CATEGORIES,
-  type CourseView,
-  formatSgd,
-  parseSgdToCents,
-  quote,
-} from '@elevate/core'
+import { COURSE_CATEGORIES, formatSgd, parseSgdToCents, quote } from '@elevate/core'
 import {
   Button,
   Card,
-  CardHeader,
   DescriptionList,
   Input,
-  MediaUploader,
   NativeSelect,
   RichTextEditor,
   Textarea,
+  WithAside,
 } from '@elevate/web-ui'
-import type { FormEvent } from 'react'
-import { api } from '../lib/api'
-import { uploadInlineImage, useCourseActions } from '../lib/courses'
+import { CircleAlert, ImageIcon, Upload } from 'lucide-react'
+import { uploadInlineImage } from '../lib/courses'
 import { type DetailsFields, detailsChanges, detailsOf } from '../lib/details-changes'
+import { COVER, useEditor, useUpload } from '../lib/editor'
 import { useCurrentProfile } from '../lib/profile'
 import { useSaveTracker } from '../lib/save-tracker'
-import { useTextFlush, useUnsaved, useUploadHold } from '../lib/use-edit-session'
+import { useTextFlush, useUnsaved } from '../lib/use-edit-session'
+import { useFocusWhen } from '../lib/use-focus'
+import { DropZone, pickFiles } from './add-item'
+import { UploadBar } from './lesson-outline'
+import { TYPING_MS } from './lesson-page'
 import { PreviewCard } from './preview-card'
 
-/** The course's own details and price. `locked` shows them and lets nothing be changed. */
-export function DetailsForm({ course, locked }: { course: CourseView; locked: boolean }) {
-  const actions = useCourseActions(course.id)
+/** The course's own details and price beside its card, as typed. Everything saves by itself. */
+export function DetailsForm() {
+  const { course, locked, actions, place } = useEditor()
   const { track } = useSaveTracker()
   const { profileId, profile, can } = useCurrentProfile()
   // Price has its own permission: staff can fix a course's details but not what it costs.
   const canSetPrice = can('course.setPrice')
   const form = useUnsaved<DetailsFields>('details', () => detailsOf(course), {
     label: 'Details',
+    ms: TYPING_MS,
     save: (fields) => {
       const saved = actions.current()
       if (!saved) return { request: null, complete: true }
@@ -50,10 +48,15 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
   const { title, summary, category, price, description } = form.value
   const change = (patch: Partial<DetailsFields>) => form.set((now) => ({ ...now, ...patch }))
   const flushDescription = useTextFlush('Description')
-  const holdUpload = useUploadHold()
+  const ledTo = (field: string) => place.at === field && !locked
+  const titleRef = useFocusWhen(ledTo('title'))
+  const categoryRef = useFocusWhen(ledTo('category'))
+  const summaryRef = useFocusWhen(ledTo('summary'))
+  const descriptionRef = useFocusWhen(ledTo('description'))
+  const priceRef = useFocusWhen(ledTo('price'))
 
   const priceCents = parseSgdToCents(price)
-  const preview =
+  const split =
     priceCents !== null && priceCents > 0
       ? quote({
           listPriceCents: priceCents,
@@ -62,33 +65,62 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
           stripeFixedCents: 50,
         })
       : null
-
-  const dirty = !locked && form.status !== 'saved'
+  const published = course.changes?.price?.from
 
   return (
-    <form
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault()
-        flushDescription.current?.()
-        form.flush()
-      }}
-      className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] 2xl:grid-cols-[minmax(0,1fr)_46rem]"
+    <WithAside
+      aside={
+        <>
+          <section className="space-y-2">
+            <h2 className="text-small-strong text-ink-secondary">
+              How it looks on your course site
+            </h2>
+            <Card padded={false} className="overflow-hidden">
+              {course.thumbnail?.url ? (
+                <img
+                  src={course.thumbnail.url}
+                  alt=""
+                  className="aspect-[4/3] w-full object-cover"
+                />
+              ) : (
+                <div className="flex aspect-[4/3] flex-col items-center justify-center gap-1 bg-surface-muted text-small text-ink-tertiary">
+                  <ImageIcon className="size-6" aria-hidden /> No cover yet
+                </div>
+              )}
+              <div className="space-y-1.5 p-4">
+                <p className="break-words text-body-strong text-ink">{title.trim() || 'Title'}</p>
+                <p className="break-words text-small text-ink-secondary">
+                  {summary.trim() || 'Your summary shows here.'}
+                </p>
+                <p className="pt-1 text-body-strong text-ink">
+                  {priceCents === null ? '' : formatSgd(priceCents, { showFree: true })}
+                </p>
+              </div>
+            </Card>
+          </section>
+          <Card
+            as="section"
+            className="divide-y divide-border [&>*]:py-4 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
+          >
+            <CoverImage />
+            <PreviewCard course={course} locked={locked} />
+          </Card>
+        </>
+      }
     >
-      <div className="space-y-6">
-        <Card as="section" className="space-y-5">
-          <CardHeader
-            title="Course page"
-            description="This is what learners see in Explore and on the course page."
-          />
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_16rem]">
+      <Card as="section" className="space-y-5">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1fr)_17rem]">
+          <div ref={titleRef}>
             <Input
               label="Title"
               value={title}
               disabled={locked}
-              required
-              minLength={3}
+              maxLength={120}
+              error={title.trim().length < 3 ? 'At least 3 characters' : undefined}
               onChange={(e) => change({ title: e.target.value })}
             />
+          </div>
+          <div ref={categoryRef}>
             <NativeSelect
               label="Category"
               value={category}
@@ -102,103 +134,129 @@ export function DetailsForm({ course, locked }: { course: CourseView; locked: bo
               ))}
             </NativeSelect>
           </div>
+        </div>
+        <div ref={summaryRef}>
           <Textarea
             label="Summary"
-            hint={`${summary.length}/400 · one or two sentences shown on the course card`}
-            rows={3}
+            hint={`${summary.length} of 400 · shown on the course card`}
+            rows={2}
             maxLength={400}
             value={summary}
             disabled={locked}
             onChange={(e) => change({ summary: e.target.value })}
           />
-          <div>
-            <p className="mb-1.5 text-small-strong text-ink-secondary">Description</p>
-            <RichTextEditor
-              value={description}
-              disabled={locked}
-              placeholder="Who is this for, what will they make or learn, what do they need?"
-              onChange={(doc) => change({ description: doc })}
-              flushRef={flushDescription}
-              onPickImage={() => uploadInlineImage(profileId)}
-              minHeight={260}
-            />
-          </div>
-        </Card>
-      </div>
-      <div className="grid grid-cols-1 min-w-0 items-start gap-6 2xl:grid-cols-2">
-        <div className="min-w-0 space-y-6">
-          <Card as="section" className="space-y-4">
-            <CardHeader title="Cover image" description="4:3 works best. JPG, PNG or WebP." />
-            <MediaUploader
-              api={api}
-              profileId={profileId}
-              kind="image"
-              value={course.thumbnail}
-              disabled={locked}
-              onBusy={holdUpload}
-              onChange={(asset) =>
-                void track(actions.updateCourse({ thumbnailMediaId: asset?.id ?? null }))
-              }
-            />
-          </Card>
-          <Card as="section" className="space-y-4">
-            <CardHeader
-              title="Price"
-              description="In Singapore dollars. Free courses are allowed."
-            />
-            <Input
-              label="Price (S$)"
-              inputMode="decimal"
-              value={price}
-              disabled={locked || !canSetPrice}
-              hint={
-                locked || canSetPrice
-                  ? undefined
-                  : 'Only the owner or a manager can change the price.'
-              }
-              error={priceCents === null ? 'Enter a valid amount' : undefined}
-              onChange={(e) => change({ price: e.target.value })}
-            />
-            {preview ? (
-              <DescriptionList
-                items={[
-                  { label: 'Learner pays', value: formatSgd(preview.amountCents) },
-                  {
-                    label: 'Stripe fee (est.)',
-                    value: `−${formatSgd(preview.stripeFeeEstimateCents)}`,
-                  },
-                  { label: 'Elevate commission', value: `−${formatSgd(preview.commissionCents)}` },
-                  {
-                    label: 'You receive',
-                    value: (
-                      <strong className="font-semibold text-ink">
-                        {formatSgd(preview.teacherNetCents)}
-                      </strong>
-                    ),
-                  },
-                ]}
-              />
-            ) : (
-              <p className="text-small text-ink-tertiary">
-                Free course: learners enrol without paying.
-              </p>
-            )}
-          </Card>
         </div>
-        <PreviewCard course={course} locked={locked} />
-        <div className="flex items-center justify-end gap-3 2xl:col-span-full">
-          {dirty ? <span className="text-small text-warning">Unsaved changes</span> : null}
-          {locked ? null : (
-            <Button
-              type="submit"
-              loading={form.status === 'saving'}
-              disabled={!dirty || priceCents === null}
-            >
-              Save details
-            </Button>
-          )}
+        <div ref={descriptionRef}>
+          <p className="mb-1.5 text-small-strong text-ink-secondary">Description</p>
+          <RichTextEditor
+            value={description}
+            disabled={locked}
+            placeholder="Who is this for, what will they make or learn, what do they need?"
+            onChange={(doc) => change({ description: doc })}
+            flushRef={flushDescription}
+            onPickImage={() => uploadInlineImage(profileId)}
+            minHeight={220}
+          />
         </div>
+      </Card>
+      <Card
+        as="section"
+        className="grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]"
+      >
+        <div ref={priceRef}>
+          <Input
+            label="Price (S$)"
+            inputMode="decimal"
+            value={price}
+            disabled={locked || !canSetPrice}
+            hint={
+              !locked && !canSetPrice
+                ? 'Only the owner or a manager can change the price.'
+                : published !== undefined
+                  ? `${formatSgd(published, { showFree: true })} until you publish`
+                  : '0 makes the course free.'
+            }
+            error={priceCents === null ? 'Enter a valid amount' : undefined}
+            onChange={(e) => change({ price: e.target.value })}
+          />
+        </div>
+        {split ? (
+          <DescriptionList
+            items={[
+              { label: 'Learner pays', value: formatSgd(split.amountCents) },
+              {
+                label: 'Stripe fee, estimated',
+                value: `−${formatSgd(split.stripeFeeEstimateCents)}`,
+              },
+              { label: 'Elevate commission', value: `−${formatSgd(split.commissionCents)}` },
+              {
+                label: 'You receive',
+                value: (
+                  <strong className="font-semibold text-ink">
+                    {formatSgd(split.teacherNetCents)}
+                  </strong>
+                ),
+              },
+            ]}
+          />
+        ) : priceCents === 0 ? (
+          <p className="text-small text-ink-tertiary md:pt-8">
+            Free course: learners enrol without paying.
+          </p>
+        ) : null}
+      </Card>
+    </WithAside>
+  )
+}
+
+function CoverImage() {
+  const { course, locked, actions, place, uploads } = useEditor()
+  const { track } = useSaveTracker()
+  const upload = useUpload(COVER)
+  const ref = useFocusWhen(place.at === 'cover' && !locked)
+  const use = ([file]: File[]) => {
+    if (!file) return
+    uploads.add({
+      target: COVER,
+      kind: 'image',
+      file,
+      attach: async (asset) => {
+        await track(actions.updateCourse({ thumbnailMediaId: asset.id }))
+        return true
+      },
+    })
+  }
+  const sending = upload?.state === 'uploading' || upload?.state === 'waiting'
+  return (
+    <DropZone onFiles={locked ? undefined : use}>
+      <div ref={ref} className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-small-strong text-ink">Cover image</h3>
+          <p className="break-words text-note text-ink-secondary">
+            {sending
+              ? `Uploading ${upload.filename}, ${upload.percent}%`
+              : (course.thumbnail?.filename ?? 'JPG, PNG or WebP. 4:3 works best.')}
+          </p>
+          {sending ? <UploadBar percent={upload.percent} className="mt-1" /> : null}
+          {upload?.state === 'failed' ? (
+            <p role="alert" className="mt-1 flex items-start gap-1 text-note text-danger">
+              <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> “{upload.filename}”
+              was not uploaded. {upload.message}
+            </p>
+          ) : null}
+        </div>
+        {locked ? null : (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Upload}
+            disabled={sending}
+            onClick={() => pickFiles('image', use)}
+          >
+            {course.thumbnail ? 'Replace' : 'Choose'}
+          </Button>
+        )}
       </div>
-    </form>
+    </DropZone>
   )
 }

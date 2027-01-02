@@ -303,6 +303,20 @@ const ROUTES: Route[] = [
   },
   {
     method: 'PUT',
+    pattern: 'artefacts/:id/lesson',
+    capability: 'course.editDraft',
+    path: (f) => `/artefacts/${f.textArtefactId}/lesson`,
+    body: (f) => ({ lessonId: f.lessonA }),
+  },
+  {
+    method: 'PUT',
+    pattern: 'courses/:id/prerequisites',
+    capability: 'course.editDraft',
+    path: (f) => `/courses/${f.courseId}/prerequisites`,
+    body: () => ({ links: [] }),
+  },
+  {
+    method: 'PUT',
     pattern: 'artefacts/:id/quiz',
     capability: 'course.editDraft',
     path: (f) => `/artefacts/${f.quizArtefactId}/quiz`,
@@ -1159,7 +1173,7 @@ describe('the role table, route by route', () => {
         (route.capability === 'course.editDraft' && !/\/(lock|draft)$/.test(route.pattern)) ||
         route.capability === 'course.setPrice',
     )
-    expect(edits).toHaveLength(12)
+    expect(edits).toHaveLength(14)
     for (const status of ['live', 'archived'] as const) {
       const f = await fixture(approved, status)
       const before = await t.db.query.courses.findFirst({

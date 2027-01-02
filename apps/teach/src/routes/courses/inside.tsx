@@ -1,25 +1,31 @@
-import { EmptyState, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@elevate/web-ui'
+import {
+  Button,
+  EmptyState,
+  Skeleton,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@elevate/web-ui'
 import { errorMessage } from '@elevate/web-ui/portal'
-import { Navigate, useParams, useSearchParams } from 'react-router'
+import { ArrowLeft } from 'lucide-react'
+import { Navigate, useParams } from 'react-router'
+import { CoursePaths } from '../../components/course-paths'
 import { CourseStatusBadge } from '../../components/course-status'
 import { CourseTrail } from '../../components/course-trail'
 import { CurriculumEditor } from '../../components/curriculum-editor'
 import { DetailsForm } from '../../components/details-form'
-import { PrerequisitesEditor } from '../../components/prerequisites-editor'
-import { usePublishedCourse } from '../../lib/courses'
+import { stableId, usePublishedCourse } from '../../lib/courses'
+import { EditorProvider, type EditorTab, useEditor } from '../../lib/editor'
 import { useCurrentProfile } from '../../lib/profile'
 import { SaveTrackerProvider } from '../../lib/save-tracker'
 import { currentVersion, versionLabel } from '../../lib/versions'
-
-const TABS = ['curriculum', 'map', 'details']
 
 /** A published version as its learners have it, to look at. It is changed in a draft. */
 export function InsideCoursePage() {
   const { id = '' } = useParams()
   const { path } = useCurrentProfile()
   const course = usePublishedCourse(id, true)
-  const [params, setParams] = useSearchParams()
-  const tab = TABS.find((t) => t === params.get('tab')) ?? 'curriculum'
 
   if (course.isPending) return <Skeleton className="h-96 w-full" />
   if (course.isError)
@@ -43,22 +49,53 @@ export function InsideCoursePage() {
           This is what learners have. To change it, go back to the course and open a draft.
         </p>
       </div>
-      <Tabs value={tab} onValueChange={(next) => setParams({ tab: next }, { replace: true })}>
-        <TabsList>
-          <TabsTrigger value="curriculum">Curriculum</TabsTrigger>
-          <TabsTrigger value="map">Map</TabsTrigger>
-          <TabsTrigger value="details">Details</TabsTrigger>
-        </TabsList>
-        <TabsContent value="curriculum">
-          <CurriculumEditor course={c} locked />
-        </TabsContent>
-        <TabsContent value="map">
-          <PrerequisitesEditor course={c} locked />
-        </TabsContent>
-        <TabsContent value="details">
-          <DetailsForm course={c} locked />
-        </TabsContent>
-      </Tabs>
+      <EditorProvider course={c} locked>
+        <Inside />
+      </EditorProvider>
     </SaveTrackerProvider>
+  )
+}
+
+function Inside() {
+  const { place, go } = useEditor()
+  return (
+    <Tabs
+      value={place.tab === 'publish' ? 'curriculum' : place.tab}
+      onValueChange={(tab) => go({ tab: tab as EditorTab })}
+    >
+      <TabsList>
+        <TabsTrigger value="curriculum">Curriculum</TabsTrigger>
+        <TabsTrigger value="map">Map</TabsTrigger>
+        <TabsTrigger value="details">Details</TabsTrigger>
+      </TabsList>
+      <TabsContent value="curriculum">
+        <UpToLessons />
+        <CurriculumEditor />
+      </TabsContent>
+      <TabsContent value="map">
+        <CoursePaths />
+      </TabsContent>
+      <TabsContent value="details">
+        <DetailsForm />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+/** A phone shows the lessons or what is in one, so there it needs a way back to them. */
+function UpToLessons() {
+  const { place, go } = useEditor()
+  if (place.atStart) return null
+  const { lesson, item } = place
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon={ArrowLeft}
+      className="mb-3 max-w-full lg:hidden"
+      onClick={() => go({ lesson: item && lesson ? stableId(lesson) : '' })}
+    >
+      <span className="truncate">{item && lesson ? lesson.title : 'Lessons'}</span>
+    </Button>
   )
 }

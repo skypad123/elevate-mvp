@@ -4,29 +4,40 @@ import {
   type QuizDefinitionInput,
   quizDefinitionSchema,
 } from '@elevate/core'
-import { Badge, Button, Card, Input, Textarea } from '@elevate/web-ui'
-import { Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Button, Card, cn, Input, Textarea } from '@elevate/web-ui'
+import { ChevronDown, CircleAlert, Copy, Plus, Trash2, X } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
+import { useEditor } from '../lib/editor'
+import {
+  QUIZ_LIMITS,
+  QUIZ_SETTINGS,
+  type QuestionInput,
+  questionProblem,
+  settingFits,
+  settingsFit,
+} from '../lib/quiz-problems'
 import { useUnsaved } from '../lib/use-edit-session'
+import { useFocusWhen } from '../lib/use-focus'
+import { TYPING_MS } from './lesson-page'
+import { SortableList } from './sortable-list'
 
 const newId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2)
 
-const blankQuestion = (): QuizDefinitionInput['questions'][number] => ({
-  id: newId(),
-  prompt: '',
-  options: [
-    { id: newId(), text: '', correct: true },
-    { id: newId(), text: '', correct: false },
-  ],
-})
+/** Without answers, which are added by typing them, and with none of them right until one is picked. */
+const blankQuestion = (): QuestionInput => ({ id: newId(), prompt: '', options: [] })
 
+const MOST = { questions: 50, options: 8 }
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
+
+/** A quiz: its settings in a line, and its questions, one of them open at a time. */
 export function QuizEditor({
   editorKey,
   label,
   value,
+  top,
   onSave,
   disabled,
 }: {
@@ -34,20 +45,25 @@ export function QuizEditor({
   editorKey: string
   label: string
   value: QuizDefinition | null
+  /** What comes before the settings, in the same card: the item's own title. */
+  top: ReactNode
   /** Sends the quiz, or answers null when its item is gone. */
   onSave: (quiz: QuizDefinition) => Promise<unknown> | null
   disabled?: boolean
 }) {
+  const { place, offerUndo } = useEditor()
   const draft = useUnsaved<QuizDefinitionInput>(
     editorKey,
     () => ({
       passMarkPercent: value?.passMarkPercent ?? 70,
       maxAttempts: value?.maxAttempts ?? 1,
       timeLimitMinutes: value?.timeLimitMinutes ?? null,
-      questions: value?.questions.length ? value.questions : [blankQuestion()],
+      // Someone who edits starts with one to write, and someone who reads sees that there is none.
+      questions: value?.questions.length ? value.questions : disabled ? [] : [blankQuestion()],
     }),
     {
       label,
+      ms: TYPING_MS,
       save: (now) => {
         const parsed = storable(now)
         return parsed.success
@@ -57,198 +73,413 @@ export function QuizEditor({
     },
   )
   const quiz = draft.value
-  const dirty = draft.status !== 'saved'
-  const [issues, setIssues] = useState<string[]>([])
-  const parsed = dirty ? storable(quiz) : null
-  // Not even a draft can hold it like this, so it is not being saved.
-  const refused = parsed && !parsed.success ? describe(parsed.error.issues, quiz) : []
-  const shown = refused.length > 0 ? refused : issues
-
-  const update = (patch: Partial<QuizDefinitionInput>) => draft.set((now) => ({ ...now, ...patch }))
-  const updateQuestion = (
-    index: number,
-    patch: Partial<QuizDefinitionInput['questions'][number]>,
-  ) => update({ questions: quiz.questions.map((q, i) => (i === index ? { ...q, ...patch } : q)) })
-
-  const onPress = () => {
-    const finished = quizDefinitionSchema.safeParse(quiz)
-    setIssues(finished.success ? [] : describe(finished.error.issues, quiz))
-    draft.flush()
+  const { questions } = quiz
+  const [openId, setOpenId] = useState<string | null>(
+    () => (questions.find((q) => q.id === place.at) ?? questions[0])?.id ?? null,
+  )
+  const [focusId, setFocusId] = useState<string | null>(
+    () => questions.find((q) => q.id === place.at)?.id ?? null,
+  )
+  const open = (id: string | null, focus = false) => {
+    setOpenId(id)
+    setFocusId(focus ? id : null)
   }
+  const update = (patch: Partial<QuizDefinitionInput>) => draft.set((now) => ({ ...now, ...patch }))
+  const updateQuestion = (id: string, patch: Partial<QuestionInput>) =>
+    draft.set((now) => ({
+      ...now,
+      questions: now.questions.map((q) => (q.id === id ? { ...q, ...patch } : q)),
+    }))
+  const insert = (question: QuestionInput, after?: string) => {
+    draft.set((now) => {
+      const at = after ? now.questions.findIndex((q) => q.id === after) + 1 : now.questions.length
+      return { ...now, questions: now.questions.toSpliced(at, 0, question) }
+    })
+    open(question.id, true)
+  }
+  const remove = (question: QuestionInput, index: number) => {
+    update({ questions: questions.filter((q) => q.id !== question.id) })
+    open(null)
+    offerUndo(`Question ${index + 1} was deleted`, () => {
+      draft.set((now) =>
+        now.questions.some((q) => q.id === question.id)
+          ? now
+          : { ...now, questions: now.questions.toSpliced(index, 0, question) },
+      )
+      open(question.id)
+    })
+  }
+  const full = questions.length >= MOST.questions
 
   return (
-    <div className="space-y-5">
-      <Card className="grid grid-cols-1 gap-4 sm:grid-cols-3" muted>
-        <Input
-          label="Pass mark (%)"
-          type="number"
-          min={1}
-          max={100}
-          value={quiz.passMarkPercent}
-          onChange={(e) => update({ passMarkPercent: Number(e.target.value) })}
+    <div className="space-y-4">
+      <Card as="section" className="space-y-4">
+        {top}
+        <Settings
+          quiz={quiz}
           disabled={disabled}
-        />
-        <Input
-          label="Attempts allowed"
-          type="number"
-          min={1}
-          max={10}
-          value={quiz.maxAttempts ?? 1}
-          onChange={(e) => update({ maxAttempts: Number(e.target.value) })}
-          disabled={disabled}
-          hint="1 = single attempt"
-        />
-        <Input
-          label="Time limit (minutes)"
-          type="number"
-          min={1}
-          max={180}
-          value={quiz.timeLimitMinutes ?? ''}
-          placeholder="None"
-          onChange={(e) =>
-            update({ timeLimitMinutes: e.target.value ? Number(e.target.value) : null })
-          }
-          disabled={disabled}
+          startOpen={place.at === QUIZ_SETTINGS}
+          onChange={update}
         />
       </Card>
-
-      <ol className="grid grid-cols-1 items-start gap-4 3xl:grid-cols-2">
-        {quiz.questions.map((question, qi) => (
-          <li key={question.id}>
-            <Card className="space-y-4">
-              <div className="flex items-start gap-3">
-                <Badge tone="brand" className="mt-2">
-                  Q{qi + 1}
-                </Badge>
-                <Textarea
-                  wrapperClassName="flex-1"
-                  rows={2}
-                  placeholder="Question"
-                  value={question.prompt}
-                  onChange={(e) => updateQuestion(qi, { prompt: e.target.value })}
-                  disabled={disabled}
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Remove question"
-                  disabled={disabled || quiz.questions.length === 1}
-                  onClick={() => update({ questions: quiz.questions.filter((_, i) => i !== qi) })}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-              <div className="space-y-2 pl-1">
-                <p className="text-note text-ink-tertiary">Options · select the correct one</p>
-                {question.options.map((option, oi) => (
-                  <div key={option.id} className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name={`correct-${question.id}`}
-                      aria-label={`Option ${oi + 1} is correct`}
-                      checked={option.correct}
-                      disabled={disabled}
-                      onChange={() =>
-                        updateQuestion(qi, {
-                          options: question.options.map((o, i) => ({ ...o, correct: i === oi })),
-                        })
-                      }
-                      className="size-4 accent-[var(--brand)]"
-                    />
-                    <Input
-                      wrapperClassName="flex-1"
-                      placeholder={`Option ${oi + 1}`}
-                      value={option.text}
-                      onChange={(e) =>
-                        updateQuestion(qi, {
-                          options: question.options.map((o, i) =>
-                            i === oi ? { ...o, text: e.target.value } : o,
-                          ),
-                        })
-                      }
-                      disabled={disabled}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label="Remove option"
-                      disabled={disabled || question.options.length <= 2}
-                      onClick={() => {
-                        const options = question.options.filter((_, i) => i !== oi)
-                        if (!options.some((o) => o.correct) && options[0])
-                          options[0] = { ...options[0], correct: true }
-                        updateQuestion(qi, { options })
-                      }}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={Plus}
-                  disabled={disabled || question.options.length >= 8}
-                  onClick={() =>
-                    updateQuestion(qi, {
-                      options: [...question.options, { id: newId(), text: '', correct: false }],
-                    })
-                  }
-                >
-                  Add option
-                </Button>
-              </div>
-              <Textarea
-                rows={2}
-                label="Explanation (shown after submitting, optional)"
-                value={question.explanation ?? ''}
-                onChange={(e) => updateQuestion(qi, { explanation: e.target.value || undefined })}
-                disabled={disabled}
-              />
-            </Card>
-          </li>
-        ))}
-      </ol>
-
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      {questions.length === 0 && disabled ? (
+        <p className="text-small text-ink-tertiary">No questions.</p>
+      ) : null}
+      <SortableList
+        className="gap-3"
+        items={questions}
+        disabled={disabled}
+        onReorder={(ids) =>
+          draft.set((now) => ({
+            ...now,
+            questions: ids.flatMap((id) => now.questions.find((q) => q.id === id) ?? []),
+          }))
+        }
+        renderItem={(question, handle) => {
+          const index = questions.indexOf(question)
+          return question.id === openId ? (
+            <OpenQuestion
+              key={question.id}
+              question={question}
+              number={index + 1}
+              handle={handle}
+              focus={question.id === focusId}
+              disabled={disabled}
+              onChange={(patch) => updateQuestion(question.id, patch)}
+              onClose={() => open(null)}
+              onCopy={
+                full
+                  ? undefined
+                  : () =>
+                      insert(
+                        {
+                          ...question,
+                          id: newId(),
+                          options: question.options.map((o) => ({ ...o, id: newId() })),
+                        },
+                        question.id,
+                      )
+              }
+              onDelete={questions.length > 1 ? () => remove(question, index) : undefined}
+            />
+          ) : (
+            <ClosedQuestion
+              question={question}
+              number={index + 1}
+              handle={handle}
+              disabled={disabled}
+              onOpen={() => open(question.id)}
+            />
+          )
+        }}
+      />
+      {disabled ? null : (
         <Button
           variant="secondary"
           icon={Plus}
-          disabled={disabled || quiz.questions.length >= 50}
-          onClick={() => update({ questions: [...quiz.questions, blankQuestion()] })}
+          disabled={full}
+          onClick={() => insert(blankQuestion())}
         >
-          Add question
+          Add a question
         </Button>
-        <div className="flex items-center gap-3">
-          {dirty ? (
-            <span className="text-small text-warning">Unsaved changes</span>
-          ) : value?.questions.length ? (
-            <span className="text-small text-success">Saved</span>
-          ) : null}
-          <Button
-            onClick={onPress}
-            loading={draft.status === 'saving'}
-            disabled={disabled || !dirty}
-          >
-            Save quiz
-          </Button>
-        </div>
-      </div>
-      {shown.length ? (
-        <div className="space-y-2 rounded-card border border-warning bg-warning-tint p-4 text-small text-warning">
-          <p className="font-semibold">
-            {refused.length > 0
-              ? 'This quiz is not saved. Correct these first'
-              : 'Finish these before you publish'}
-          </p>
-          <ul className="list-disc space-y-1 pl-4">
-            {shown.map((i) => (
-              <li key={i}>{i}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      )}
     </div>
+  )
+}
+
+function Settings({
+  quiz,
+  disabled,
+  startOpen,
+  onChange,
+}: {
+  quiz: QuizDefinitionInput
+  disabled?: boolean
+  startOpen: boolean
+  onChange: (patch: Partial<QuizDefinitionInput>) => void
+}) {
+  const [open, setOpen] = useState(startOpen)
+  const { passMarkPercent, timeLimitMinutes } = quiz
+  const maxAttempts = quiz.maxAttempts ?? 1
+  const fits = settingsFit(quiz)
+  // What is wrong is not folded away.
+  if (!open && fits)
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-small text-ink">
+        <p>
+          Pass mark <strong className="font-semibold">{passMarkPercent}%</strong> ·{' '}
+          <strong className="font-semibold">{maxAttempts}</strong>{' '}
+          {maxAttempts === 1 ? 'attempt' : 'attempts'} ·{' '}
+          {timeLimitMinutes ? (
+            <>
+              <strong className="font-semibold">{timeLimitMinutes}</strong> min to answer
+            </>
+          ) : (
+            'No time limit'
+          )}
+        </p>
+        {disabled ? null : (
+          <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+            Change
+          </Button>
+        )}
+      </div>
+    )
+  const field = (setting: keyof typeof QUIZ_LIMITS, now: number | null) => {
+    const [min, max] = QUIZ_LIMITS[setting]
+    return {
+      type: 'number',
+      min,
+      max,
+      value: now || '',
+      disabled,
+      error: settingFits(setting, now) ? undefined : `From ${min} to ${max}`,
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
+        <Input
+          label="Pass mark (%)"
+          {...field('passMarkPercent', passMarkPercent)}
+          onChange={(e) => onChange({ passMarkPercent: Number(e.target.value) })}
+        />
+        <Input
+          label="Attempts allowed"
+          {...field('maxAttempts', maxAttempts)}
+          onChange={(e) => onChange({ maxAttempts: Number(e.target.value) })}
+        />
+        <Input
+          label="Time limit (minutes)"
+          {...field('timeLimitMinutes', timeLimitMinutes ?? null)}
+          placeholder="None"
+          onChange={(e) =>
+            onChange({ timeLimitMinutes: e.target.value ? Number(e.target.value) : null })
+          }
+        />
+      </div>
+      {storable(quiz).success ? null : (
+        <p role="alert" className="flex items-center gap-2 text-small text-danger">
+          <CircleAlert className="size-4 shrink-0" aria-hidden /> This quiz is not saved until these
+          fit.
+        </p>
+      )}
+      <Button variant="ghost" size="sm" disabled={!fits} onClick={() => setOpen(false)}>
+        Done
+      </Button>
+    </div>
+  )
+}
+
+function ClosedQuestion({
+  question,
+  number,
+  handle,
+  disabled,
+  onOpen,
+}: {
+  question: QuestionInput
+  number: number
+  handle: ReactNode
+  disabled?: boolean
+  onOpen: () => void
+}) {
+  const problem = questionProblem(question)
+  const right = question.options.find((o) => o.correct)
+  return (
+    <Card padded={false} className="flex items-center gap-1 pl-2 hover:bg-surface-muted">
+      {disabled ? null : handle}
+      <button
+        type="button"
+        aria-expanded={false}
+        className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-2 pr-4 text-left"
+        onClick={onOpen}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body-strong text-ink">
+            {number}. {question.prompt.trim() || 'New question'}
+          </span>
+          <span className="block truncate text-note text-ink-tertiary">
+            {plural(question.options.length, 'answer')}
+            {right?.text.trim() ? ` · right: ${right.text}` : ''}
+          </span>
+        </span>
+        {problem ? (
+          <span className="inline-flex shrink-0 items-center gap-1 text-note font-semibold text-warning">
+            <CircleAlert className="size-4" aria-hidden />
+            <span className="max-sm:sr-only">{problem.todo}</span>
+          </span>
+        ) : null}
+        <ChevronDown className="size-4 shrink-0 text-ink-secondary" aria-hidden />
+      </button>
+    </Card>
+  )
+}
+
+function OpenQuestion({
+  question,
+  number,
+  handle,
+  focus,
+  disabled,
+  onChange,
+  onClose,
+  onCopy,
+  onDelete,
+}: {
+  question: QuestionInput
+  number: number
+  handle: ReactNode
+  focus: boolean
+  disabled?: boolean
+  onChange: (patch: Partial<QuestionInput>) => void
+  onClose: () => void
+  onCopy?: () => void
+  onDelete?: () => void
+}) {
+  const { options, explanation } = question
+  const problem = questionProblem(question)
+  const promptRef = useFocusWhen(focus && !disabled)
+  // The last, empty line becomes an answer as soon as something is typed in it. It has the ID that
+  // the answer gets, so the field stays the same one and the cursor stays in it.
+  const [spare, setSpare] = useState(newId)
+  const [explains, setExplains] = useState(!!explanation)
+  const rows =
+    disabled || options.length >= MOST.options
+      ? options
+      : [...options, { id: spare, text: '', correct: false }]
+  const write = (id: string, text: string) => {
+    if (id !== spare) {
+      onChange({ options: options.map((o) => (o.id === id ? { ...o, text } : o)) })
+    } else if (text) {
+      onChange({ options: [...options, { id, text, correct: false }] })
+      setSpare(newId())
+    }
+  }
+  return (
+    <Card padded={false} className="space-y-4 border-brand p-4 ring-1 ring-brand md:p-card-pad">
+      <div className="flex items-center gap-2">
+        {disabled ? null : handle}
+        <h3 className="flex-1 text-body-strong text-ink">
+          <button type="button" aria-expanded onClick={onClose} className="hover:underline">
+            Question {number}
+          </button>
+        </h3>
+        {disabled ? null : (
+          <>
+            {onCopy ? <IconButton label="Copy this question" icon={Copy} onClick={onCopy} /> : null}
+            {onDelete ? (
+              <IconButton label="Delete this question" icon={Trash2} onClick={onDelete} />
+            ) : null}
+          </>
+        )}
+      </div>
+      <div ref={promptRef}>
+        <Textarea
+          rows={2}
+          aria-label="Question"
+          placeholder="Question"
+          maxLength={2000}
+          value={question.prompt}
+          onChange={(e) => onChange({ prompt: e.target.value })}
+          disabled={disabled}
+        />
+      </div>
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-note text-ink-tertiary">Answers. Select the right one.</legend>
+        {rows.map((option, i) => {
+          const isSpare = i >= options.length
+          return (
+            <div key={option.id} className="flex items-center gap-3">
+              <input
+                type="radio"
+                name={`correct-${question.id}`}
+                aria-label={`Answer ${i + 1} is right`}
+                checked={option.correct}
+                disabled={disabled || isSpare}
+                onChange={() =>
+                  onChange({ options: options.map((o) => ({ ...o, correct: o.id === option.id })) })
+                }
+                className={cn('size-5 shrink-0 accent-[var(--brand)]', isSpare && 'invisible')}
+              />
+              <Input
+                wrapperClassName="min-w-0 flex-1"
+                className={cn(
+                  isSpare && 'border-dashed bg-transparent',
+                  option.correct && 'border-brand',
+                )}
+                aria-label={isSpare ? 'Another answer' : `Answer ${i + 1}`}
+                placeholder={isSpare ? 'Type another answer' : 'Answer'}
+                maxLength={500}
+                value={option.text}
+                onChange={(e) => write(option.id, e.target.value)}
+                disabled={disabled}
+              />
+              {option.correct ? (
+                <span className="shrink-0 text-note font-semibold text-brand-fg max-sm:hidden">
+                  Right answer
+                </span>
+              ) : null}
+              {disabled ? null : (
+                <IconButton
+                  label={`Remove answer ${i + 1}`}
+                  icon={X}
+                  className={cn(isSpare && 'invisible')}
+                  onClick={() => onChange({ options: options.filter((o) => o.id !== option.id) })}
+                />
+              )}
+            </div>
+          )
+        })}
+      </fieldset>
+      {explains ? (
+        <Textarea
+          rows={2}
+          label="Why it is right"
+          hint="Learners see it after they answer. Optional."
+          maxLength={2000}
+          value={explanation ?? ''}
+          onChange={(e) => onChange({ explanation: e.target.value || undefined })}
+          disabled={disabled}
+        />
+      ) : disabled ? null : (
+        <Button variant="ghost" size="sm" icon={Plus} onClick={() => setExplains(true)}>
+          Explain the answer
+        </Button>
+      )}
+      {problem && !disabled ? (
+        <p className="flex items-center gap-1.5 text-small font-semibold text-warning">
+          <CircleAlert className="size-4 shrink-0" aria-hidden /> {problem.todo}
+        </p>
+      ) : null}
+    </Card>
+  )
+}
+
+function IconButton({
+  label,
+  icon: Icon,
+  className,
+  onClick,
+}: {
+  label: string
+  icon: typeof X
+  className?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        'flex size-8 shrink-0 items-center justify-center rounded-sm text-ink-secondary hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+        className,
+      )}
+    >
+      <Icon className="size-4" aria-hidden />
+    </button>
   )
 }
 
@@ -256,21 +487,4 @@ export function QuizEditor({
 const storable = (quiz: QuizDefinitionInput) => {
   const finished = quizDefinitionSchema.safeParse(quiz)
   return finished.success ? finished : draftQuizSchema.safeParse(quiz)
-}
-
-const describe = (
-  issues: ReadonlyArray<{ path: PropertyKey[]; message: string }>,
-  quiz: QuizDefinitionInput,
-) => [...new Set(issues.map((i) => `${describePath(i.path.map(String), quiz)}: ${i.message}`))]
-
-function describePath(path: string[], quiz: QuizDefinitionInput): string {
-  if (path[0] === 'questions' && path[1] !== undefined) {
-    const qi = Number(path[1])
-    const q = quiz.questions[qi]
-    const label = `Q${qi + 1}${q?.prompt ? ` "${q.prompt.slice(0, 30)}"` : ''}`
-    if (path[2] === 'options') return `${label} options`
-    if (path[2]) return `${label} ${path[2]}`
-    return label
-  }
-  return path.join('.') || 'Quiz'
 }

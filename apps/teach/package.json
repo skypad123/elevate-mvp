@@ -32,7 +32,7 @@
     "@dnd-kit/sortable": "10.0.0",
     "@dnd-kit/utilities": "3.2.2",
     "@mux/mux-player-react": "3.14.1",
-    "@mux/mux-uploader-react": "1.6.1",
+    "@mux/upchunk": "3.5.0",
     "@tiptap/core": "3.33.0",
     "@tiptap/extension-image": "3.33.0",
     "@tiptap/extension-link": "3.33.0",

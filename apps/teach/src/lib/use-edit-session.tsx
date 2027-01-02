@@ -90,7 +90,7 @@ export function EditSessionProvider({
       if (document.visibilityState === 'visible') void session.tick()
     }
     const closing = (event: BeforeUnloadEvent) => {
-      if (session.token && session.hasUnsaved()) event.preventDefault()
+      if (session.token && (session.hasUnsaved() || session.hasUploads())) event.preventDefault()
     }
     document.addEventListener('visibilitychange', seen)
     window.addEventListener('beforeunload', closing)
@@ -145,7 +145,7 @@ export function useStartEditing(courseId: string) {
 export function useUnsaved<T>(
   key: string,
   initial: () => T,
-  how: { label: string; save: Save<T>; ms?: number },
+  how: { label: string; save: Save<T>; ms?: number; patient?: boolean },
 ) {
   const { session } = useEditSession()
   const [value, setValue] = useState<T>(() => session.unsaved<T>(key)?.value ?? initial())
@@ -181,19 +181,6 @@ export function useTextFlush(label: string) {
     }
   }, [session, label])
   return ref
-}
-
-/** Tells the session about an upload, so that it is not cut off. For `MediaUploader`'s `onBusy`. */
-export function useUploadHold() {
-  const { session } = useEditSession()
-  const over = useRef<(() => void) | null>(null)
-  return useCallback(
-    (busy: boolean) => {
-      over.current?.()
-      over.current = busy ? session.addUpload() : null
-    },
-    [session],
-  )
 }
 
 /**

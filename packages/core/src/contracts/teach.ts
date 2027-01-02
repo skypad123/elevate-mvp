@@ -111,6 +111,11 @@ export const reorderSchema = z.object({ ids: z.array(uuidSchema).min(1).max(500)
 
 export const prerequisitesSchema = z.object({ prerequisiteIds: z.array(uuidSchema).max(50) })
 
+/** Every prerequisite of a course at once: the lesson, and one that has to be done before it. */
+export const coursePathsSchema = z.object({
+  links: z.array(z.object({ lessonId: uuidSchema, prerequisiteId: uuidSchema })).max(5000),
+})
+
 export const artefactTypeSchema = z.enum(['video', 'audio', 'text', 'quiz'])
 
 export const createArtefactSchema = z.object({
@@ -123,6 +128,8 @@ export const updateArtefactSchema = z.object({
   contentJson: richTextDocSchema.nullable().optional(),
   durationSeconds: z.number().int().min(0).nullable().optional(),
 })
+
+export const moveArtefactSchema = z.object({ lessonId: uuidSchema })
 
 /** Saving a quiz never needs it to be finished; publishing the course does (ADR 022). */
 export const upsertQuizSchema = draftQuizSchema

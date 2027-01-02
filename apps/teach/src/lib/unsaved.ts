@@ -18,6 +18,8 @@ export type Save<T> = (value: T) => Saving
  */
 export class Unsaved<T = unknown> {
   sending = false
+  /** Not saved with the rest every minute. */
+  patient = false
   private timer: ReturnType<typeof setTimeout> | null = null
   private answer: Promise<boolean> | null = null
   private sent: T | undefined

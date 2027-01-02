@@ -176,3 +176,37 @@ describe('finishing', () => {
     expect(log).toEqual(['take', 'release token-1'])
   })
 })
+
+describe('a change that waits', () => {
+  const later = (session: EditSession, save: () => Promise<unknown>) =>
+    session.change('delete:x', true, {
+      label: 'deleting x',
+      ms: 90_000,
+      patient: true,
+      save: () => ({ request: save(), complete: true }),
+    })
+
+  it('is not sent with the rest every minute, and can be dropped until it is', async () => {
+    const { session } = setup()
+    await session.start()
+    const save = vi.fn(async () => {})
+    later(session, save)
+    await minutes(1.1)
+    expect(save).not.toHaveBeenCalled()
+    expect(session.drop('delete:x')).toBe(true)
+    await minutes(2)
+    expect(save).not.toHaveBeenCalled()
+  })
+  it('is sent when its time is up, or when the person is done', async () => {
+    const { session } = setup()
+    await session.start()
+    const save = vi.fn(async () => {})
+    later(session, save)
+    await minutes(1.6)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(session.drop('delete:x')).toBe(false)
+    later(session, save)
+    expect(await session.stop()).toBe(true)
+    expect(save).toHaveBeenCalledTimes(2)
+  })
+})
