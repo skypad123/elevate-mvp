@@ -474,11 +474,16 @@ export function zoneLabel(timeZone: string): string {
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>()
-function formatter(key: string, timeZone: string, options: Intl.DateTimeFormatOptions) {
-  const id = `${key}|${timeZone}`
+function formatter(
+  key: string,
+  timeZone: string,
+  options: Intl.DateTimeFormatOptions,
+  locale = 'en-SG',
+) {
+  const id = `${key}|${timeZone}|${locale}`
   let f = formatters.get(id)
   if (!f) {
-    f = new Intl.DateTimeFormat('en-SG', { timeZone, ...options })
+    f = new Intl.DateTimeFormat(locale, { timeZone, ...options })
     formatters.set(id, f)
   }
   return f
@@ -499,13 +504,13 @@ export function formatShortDate(iso: string, timeZone: string): string {
   return formatter('short', timeZone, { day: 'numeric', month: 'short' }).format(new Date(iso))
 }
 
-/** What a date's tile says: "Sat", "7", "Mar". */
-export function dateParts(iso: string, timeZone: string) {
+/** What a date's tile says: "Sat", "7", "Mar". The day is the number alone in every language. */
+export function dateParts(iso: string, timeZone: string, locale?: string) {
   const at = new Date(iso)
   return {
-    weekday: formatter('weekday', timeZone, { weekday: 'short' }).format(at),
+    weekday: formatter('weekday', timeZone, { weekday: 'short' }, locale).format(at),
     day: formatter('dayOfMonth', timeZone, { day: 'numeric' }).format(at),
-    month: formatter('month', timeZone, { month: 'short' }).format(at),
+    month: formatter('month', timeZone, { month: 'short' }, locale).format(at),
   }
 }
 

@@ -30,27 +30,4 @@ export const teachShellZh = {
   'start.invited.title': '收到了邀请？',
   'start.invited.body':
     '请打开邀请邮件中的链接。如果您是用另一个邮箱地址接受的邀请，需要等机构的所有者确认，确认后您会收到邮件。',
-
-  'dashboard.welcome': '欢迎，{name}',
-  'dashboard.stat.live': '在售课程',
-  'dashboard.stat.live.hint': '正在招收新学员',
-  'dashboard.stat.sales': '销量',
-  'dashboard.stat.sales.hint': '您所有课程的付费报名数',
-  'dashboard.stat.net': '净收入',
-  'dashboard.stat.net.hint': '已扣除 Stripe 手续费和佣金 · 查看收入',
-  'dashboard.stat.drafts': '草稿',
-  'dashboard.stat.drafts.hint': '您现在可以编辑的课程',
-  'dashboard.courses.description': '编写课程，然后自行发布。',
-  'dashboard.courses.description.member': '编辑您所负责课程的草稿，由负责该课程的人发布。',
-  'dashboard.courses.loadFailed': '无法加载课程',
-  'dashboard.courses.empty.title': '还没有课程',
-  'dashboard.courses.empty.body': '创建课程，添加课时和内容，然后发布。',
-  'dashboard.courses.nothing.title': '尚未为您分配内容',
-  'dashboard.courses.nothing.site': '查看课程网站',
-  'dashboard.courses.nothing.body.admin':
-    '由所有者 {name} 选择您负责的课程和班级。您也可以新建自己的课程，并由您负责。',
-  'dashboard.courses.nothing.body.member':
-    '由所有者 {name} 选择您参与的课程。选择完成后，课程会显示在这里。',
-  'dashboard.courses.open': '前往课程',
-  'dashboard.courses.all': '全部 {count} 门课程',
 } satisfies Record<keyof typeof teachShellEn, string>

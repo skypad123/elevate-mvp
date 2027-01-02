@@ -4,6 +4,7 @@
  */
 export const teachKeys = {
   profile: (profileId: string) => ['teach', profileId, 'profile'] as const,
+  dashboard: (profileId: string) => ['teach', profileId, 'dashboard'] as const,
   stripe: (profileId: string) => ['teach', profileId, 'stripe'] as const,
   earnings: (profileId: string) => ['teach', profileId, 'earnings'] as const,
   courseEarnings: (profileId: string, courseId: string) =>

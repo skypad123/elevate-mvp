@@ -45,31 +45,4 @@ export const teachShellEn = {
   'start.invited.title': 'Invited to an organisation?',
   'start.invited.body':
     'Open the link in the invitation email. If you accepted it from another address, the organisation’s owner has to confirm first; you will get an email when they do.',
-
-  // The dashboard of an organisation. {name} is the organisation's display name.
-  'dashboard.welcome': 'Welcome, {name}',
-  'dashboard.stat.live': 'Courses on sale',
-  'dashboard.stat.live.hint': 'Taking new learners',
-  'dashboard.stat.sales': 'Sales',
-  'dashboard.stat.sales.hint': 'Paid enrolments across your courses',
-  'dashboard.stat.net': 'Net earnings',
-  'dashboard.stat.net.hint': 'After Stripe fees and commission · see earnings',
-  'dashboard.stat.drafts': 'Drafts',
-  'dashboard.stat.drafts.hint': 'Courses you can edit now',
-  'dashboard.courses.description': 'Build a course, then publish it yourself.',
-  // The same card for someone who cannot create courses (a standard member)
-  'dashboard.courses.description.member':
-    'Edit the drafts of your courses. Whoever runs a course publishes it.',
-  'dashboard.courses.loadFailed': 'Could not load courses',
-  'dashboard.courses.empty.title': 'No courses yet',
-  'dashboard.courses.empty.body': 'Create a course, add lessons and content, then publish it.',
-  // Instead of the two above, for someone who was given no course. {name} is the owner's name.
-  'dashboard.courses.nothing.title': 'Nothing is assigned to you yet',
-  'dashboard.courses.nothing.site': 'View the course site',
-  'dashboard.courses.nothing.body.admin':
-    '{name}, the owner, chooses which courses and classes you run. You can also start a course of your own, and it is yours to run from then on.',
-  'dashboard.courses.nothing.body.member':
-    '{name}, the owner, chooses which courses you work on. They show here as soon as that is done.',
-  'dashboard.courses.open': 'Go to courses',
-  'dashboard.courses.all': 'All {count} courses',
 } as const

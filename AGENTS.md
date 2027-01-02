@@ -83,6 +83,11 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   and class ID. What creates a course or class gives it to its creator (`giveMadeCourse`,
   `giveMadeClass`) in the same transaction. Money of the whole organisation (payouts, held money, the
   commission rate) needs `payouts.read`; `earnings.read` is for the sales of what someone runs.
+- Teach's dashboard is one answer (ADR 030): `DashboardService.view` leaves out what the actor does not
+  see and the page shows what is there, so a new part of it is cut in the service, never in the page.
+  What waits for someone is a `DashboardNeed`, sent only to who can settle it. A course's
+  `draft_edited_at` and `draft_edited_by` are written only by `CoursesService`, where it checks the
+  draft's lock and where it opens a draft.
 - An organisation's owner accepts the organisation terms before anyone uses it in Teach (ADR 024):
   `requireProfile` answers 403 `terms_required` until there is a `terms_acceptances` row for
   `ORGANISATION_TERMS_VERSION`. A route takes `{ beforeTerms: true }` only if the terms leave it

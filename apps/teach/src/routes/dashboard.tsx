@@ -1,258 +1,285 @@
-import { formatSgd } from '@elevate/core'
+import { CLASS_TIME_ZONE, type DashboardView, needTab } from '@elevate/core'
 import {
-  Badge,
   Button,
-  Card,
-  CardHeader,
+  Columns,
   EmptyState,
-  formatBps,
   PageHeader,
   Skeleton,
-  StatCard,
-  StatGrid,
-  WithAside,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@elevate/web-ui'
 import { usePortalAuth } from '@elevate/web-ui/portal'
-import { useErrorMessage, useT } from '@elevate/web-ui/preferences'
-import { ArrowRight, BookOpen, CreditCard, ExternalLink, ShieldCheck } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { useErrorMessage, useFormatDate, useT } from '@elevate/web-ui/preferences'
+import { BookOpen, CalendarDays, Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { CourseStatusBadge } from '../components/course-status'
-import { NothingAssigned, useIsGiven } from '../components/nothing-assigned'
-import { PayeeDialog } from '../components/payee-dialog'
-import { useClassSales } from '../lib/classes'
-import { useCourses } from '../lib/courses'
+import {
+  BestClassesPanel,
+  TaughtPanel,
+  TeachToday,
+  UpcomingPanel,
+} from '../components/dashboard-classes'
+import {
+  BestCoursesPanel,
+  CarryOn,
+  DraftsPanel,
+  OtherCourses,
+} from '../components/dashboard-courses'
+import { SalesSection } from '../components/dashboard-figures'
+import { NeedsYou, useCountLabel } from '../components/dashboard-needs'
+import { PaymentsAndPlan } from '../components/dashboard-organisation'
+import { Count } from '../components/dashboard-panel'
+import { GetReady } from '../components/dashboard-setup'
+import { NothingAssigned } from '../components/nothing-assigned'
+import {
+  carryOnWith,
+  type DashboardTab,
+  isToday,
+  nextSession,
+  useDashboard,
+  useDashboardTab,
+} from '../lib/dashboard'
 import { useCurrentProfile } from '../lib/profile'
-import { useEarnings, useStripeLinks, useStripeStatus } from '../lib/queries'
+import { useOpensLine } from './members/shared'
 
-/** The profile's payout account. The owner and superadmins see its state; only the owner manages it. */
-export function StripeCard() {
-  const { profile, can } = useCurrentProfile()
-  const stripe = useStripeStatus()
-  const links = useStripeLinks()
-  const t = useT()
-  const [askPayee, setAskPayee] = useState(false)
-  const status = stripe.data
-  const canManage = can('stripe.links')
-  // Once the profile has started selling classes, Elevate times its payouts, not Stripe.
-  const classSales = useClassSales(profile?.classesEnabled ?? false)
-  const held =
-    classSales.data?.payoutMode === 'manual' || classSales.data?.payoutMode === 'switching'
-
-  // Payable: the account is active on our side and Stripe allows charges.
-  const enabled = status?.status === 'active' && status.chargesEnabled
-  // Support recorded that the legal name on a company's account is another company's.
-  const nameMismatch = !!status?.chargesEnabled && status.nameMismatch
-  return (
-    <Card as="section">
-      <CardHeader
-        title={t('payments.title')}
-        description={
-          enabled
-            ? t(held ? 'payments.description.held' : 'payments.description.enabled')
-            : nameMismatch
-              ? t('payments.description.nameCheck')
-              : t('payments.description.connect')
-        }
-        action={
-          <Badge tone={enabled ? 'success' : status?.connected ? 'warning' : 'neutral'}>
-            {enabled
-              ? t('payments.badge.enabled')
-              : nameMismatch
-                ? t('payments.badge.nameCheck')
-                : status?.connected
-                  ? t('payments.badge.onboarding')
-                  : t('payments.badge.notConnected')}
-          </Badge>
-        }
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        {nameMismatch ? (
-          <>
-            <span className="text-small text-ink-secondary">{t('payments.nameCheck.note')}</span>
-            {canManage ? (
-              <Button
-                variant="secondary"
-                icon={ExternalLink}
-                loading={links.busy}
-                onClick={links.openDashboard}
-              >
-                {t('stripe.openDashboard')}
-              </Button>
-            ) : null}
-          </>
-        ) : !canManage ? (
-          <span className="text-small text-ink-secondary">{t('payments.ownerOnly')}</span>
-        ) : enabled ? (
-          <Button
-            variant="secondary"
-            icon={ExternalLink}
-            loading={links.busy}
-            onClick={links.openDashboard}
-          >
-            {t('stripe.openDashboard')}
-          </Button>
-        ) : (
-          <Button
-            variant="accent"
-            icon={CreditCard}
-            loading={links.busy || stripe.isPending}
-            // The first time, Stripe has to be told whether a person or a company is paid.
-            onClick={() => (status?.connected ? links.connect() : setAskPayee(true))}
-          >
-            {status?.connected ? t('payments.finishOnboarding') : t('stripe.connect')}
-          </Button>
-        )}
-        {enabled && typeof profile?.commissionBps === 'number' ? (
-          <span className="text-small text-ink-tertiary">
-            {t('payments.commission', { rate: formatBps(profile.commissionBps) })}
-          </span>
-        ) : null}
-        {status && !enabled && !nameMismatch && status.detailsSubmitted ? (
-          <span className="text-small text-ink-secondary">{t('payments.verifying')}</span>
-        ) : null}
-      </div>
-      {/* Mounted only while open, so it starts from what is known about the organisation. */}
-      {askPayee ? (
-        <PayeeDialog
-          open
-          onClose={() => setAskPayee(false)}
-          busy={links.busy}
-          onContinue={(payee) => void links.connect(payee)}
-        />
-      ) : null}
-    </Card>
-  )
-}
-
-/** How many courses the dashboard lists: an even number, for the two columns of a wide window. */
-const SHOWN = 8
-
-/** The courses, beside the payout account for those who see it. */
-function Beside({ children }: { children: ReactNode }) {
-  const { can } = useCurrentProfile()
-  return can('payouts.read') ? (
-    <WithAside className="mt-6" aside={<StripeCard />}>
-      {children}
-    </WithAside>
-  ) : (
-    <div className="mt-6">{children}</div>
-  )
-}
-
+/**
+ * The first page of an organisation in Teach (ADR 030). The API leaves out what the person does not
+ * see, so what is there is what is shown: a role is asked about only for how a part looks.
+ */
 export function Dashboard() {
-  const { user } = usePortalAuth()
-  const { displayName, path, can } = useCurrentProfile()
+  const { name } = usePortalAuth()
+  const { path, can, profile } = useCurrentProfile()
   const t = useT()
   const errorMessage = useErrorMessage()
-  const courses = useCourses()
-  const seesMoney = can('earnings.read')
-  const creates = can('course.create')
-  const isGiven = useIsGiven()
-  const earnings = useEarnings(seesMoney)
-  const list = (courses.data ?? []).filter((c) => c.status !== 'archived')
-  const live = list.filter((c) => c.status === 'live').length
-  const drafts = list.reduce((n, c) => n + c.drafts.length, 0)
+  const dashboard = useDashboard()
+  const view = dashboard.data
+  // A new organisation makes its first one from its list of steps.
+  const buttons = !!view && !(view.setup && !view.setup.made)
   return (
     <>
       <PageHeader
         eyebrow={t('nav.dashboard')}
-        title={t('dashboard.welcome', { name: displayName })}
-        description={user?.email}
-      />
-      <StatGrid>
-        <StatCard
-          label={t('dashboard.stat.live')}
-          value={courses.isPending ? '—' : String(live)}
-          hint={t('dashboard.stat.live.hint')}
-        />
-        {seesMoney ? (
-          <>
-            <StatCard
-              label={t('dashboard.stat.sales')}
-              value={earnings.data ? String(earnings.data.totals.paymentCount) : '—'}
-              hint={t('dashboard.stat.sales.hint')}
-            />
-            <Link to={path('/earnings')} className="block">
-              <StatCard
-                label={t('dashboard.stat.net')}
-                value={earnings.data ? formatSgd(earnings.data.totals.netCents) : '—'}
-                hint={t('dashboard.stat.net.hint')}
-                className="h-full transition-colors hover:border-brand"
-              />
-            </Link>
-          </>
-        ) : (
-          <StatCard
-            label={t('dashboard.stat.drafts')}
-            value={courses.isPending ? '—' : String(drafts)}
-            hint={t('dashboard.stat.drafts.hint')}
-          />
-        )}
-      </StatGrid>
-      <Beside>
-        <Card as="section">
-          <CardHeader
-            title={t('nav.courses')}
-            description={
-              creates
-                ? t('dashboard.courses.description')
-                : t('dashboard.courses.description.member')
-            }
-            action={<ShieldCheck className="size-5 text-brand-fg" />}
-          />
-          {courses.isPending ? (
-            <Skeleton className="h-32 w-full" />
-          ) : courses.isError ? (
-            <EmptyState
-              tone="danger"
-              title={t('dashboard.courses.loadFailed')}
-              body={errorMessage(courses.error)}
-              className="py-8"
-            />
-          ) : list.length === 0 && isGiven ? (
-            <NothingAssigned icon={BookOpen} className="py-8" />
-          ) : list.length === 0 ? (
-            <EmptyState
-              icon={BookOpen}
-              title={t('dashboard.courses.empty.title')}
-              body={t('dashboard.courses.empty.body')}
-              action={
-                creates ? (
-                  <Button asChild variant="secondary">
-                    <Link to={path('/courses')}>{t('dashboard.courses.open')}</Link>
-                  </Button>
-                ) : undefined
-              }
-              className="py-8"
-            />
-          ) : (
-            <ul className="grid grid-cols-1 gap-x-10 2xl:grid-cols-2">
-              {list.slice(0, SHOWN).map((c) => (
-                <li key={c.id} className="min-w-0 border-t border-border">
-                  <Link
-                    to={path(`/courses/${c.id}`)}
-                    className="flex items-center justify-between gap-3 py-3 hover:text-brand-fg"
-                  >
-                    <span className="min-w-0 truncate font-semibold">{c.title}</span>
-                    <span className="flex shrink-0 items-center gap-2">
-                      <CourseStatusBadge status={c.status} />
-                      <ArrowRight className="size-4 text-ink-tertiary" />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-              {list.length > SHOWN ? (
-                <li className="border-t border-border pt-3 2xl:col-span-full">
-                  <Link to={path('/courses')} className="text-small font-semibold text-brand-fg">
-                    {t('dashboard.courses.all', { count: list.length })}
-                  </Link>
-                </li>
+        title={name ? t('dashboard.welcome', { name }) : t('dashboard.welcome.noName')}
+        description={<About view={view} />}
+        actions={
+          buttons && can('course.create') ? (
+            <>
+              {profile?.classesEnabled && can('class.manage') ? (
+                <Button asChild variant="secondary" icon={Plus}>
+                  <Link to={path('/classes/new')}>{t('dashboard.newClass')}</Link>
+                </Button>
               ) : null}
-            </ul>
-          )}
-        </Card>
-      </Beside>
+              <Button asChild icon={Plus}>
+                <Link to={path('/courses?new')}>{t('dashboard.newCourse')}</Link>
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
+      {view ? (
+        <Body view={view} />
+      ) : dashboard.isError ? (
+        <EmptyState
+          tone="danger"
+          title={t('dashboard.loadFailed')}
+          body={errorMessage(dashboard.error)}
+          action={
+            <Button variant="secondary" onClick={() => void dashboard.refetch()}>
+              {t('dashboard.tryAgain')}
+            </Button>
+          }
+        />
+      ) : (
+        <div className="space-y-6">
+          <Skeleton className="h-36 w-full rounded-card" />
+          <Skeleton className="h-96 w-full rounded-card" />
+        </div>
+      )}
     </>
+  )
+}
+
+/** The organisation and the day, or how much of it is the person's. */
+function About({ view }: { view: DashboardView | undefined }) {
+  const t = useT()
+  const formatDate = useFormatDate()
+  const opensLine = useOpensLine()
+  const { displayName, role } = useCurrentProfile()
+  if (view?.given && role !== 'staff') {
+    const { courses, classes, everyCourse, everyClass } = view.given
+    const what = opensLine({
+      courses,
+      classes,
+      allCourses: everyCourse,
+      allClasses: everyClass,
+    })
+    const words = { organisation: displayName, role: t(`profileRole.${role}`) }
+    return what
+      ? t('dashboard.about.given', { ...words, what })
+      : t('dashboard.about.nothing', words)
+  }
+  return t('dashboard.about.today', {
+    organisation: displayName,
+    date: formatDate(new Date().toISOString(), {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      timeZone: CLASS_TIME_ZONE,
+    }),
+  })
+}
+
+function Body({ view }: { view: DashboardView }) {
+  const { user } = usePortalAuth()
+  const { role, can } = useCurrentProfile()
+  const { setup, needs, classes, courses, sales, given } = view
+  const member = role === 'member'
+  const nothing =
+    given !== null &&
+    courses.drafts.length + courses.published.length === 0 &&
+    !classes?.upcoming.length &&
+    given.courses + given.classes === 0 &&
+    !given.everyCourse &&
+    !given.everyClass
+  if (nothing) return <NothingAssigned icon={BookOpen} />
+  // Nothing to list yet, and every figure would be zero.
+  if (setup && !setup.made) return <GetReady setup={setup} />
+
+  const now = Date.now()
+  const upcoming = classes?.upcoming ?? []
+  const today = upcoming.filter((c) => {
+    const next = nextSession(c, now)
+    return (
+      member &&
+      c.status === 'published' &&
+      c.instructor.userId === user?.id &&
+      next !== null &&
+      isToday(next.startsAt, c.timeZone, now)
+    )
+  })
+  const carryOn = member ? carryOnWith(courses.drafts) : null
+
+  const classesPart = classes ? (
+    <div className="space-y-6">
+      {member ? (
+        <TaughtPanel
+          classes={upcoming.filter((c) => !today.includes(c))}
+          someToday={today.length > 0}
+        />
+      ) : (
+        <WithSales view={view} tab="classes">
+          <UpcomingPanel classes={upcoming} given={given !== null} />
+          {sales ? <BestClassesPanel best={sales.classes.best} /> : null}
+        </WithSales>
+      )}
+    </div>
+  ) : null
+  const coursesPart = (
+    <div className="space-y-6">
+      {member ? (
+        carryOn ? (
+          <Columns className="3xl:grid-cols-2">
+            <CarryOn with={carryOn} />
+            <OtherCourses
+              alone={false}
+              drafts={courses.drafts.filter((d) => d !== carryOn)}
+              published={courses.published}
+            />
+          </Columns>
+        ) : (
+          <OtherCourses alone drafts={[]} published={courses.published} />
+        )
+      ) : (
+        <WithSales view={view} tab="courses">
+          <DraftsPanel drafts={courses.drafts} given={given !== null} />
+          {sales ? <BestCoursesPanel best={sales.courses.best} /> : null}
+        </WithSales>
+      )}
+    </div>
+  )
+  return (
+    <>
+      {setup ? <GetReady setup={setup} /> : null}
+      <NeedsYou needs={needs} />
+      <TeachToday classes={today} />
+      {classesPart ? (
+        <TwoTabs
+          view={view}
+          first={can('class.manage') ? 'classes' : 'courses'}
+          classes={classesPart}
+          courses={coursesPart}
+        />
+      ) : (
+        coursesPart
+      )}
+      <div className="mt-8 empty:hidden">
+        <PaymentsAndPlan payments={view.payments} plan={view.plan} />
+      </div>
+    </>
+  )
+}
+
+/** The figures of a tab with its two lists: above them for the whole organisation, below for an admin. */
+function WithSales({
+  view: { sales, given, classes, setup },
+  tab,
+  children,
+}: {
+  view: DashboardView
+  tab: DashboardTab
+  children: ReactNode
+}) {
+  // Before the first learner there is nothing to add up.
+  const figures =
+    sales && !setup ? (
+      <SalesSection sales={sales} tab={tab} given={given !== null} both={classes !== null} />
+    ) : null
+  return (
+    <>
+      {given ? null : figures}
+      <Columns className="items-stretch 3xl:grid-cols-2">{children}</Columns>
+      {given ? figures : null}
+    </>
+  )
+}
+
+function TwoTabs({
+  view,
+  first,
+  classes,
+  courses,
+}: {
+  view: DashboardView
+  first: DashboardTab
+  classes: ReactNode
+  courses: ReactNode
+}) {
+  const t = useT()
+  const countLabel = useCountLabel()
+  const [tab, open] = useDashboardTab(first)
+  const second: DashboardTab = first === 'classes' ? 'courses' : 'classes'
+  const icon = { classes: CalendarDays, courses: BookOpen }
+  return (
+    <Tabs value={tab} onValueChange={(next) => open(next as DashboardTab)}>
+      <TabsList aria-label={t('dashboard.tabs')}>
+        {[first, second].map((key) => {
+          const Icon = icon[key]
+          const count = view.needs.filter((need) => needTab(need) === key).length
+          return (
+            <TabsTrigger key={key} value={key}>
+              <span className="flex items-center gap-2">
+                <Icon className="size-[18px]" aria-hidden />
+                {t(`dashboard.tab.${key}`)}
+                {count > 0 ? <Count n={count} label={countLabel(count)} /> : null}
+              </span>
+            </TabsTrigger>
+          )
+        })}
+      </TabsList>
+      <TabsContent value="classes">{classes}</TabsContent>
+      <TabsContent value="courses">{courses}</TabsContent>
+    </Tabs>
   )
 }

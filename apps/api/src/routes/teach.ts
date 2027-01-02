@@ -42,6 +42,7 @@ import {
 import { rateLimit } from '../middleware/rate-limit'
 import { ConnectService } from '../services/connect.service'
 import { CoursesService } from '../services/courses.service'
+import { DashboardService } from '../services/dashboard.service'
 import { EarningsService } from '../services/earnings.service'
 import { FilesService } from '../services/files.service'
 import { MembersService } from '../services/members.service'
@@ -70,6 +71,7 @@ export const teachRoutes = (deps: Deps) => {
   const courses = new CoursesService(deps)
   const members = new MembersService(deps)
   const earnings = new EarningsService(deps)
+  const dashboard = new DashboardService(deps)
   const plans = new PlansService(deps)
   const files = new FilesService(deps)
   const terms = new TermsService(deps)
@@ -148,6 +150,10 @@ export const teachRoutes = (deps: Deps) => {
           )
           return c.json({ profile }, 200)
         },
+      )
+      // Everyone in the organisation has a dashboard; the service leaves out what a role does not see.
+      .get('/profiles/:profileId/dashboard', on('profile.read'), async (c) =>
+        c.json({ dashboard: await dashboard.view(ensureActor(c.get('actor'))) }, 200),
       )
       // ── Stripe ──
       // Not read-only: it asks Stripe for the account's state and stores it, which can activate

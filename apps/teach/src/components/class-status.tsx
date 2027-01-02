@@ -35,12 +35,22 @@ const LOOK: Record<
   cancelled: { label: 'Cancelled', icon: CircleSlash, tone: 'neutral' },
 }
 
-export function ClassStatusBadge({ of, now = Date.now() }: { of: ClassSummary; now?: number }) {
-  const { label, icon: Icon, tone, className } = LOOK[classState(of, now)]
+export function ClassStatusBadge({
+  of,
+  now = Date.now(),
+  word,
+}: {
+  of: ClassSummary
+  now?: number
+  /** A translated page's word for the state. */
+  word?: (state: ClassState) => string
+}) {
+  const state = classState(of, now)
+  const { label, icon: Icon, tone, className } = LOOK[state]
   return (
     <Badge tone={tone} className={className}>
       {Icon ? <Icon className="size-3.5 shrink-0" strokeWidth={2.4} aria-hidden /> : null}
-      {label}
+      {word ? word(state) : label}
     </Badge>
   )
 }
@@ -49,13 +59,16 @@ export function ClassStatusBadge({ of, now = Date.now() }: { of: ClassSummary; n
 export function DateTile({
   at,
   timeZone,
+  locale,
   className,
 }: {
   at: string | null
   timeZone: string
+  /** The language of a translated page. */
+  locale?: string
   className?: string
 }) {
-  const parts = at ? dateParts(at, timeZone) : null
+  const parts = at ? dateParts(at, timeZone, locale) : null
   return (
     <span
       className={cn(

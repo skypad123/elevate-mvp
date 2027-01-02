@@ -9,10 +9,13 @@ import {
   type CourseView,
   type CreateCourse,
   can,
+  type DashboardCourse,
+  type DashboardDraft,
   type DraftChanges,
   isEmptyDoc,
   type LessonView,
   type PrerequisiteEdge,
+  type PublishCheck,
   type PublishInput,
   previewChangesLeft,
   previewIsShown,
@@ -102,6 +105,59 @@ type Edit = {
 const withDetails = <T extends CourseRow>(course: T, copy: DraftCopy | null): T =>
   copy ? { ...course, ...copy.details } : course
 
+/** A course's lesson with everything that the publish checklist reads of it. */
+type LessonContent = LessonRow & {
+  prerequisites: { prerequisiteLessonId: string }[]
+  artefacts: (ArtefactRow & {
+    media: MediaRow | null
+    quiz: typeof s.quizzes.$inferSelect | null
+  })[]
+}
+const LESSON_CONTENT = {
+  prerequisites: true,
+  artefacts: {
+    orderBy: { position: 'asc', createdAt: 'asc' },
+    with: { media: true, quiz: true },
+  },
+} as const
+
+/** What is between a version of a course and its publication. */
+function checklistOf(
+  course: CourseRow,
+  { hasCover, payable }: { hasCover: boolean; payable: boolean },
+  lessons: readonly LessonContent[],
+): PublishCheck {
+  return validateCourseForPublishing({
+    title: course.title,
+    summary: course.summary,
+    category: course.category,
+    priceCents: course.priceCents,
+    hasThumbnail: hasCover,
+    hasDescription: !isEmptyDoc(course.descriptionJson),
+    lessons: lessons.map((l) => ({
+      id: l.id,
+      title: l.title,
+      artefacts: l.artefacts.map((a) => {
+        const quiz = a.quiz ? quizFromRow(a.quiz) : null
+        return {
+          id: a.id,
+          type: a.type,
+          title: a.title,
+          mediaStatus: a.media?.status ?? null,
+          hasContent: !isEmptyDoc(a.contentJson),
+          quizQuestionCount: quiz?.questions.length ?? 0,
+          quizComplete: quizDefinitionSchema.safeParse(quiz).success,
+        }
+      }),
+    })),
+    prerequisites: lessons.flatMap((l) =>
+      l.prerequisites.map((p) => ({ lessonId: l.id, prerequisiteId: p.prerequisiteLessonId })),
+    ),
+    // Nobody buys a replaced version, and the people who have it still need its corrections.
+    payable: payable || course.status === 'replaced',
+  })
+}
+
 /**
  * The course builder: reads and edits of course content for Teach, the moves between draft, live,
  * on hold and archived, and the read Support uses to look at a course.
@@ -160,13 +216,7 @@ export class CoursesService {
     const lessonRows = await db.query.lessons.findMany({
       where: { courseId, ...scopeFilter(copy?.id ?? null) },
       orderBy: { position: 'asc', createdAt: 'asc' },
-      with: {
-        prerequisites: true,
-        artefacts: {
-          orderBy: { position: 'asc', createdAt: 'asc' },
-          with: { media: true, quiz: true },
-        },
-      },
+      with: LESSON_CONTENT,
     })
 
     const lessons: LessonView[] = []
@@ -206,32 +256,11 @@ export class CoursesService {
 
     const payable = isPayable(course.profile.payoutAccount)
     const thumbnail = cover ? await this.media.toView(cover) : null
-    const checklist = validateCourseForPublishing({
-      title: course.title,
-      summary: course.summary,
-      category: course.category,
-      priceCents: course.priceCents,
-      hasThumbnail: thumbnail?.status === 'ready',
-      hasDescription: !isEmptyDoc(course.descriptionJson),
-      lessons: lessons.map((l) => ({
-        id: l.id,
-        title: l.title,
-        artefacts: l.artefacts.map((a) => ({
-          id: a.id,
-          type: a.type,
-          title: a.title,
-          mediaStatus: a.media?.status ?? null,
-          hasContent: !isEmptyDoc(a.contentJson),
-          quizQuestionCount: a.quiz?.questions.length ?? 0,
-          quizComplete: quizDefinitionSchema.safeParse(a.quiz).success,
-        })),
-      })),
-      prerequisites: lessons.flatMap((l) =>
-        l.prerequisiteIds.map((prerequisiteId) => ({ lessonId: l.id, prerequisiteId })),
-      ),
-      // Nobody buys a replaced version, and the people who have it still need its corrections.
-      payable: payable || course.status === 'replaced',
-    })
+    const checklist = checklistOf(
+      course,
+      { hasCover: thumbnail?.status === 'ready', payable },
+      lessonRows,
+    )
 
     return {
       id: course.id,
@@ -449,6 +478,131 @@ export class CoursesService {
     return out
   }
 
+  /**
+   * The actor's courses for the dashboard: every draft there is with what it still needs, and the
+   * published ones that have none. What was archived is in neither.
+   */
+  async forDashboard(
+    actor: ProfileActor,
+  ): Promise<{ drafts: DashboardDraft[]; published: DashboardCourse[] }> {
+    const { db } = this.deps
+    const now = this.deps.now()
+    const rows = await db.query.courses.findMany({
+      where: { ...givenCourses(actor), status: { ne: 'archived' } },
+      with: {
+        thumbnail: true,
+        profile: { columns: { id: true }, with: { payoutAccount: true } },
+        changeSets: { where: { status: 'open' } },
+      },
+      orderBy: { major: 'desc' },
+    })
+    const open = rows.flatMap((row) => {
+      const copy = row.changeSets[0] ?? null
+      return copy || !row.publishedAt ? [{ row, copy, course: withDetails(row, copy) }] : []
+    })
+    const lessons = open.length
+      ? await db.query.lessons.findMany({
+          where: {
+            courseId: { in: open.map(({ row }) => row.id) },
+            OR: [
+              { changeSetId: { isNull: true } },
+              { changeSetId: { in: open.flatMap(({ copy }) => (copy ? [copy.id] : [])) } },
+            ],
+          },
+          orderBy: { position: 'asc', createdAt: 'asc' },
+          with: LESSON_CONTENT,
+        })
+      : []
+    const drafts: DashboardDraft[] = []
+    for (const { row, copy, course } of open) {
+      const own = lessons.filter(
+        (l) => l.courseId === row.id && l.changeSetId === (copy?.id ?? null),
+      )
+      const cover =
+        course.thumbnailMediaId === row.thumbnailMediaId
+          ? row.thumbnail
+          : course.thumbnailMediaId
+            ? ((await db.query.mediaAssets.findFirst({
+                where: { id: course.thumbnailMediaId },
+              })) ?? null)
+            : null
+      const checklist = checklistOf(
+        course,
+        { hasCover: cover?.status === 'ready', payable: isPayable(row.profile.payoutAccount) },
+        own,
+      )
+      const lock = await draftLockView(db, actor.profileId, row.id, now)
+      const unchanged =
+        checklist.ok &&
+        copy !== null &&
+        changesNothing(await draftChanges(db as DraftTx, row, copy))
+      drafts.push({
+        courseId: row.id,
+        title: course.title,
+        thumbnailUrl: await this.media.publicUrl(cover),
+        version: { major: row.major, minor: row.publishedAt ? row.minor + 1 : row.minor },
+        state: unchanged ? 'unchanged' : checklist.ok ? 'ready' : 'unfinished',
+        problems: checklist.problems.map(({ code, lessonId, artefactId }) => {
+          const number = own.findIndex((l) => l.id === lessonId)
+          const lesson = own[number]
+          const item = lesson?.artefacts.find((a) => a.id === artefactId)
+          return {
+            code,
+            lesson: lesson
+              ? { key: lesson.sourceId ?? lesson.id, number: number + 1, title: lesson.title }
+              : null,
+            item: item
+              ? {
+                  key: item.sourceId ?? item.id,
+                  title: item.title,
+                  type: item.type,
+                  file:
+                    code !== 'media_not_ready'
+                      ? null
+                      : !item.media
+                        ? 'missing'
+                        : item.media.status === 'errored'
+                          ? 'failed'
+                          : 'processing',
+                }
+              : null,
+          }
+        }),
+        editedAt: (row.draftEditedAt ?? copy?.openedAt ?? row.createdAt).toISOString(),
+        lastEditedByViewer: row.draftEditedBy === actor.userId,
+        editor: lock ? { name: lock.name, isViewer: lock.userId === actor.userId } : null,
+      })
+    }
+    drafts.sort(
+      (a, b) =>
+        Number(b.state === 'ready') - Number(a.state === 'ready') ||
+        b.editedAt.localeCompare(a.editedAt),
+    )
+
+    // The newest published version stands for the course, as in its list.
+    const drafted = new Set(open.map(({ row }) => row.versionGroupId))
+    const current = rows.filter(
+      (row) => row.publishedAt && row.status !== 'replaced' && !drafted.has(row.versionGroupId),
+    )
+    const counts = await enrolCounts(
+      db,
+      current.map((row) => row.versionGroupId),
+    )
+    const published = await Promise.all(
+      current.map(async (row) => ({
+        courseId: row.id,
+        title: row.title,
+        thumbnailUrl: await this.media.publicUrl(row.thumbnail),
+        version: { major: row.major, minor: row.minor },
+        publishedAt: (row.publishedAt as Date).toISOString(),
+        enrolCount: counts.get(row.versionGroupId) ?? row.enrolCount,
+        onSale: row.status === 'live',
+      })),
+    )
+    published.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt))
+    return { drafts, published }
+  }
+
   /** The draft if there is one, unless the published version is asked for. */
   async view(
     actor: ProfileActor,
@@ -530,8 +684,17 @@ export class CoursesService {
       assertEditable(course, copy)
       await useDraftLock(tx, actor, course.id, this.deps.now(), true)
       await edit({ tx, course, copy, scope: copy?.id ?? null })
+      await this.leftOff(tx, actor, course.id)
     })
     return this.loadCourseView(courseId)
+  }
+
+  /** Notes who was in the draft last, and when. */
+  private async leftOff(tx: DraftTx, actor: ProfileActor, courseId: string): Promise<void> {
+    await tx
+      .update(s.courses)
+      .set({ draftEditedAt: this.deps.now(), draftEditedBy: actor.userId })
+      .where(eq(s.courses.id, courseId))
   }
 
   /** As `editing`, for a lesson of the version being edited. */
@@ -618,6 +781,7 @@ export class CoursesService {
         .returning()
       if (!course) throw new Error('failed to create course')
       await giveMadeCourse(tx, actor, course.versionGroupId)
+      await this.leftOff(tx, actor, course.id)
       return course.id
     })
     return this.loadCourseView(id)
@@ -853,7 +1017,10 @@ export class CoursesService {
       if (!course.publishedAt)
         throw errors.conflict('not_published', 'This course is a draft already')
       if (course.status === 'archived') throw archived('edit')
+      const open = await findDraft(tx, course.id)
+      if (open) return
       await openDraft(tx, course, actor.userId, this.deps.now())
+      await this.leftOff(tx, actor, course.id)
     })
     return this.loadCourseView(courseId)
   }
@@ -881,6 +1048,7 @@ export class CoursesService {
         slug: await this.uniqueSlug(`${course.slug}-v${major}`, tx),
         now: this.deps.now(),
       })
+      await this.leftOff(tx, actor, next)
       await recordMove(tx, actor, next, 'course.major_version', {
         from: `${course.major}.${course.minor}`,
         courseId,

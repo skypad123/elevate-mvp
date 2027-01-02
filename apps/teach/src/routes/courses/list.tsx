@@ -56,11 +56,12 @@ const FILTERS: Array<{ key: string; label: string; holds: (c: CourseSummary) => 
 export function CoursesPage() {
   const courses = useCourses()
   const { can } = useCurrentProfile()
-  const [open, setOpen] = useState(false)
   // Staff fix existing content; starting a course is the teacher's to do.
   const canCreate = can('course.create')
   const isGiven = useIsGiven()
   const [params, setParams] = useSearchParams()
+  // The dashboard's New course button comes here with the form open.
+  const [open, setOpen] = useState(canCreate && params.has('new'))
   const [find, setFind] = useState('')
   const all = courses.data ?? []
   const filters = FILTERS.map((f) => ({ ...f, count: all.filter(f.holds).length })).filter(
