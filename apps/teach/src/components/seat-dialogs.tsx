@@ -22,7 +22,7 @@ export const MOVE_PROBLEM_LABEL: Record<MoveProblem, string> = {
   open_mark: 'The learner has a manual mark that can still be disputed.',
   refund_in_progress: 'A refund for this seat is under way.',
   bank_dispute_open: 'The learner’s bank is deciding a dispute about the payment.',
-  different_course: 'That class is of another course.',
+  different_price: 'That class has another price.',
   target_not_published: 'That class is not published, or it was cancelled.',
   target_started: 'That class has started.',
   target_full: 'That class is full.',
@@ -45,11 +45,11 @@ const learners = (n: number) => `${n} learner${n === 1 ? '' : 's'}`
  * Who a cancellation refunds, from the seats table, as `SeatsService.cancel` decides it: a learner
  * not counted as attended and with no open manual mark is refunded in full; one with an open mark
  * waits until the mark settles or is disputed; one counted as attended gets the share for the
- * blocks not yet started (G12), or nothing when every block has started.
+ * sessions not yet started (G12), or nothing when every session has started.
  */
 export function cancelCounts(detail: ClassDetail, seats: SeatView[], now = Date.now()) {
   const active = seats.filter((s) => s.status === 'active')
-  const blocksLeft = detail.blocks.filter((b) => Date.parse(b.startsAt) > now).length
+  const blocksLeft = detail.blocks.filter((b) => b.startsAt && Date.parse(b.startsAt) > now).length
   return {
     full: active.filter((s) => !s.counted && !s.openMarkUntil).length,
     openMark: active.filter((s) => !s.counted && !!s.openMarkUntil).length,
@@ -132,8 +132,8 @@ export function CancelClassDialog({
           </li>
           <li>
             {counts.blocksLeft > 0
-              ? `${learners(counts.attended)} counted as attended will be refunded the part of the price for the ${counts.blocksLeft} of ${counts.blocks} blocks not yet started.`
-              : `${learners(counts.attended)} counted as attended will not be refunded, because every block has started.`}
+              ? `${learners(counts.attended)} counted as attended will be refunded the part of the price for the ${counts.blocksLeft} of ${counts.blocks} sessions not yet started.`
+              : `${learners(counts.attended)} counted as attended will not be refunded, because every session has started.`}
           </li>
         </ul>
         <p className="text-small text-ink-secondary">
@@ -173,7 +173,7 @@ export function CancelClassDialog({
   )
 }
 
-/** Moves one learner's seat, and its payment, to another class of the same course. */
+/** Moves one learner's seat, and its payment, to another class at the same price. */
 export function MoveSeatDialog({
   classId,
   seat,
@@ -253,7 +253,7 @@ export function MoveSeatDialog({
           <p className="text-small text-danger">{errorMessage(targets.error)}</p>
         ) : list.length === 0 ? (
           <p className="text-small text-ink-secondary">
-            This course has no other published class to move the learner to.
+            You have no other published class to move the learner to.
           </p>
         ) : (
           <>
@@ -272,7 +272,7 @@ export function MoveSeatDialog({
               </NativeSelect>
             ) : (
               <p className="text-small text-ink-secondary">
-                None of the course’s other classes can take this learner.
+                None of your other classes can take this learner.
               </p>
             )}
             {refused.length > 0 ? (

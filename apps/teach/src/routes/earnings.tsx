@@ -26,6 +26,7 @@ import {
 import { errorMessage } from '@elevate/web-ui/portal'
 import { useT } from '@elevate/web-ui/preferences'
 import { ArrowLeft, ChevronRight, ExternalLink, Receipt, RefreshCw } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { CourseStatusBadge } from '../components/course-status'
 import {
@@ -34,7 +35,7 @@ import {
   NetEarningsCard,
   SplitBar,
 } from '../components/earnings-charts'
-import { useClassSales } from '../lib/classes'
+import { formatClassDate, useClassSales } from '../lib/classes'
 import { useCurrentProfile } from '../lib/profile'
 import { useCourseEarnings, useEarnings, useReconciliation, useStripeLinks } from '../lib/queries'
 
@@ -269,30 +270,40 @@ function ReconcilePanel({ stripe }: { stripe: EarningsView['stripe'] }) {
   )
 }
 
+/** A course or a class in the tables of what sold. */
+type Seller = MoneyBreakdown & { id: string; to: string; title: string; beside: ReactNode }
+
 /**
- * Each course on one scale, so that the longest bar is the course that sold most. The steps in
- * between are columns only where there is room; the course's own page has them all.
+ * What sold, course by course or class by class, with the longest bar for `largest`. The steps in
+ * between are columns only where there is room; a course's own page has them all.
  */
-function CoursesTable({ courses }: { courses: EarningsView['courses'] }) {
+function SalesTable({
+  of: what,
+  sellers,
+  largest,
+}: {
+  of: 'Course' | 'Class'
+  sellers: Seller[]
+  largest: number
+}) {
   const { path } = useCurrentProfile()
   const navigate = useNavigate()
-  const largest = Math.max(0, ...courses.map((c) => c.grossCents))
   const step = 'hidden text-right xl:table-cell'
   // What is between what learners paid and the net. The last two are rare, so they have a column
-  // only when a course has one; without it a row would not add up.
+  // only when one of them has any; without it a row would not add up.
   const steps = [
     { label: 'Stripe fees', of: (c: MoneyBreakdown) => c.stripeFeeCents },
     { label: 'Commission', of: (c: MoneyBreakdown) => c.commissionCents },
     { label: 'Refunds', of: (c: MoneyBreakdown) => c.refundedCents },
     { label: 'Fee returned', of: (c: MoneyBreakdown) => c.feeReturnedCents, rare: true },
     { label: 'Disputes lost', of: (c: MoneyBreakdown) => c.disputeLostCents, rare: true },
-  ].filter((column) => !column.rare || courses.some((c) => column.of(c) !== 0))
+  ].filter((column) => !column.rare || sellers.some((c) => column.of(c) !== 0))
   const none = <span className="text-ink-tertiary">—</span>
   return (
     <Table>
       <THead>
         <TR>
-          <TH>Course</TH>
+          <TH>{what}</TH>
           <TH className="hidden text-right sm:table-cell">Payments</TH>
           <TH className="hidden text-right sm:table-cell">Learners paid</TH>
           {steps.map(({ label }) => (
@@ -304,25 +315,20 @@ function CoursesTable({ courses }: { courses: EarningsView['courses'] }) {
         </TR>
       </THead>
       <TBody>
-        {courses.map((c) => {
+        {sellers.map((c) => {
           const sold = c.paymentCount > 0
           return (
-            <TR
-              key={c.courseId}
-              className="cursor-pointer"
-              onClick={() => navigate(path(`/earnings/${c.courseId}`))}
-            >
+            <TR key={c.id} className="cursor-pointer" onClick={() => navigate(path(c.to))}>
               <TD className="w-full min-w-44">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Link
-                    to={path(`/earnings/${c.courseId}`)}
+                    to={path(c.to)}
                     onClick={(event) => event.stopPropagation()}
                     className="font-semibold hover:text-brand-fg"
                   >
                     {c.title}
-                    {c.major ? ` · v${c.major}` : null}
                   </Link>
-                  <CourseStatusBadge status={c.status} />
+                  {c.beside}
                 </div>
                 {sold ? (
                   <div className="mt-2">
@@ -387,6 +393,30 @@ export function EarningsPage() {
     )
   const e = earnings.data
   const sold = e.totals.paymentCount > 0
+  const courses = e.courses.map((c) => ({
+    ...c,
+    id: c.courseId,
+    to: `/earnings/${c.courseId}`,
+    title: `${c.title}${c.major ? ` · v${c.major}` : ''}`,
+    beside: <CourseStatusBadge status={c.status} />,
+  }))
+  const classes = e.classes.map((c) => ({
+    ...c,
+    id: c.classId,
+    to: `/classes/${c.classId}?tab=people`,
+    title: c.name,
+    beside: (
+      <span className="text-note text-ink-secondary">
+        {c.status === 'cancelled'
+          ? 'Cancelled'
+          : c.startsAt
+            ? formatClassDate(c.startsAt, c.timeZone)
+            : 'No date yet'}
+      </span>
+    ),
+  }))
+  // One scale for both tables, so that the longest bar is what sold most.
+  const largest = Math.max(0, ...[...courses, ...classes].map((c) => c.grossCents))
   return (
     <>
       <PageHeader
@@ -446,9 +476,15 @@ export function EarningsPage() {
             body="Earnings appear per course once one is live and learners enrol."
           />
         ) : (
-          <CoursesTable courses={e.courses} />
+          <SalesTable of="Course" sellers={courses} largest={largest} />
         )}
       </section>
+      {classes.length > 0 ? (
+        <section className="mt-8">
+          <h2 className="mb-3 text-h3 text-ink">By class</h2>
+          <SalesTable of="Class" sellers={classes} largest={largest} />
+        </section>
+      ) : null}
 
       {e.recent.length > 0 ? (
         <section className="mt-8">
@@ -457,7 +493,7 @@ export function EarningsPage() {
             <THead>
               <TR>
                 <TH className="hidden lg:table-cell">Date</TH>
-                <TH>Course</TH>
+                <TH>Course or class</TH>
                 <TH className="hidden lg:table-cell">Learner</TH>
                 <TH className="hidden text-right sm:table-cell">Learner paid</TH>
                 <TH className="text-right">Your net</TH>
@@ -471,7 +507,7 @@ export function EarningsPage() {
                     {formatDate(p.paidAt, dateTime)}
                   </TD>
                   <TD>
-                    <span className="font-semibold">{p.courseTitle}</span>
+                    <span className="font-semibold">{p.title}</span>
                     {/* The columns a narrow window has no room for. */}
                     <span className="block text-note text-ink-tertiary lg:hidden">
                       {formatDate(p.paidAt)}, {p.learner}

@@ -174,7 +174,7 @@ export const fileProblem = (kind: MediaKind, file: File): string | null =>
 
 export const accepts = (kind: MediaKind) => ACCEPTED_MIME[kind].join(',')
 
-function uploadError(error: unknown): string {
+export function uploadError(error: unknown): string {
   if (error instanceof ApiError && error.code === 'storage_limit') {
     const { usedBytes, limitBytes } = error.details as StorageLimitDetails
     return `This file does not fit. ${formatBytes(Math.max(0, limitBytes - usedBytes))} of your ${formatBytes(limitBytes)} is left.`

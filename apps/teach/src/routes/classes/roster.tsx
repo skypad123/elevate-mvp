@@ -31,6 +31,7 @@ import { ArrowLeft, LocateFixed, MonitorUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ManualMarkDialog, OverturnDialog } from '../../components/attendance-dialogs'
+import { sessionLabel } from '../../lib/class-plan'
 import {
   formatBlockSpan,
   formatClassInstant,
@@ -112,7 +113,7 @@ function useNow(ms: number): number {
 }
 
 /**
- * The roster screen for one block. The assigned instructor runs the block from here: the code
+ * The roster screen for one session. The assigned instructor runs the session from here: the code
  * screen, the venue position, and the corrections. The owner, a manager or staff see the same
  * table without any action. It asks the API again every 3 seconds while the tab is visible.
  */
@@ -178,7 +179,7 @@ function Roster({
   const [marking, setMarking] = useState<RosterRow | null>(null)
   const zone = detail.timeZone
   const runs = detail.viewerIsInstructor
-  // A cancelled class has no block to run: no code screen, no venue to set.
+  // A cancelled class has no session to run: no code screen, no venue to set.
   const cancelled = detail.status === 'cancelled'
   const blockIndex = detail.blocks.findIndex((b) => b.id === view.block.id)
   const ageMs = now - updatedAt
@@ -208,7 +209,7 @@ function Roster({
   return (
     <>
       <PageHeader
-        eyebrow={`${detail.name} · Block ${blockIndex + 1}`}
+        eyebrow={`${detail.name} · ${sessionLabel(blockIndex, view.block.name)}`}
         title={formatBlockSpan(view.block, zone)}
         description={
           <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -241,7 +242,7 @@ function Roster({
 
       {cancelled ? (
         <p role="status" className="mb-4 text-small text-ink-secondary">
-          This class was cancelled, so this block does not run. You can read the roster.
+          This class was cancelled, so this session does not run. You can read the roster.
         </p>
       ) : null}
       {runs && !cancelled && detail.delivery === 'in_person' && !view.venueSet ? (
@@ -255,8 +256,8 @@ function Roster({
       ) : null}
       {!runs && !cancelled ? (
         <p className="mb-4 text-small text-ink-secondary">
-          Only the class's instructor, {detail.instructor.displayName}, runs this block and corrects
-          its attendance. You can read the roster.
+          Only the class's instructor, {detail.instructor.displayName}, runs this session and
+          corrects its attendance. You can read the roster.
         </p>
       ) : null}
 

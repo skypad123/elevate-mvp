@@ -277,7 +277,7 @@ export class ClassPlanService {
       // 3. Only blocks of this class.
       const sets = await startedSets(tx, row.id, now)
       if (input.lessons.some((l) => l.blockId !== null && !sets.blockIds.has(l.blockId))) {
-        throw errors.notFound('Block')
+        throw errors.notFound('Session')
       }
       // 4. A row in a started set stays in a started set (S3).
       const stored = (await tx
@@ -389,7 +389,7 @@ export class ClassPlanService {
           where: { id: input.blockId, classId: row.id },
           columns: { id: true },
         })
-        if (!block) throw errors.notFound('Block')
+        if (!block) throw errors.notFound('Session')
       }
       const onClass = await tx
         .select({ id: s.classFiles.id, mediaAssetId: s.classFiles.mediaAssetId })
@@ -462,7 +462,7 @@ export class ClassPlanService {
         input.blockId !== null &&
         !sets.blockIds.has(input.blockId)
       ) {
-        throw errors.notFound('Block')
+        throw errors.notFound('Session')
       }
       const target = input.blockId !== undefined ? input.blockId : file.blockId
       const setChanges = target !== file.blockId

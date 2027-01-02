@@ -945,7 +945,7 @@ export class ClassesService {
     ) {
       throw errors.conflict(
         'schedule_locked',
-        'This class has ended. A block can still be removed, but none can be added or given new times.',
+        'This class has ended. A session can still be removed, but none can be added or given new times.',
       )
     }
     // 2. A started block whose lessons and files learners can open keeps its times.
@@ -969,7 +969,7 @@ export class ClassesService {
           throw new HttpError(
             409,
             'block_set_open',
-            'This block has started and learners can open its lessons and files, so its times cannot change. To change them, first move its lessons and files to "Before the class" or to another block that has started, on the plan page.',
+            'This session has started and learners can open its lessons and files, so its times cannot change. To change them, first move its lessons and files to "Before the class" or to another session that has started, under Material.',
             { blockId: open.id },
           )
         }
@@ -979,7 +979,7 @@ export class ClassesService {
     if (published && plan.removed.length > 0 && input.removalReason === undefined) {
       throw errors.unprocessable(
         'removal_reason_required',
-        'Give a reason for removing a block. Every learner with a seat is emailed the reason.',
+        'Give a reason for removing a session. Every learner with a seat is emailed the reason.',
       )
     }
   }
@@ -1168,7 +1168,7 @@ export class ClassesService {
     const seen = new Set<string>()
     for (const span of spans) {
       if (!span.id) continue
-      if (!byId.has(span.id) || seen.has(span.id)) throw errors.notFound('Block')
+      if (!byId.has(span.id) || seen.has(span.id)) throw errors.notFound('Session')
       seen.add(span.id)
     }
     const kinds = existing.length
@@ -1194,18 +1194,22 @@ export class ClassesService {
         current.startsAt?.getTime() !== span.startsAt?.getTime() ||
         current.endsAt?.getTime() !== span.endsAt?.getTime()
       if (moved) {
-        throw blockError('block_frozen', 'This block has attendance and cannot change', current.id)
+        throw blockError(
+          'block_frozen',
+          'This session has attendance and cannot change',
+          current.id,
+        )
       }
     }
     const removed = existing.filter((b) => !seen.has(b.id))
     for (const block of removed) {
       if (frozen.has(block.id)) {
-        throw blockError('block_frozen', 'This block has attendance and cannot change', block.id)
+        throw blockError('block_frozen', 'This session has attendance and cannot change', block.id)
       }
       if (withEvents.has(block.id)) {
         throw blockError(
           'block_has_attempts',
-          'This block has check-in attempts and cannot be removed',
+          'This session has check-in attempts and cannot be removed',
           block.id,
         )
       }

@@ -1,8 +1,6 @@
 import {
   CLASS_TIME_ZONE,
-  type ClassDelivery,
   type ClassDetail,
-  type CreateClass,
   classEnded,
   MAX_REMOVAL_REASON,
   type UpdateClass,
@@ -12,47 +10,62 @@ import {
   Dialog,
   EmptyState,
   FieldGrid,
-  FormSection,
   focusFirstInvalid,
-  Input,
-  NativeSelect,
   PageHeader,
   Skeleton,
   Textarea,
   useToast,
+  WithAside,
 } from '@elevate/web-ui'
 import { ApiError, errorMessage, fieldErrors } from '@elevate/web-ui/portal'
-import { ArrowLeft, CalendarDays } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Link2 } from 'lucide-react'
 import { type FormEvent, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
-  blockProblemText,
-  blocksFromRows,
-  ClassScheduleEditor,
-  emptyRow,
-  rowIsComplete,
-  rowsFromBlocks,
-  type ScheduleRow,
-  scheduleProblems,
-} from '../../components/class-schedule-editor'
-import { REFUSAL_TEXT, removedBlocks } from '../../lib/class-plan'
+  AboutFields,
+  bodyOf,
+  type ClassFields,
+  FormCard,
+  fieldsOf,
+  InstructorField,
+  MoneyFields,
+  PlaceFields,
+  SitePreview,
+} from '../../components/class-fields'
+import { LinkCoursesDialog } from '../../components/link-courses'
+import { DatedSoFar, SessionRows } from '../../components/session-rows'
+import { materialLine, REFUSAL_TEXT, removedBlocks, sessionLabel } from '../../lib/class-plan'
 import {
   classRefusal,
   formatBlockSpan,
   formatClassInstant,
   useClass,
   useClassActions,
+  useClasses,
+  usePlan,
 } from '../../lib/classes'
 import { useCourses } from '../../lib/courses'
 import { useMembers } from '../../lib/members'
 import { useCurrentProfile } from '../../lib/profile'
-import { DELIVERY_LABEL } from './list'
+import {
+  blocksOf,
+  isDated,
+  isUndated,
+  newRow,
+  problemText,
+  rowNotes,
+  rowProblems,
+  rowsOf,
+  type SessionRow,
+  timesKey,
+} from '../../lib/session-rows'
 
 /** `classes/new` and `classes/:id/edit`. Only the owner and managers set up a class. */
 export function ClassFormPage() {
   const { id = '' } = useParams()
-  const { can, path } = useCurrentProfile()
+  const { can, path, profile } = useCurrentProfile()
   const existing = useClass(id)
+  const plan = usePlan(id)
 
   if (!can('class.manage'))
     return (
@@ -61,7 +74,7 @@ export function ClassFormPage() {
         <EmptyState
           icon={CalendarDays}
           title="Only the owner or a manager can set up a class"
-          body="You can still run the blocks of a class you are assigned to instruct."
+          body="You can still run the sessions of a class you are assigned to instruct."
           action={
             <Button asChild variant="secondary">
               <Link to={path('/classes')}>Back to classes</Link>
@@ -70,49 +83,25 @@ export function ClassFormPage() {
         />
       </>
     )
-  if (!id) return <ClassForm initial={null} />
-  if (existing.isPending) return <Skeleton className="h-96 w-full rounded-card" />
-  if (existing.isError)
-    return (
-      <EmptyState
-        tone="danger"
-        title="Could not load the class"
-        body={errorMessage(existing.error)}
-      />
-    )
+  const failed = existing.error ?? plan.error
+  if (id && failed)
+    return <EmptyState tone="danger" title="Could not load the class" body={errorMessage(failed)} />
+  // Until the organisation has loaded there is no owner to start with as the instructor.
+  if (!profile || (id && !(existing.data && plan.data)))
+    return <Skeleton className="h-96 w-full rounded-card" />
+  if (!existing.data || !plan.data) return <ClassForm initial={null} start={[newRow()]} />
+  const material = new Map(
+    plan.data.sets.map((s) => [s.blockId, materialLine(s.lessons.length, s.files.length)]),
+  )
+  const start = rowsOf(existing.data.blocks, existing.data.timeZone).map((row) => ({
+    ...row,
+    material: material.get(row.id ?? null) ?? '',
+  }))
   // Keyed, so opening another class starts from its own values.
-  return <ClassForm key={existing.data.id} initial={existing.data} />
+  return <ClassForm key={id} initial={existing.data} start={start} />
 }
 
-type Values = {
-  courseId: string
-  name: string
-  delivery: ClassDelivery
-  venueAddress: string
-  seats: string
-  instructorUserId: string
-}
-
-function valuesOf(detail: ClassDetail | null, ownerId: string): Values {
-  return {
-    courseId: detail?.courseId ?? '',
-    name: detail?.name ?? '',
-    delivery: detail?.delivery ?? 'in_person',
-    venueAddress: detail?.venueAddress ?? '',
-    seats: detail ? String(detail.seats) : '20',
-    instructorUserId: detail?.instructor.userId ?? ownerId,
-  }
-}
-
-/** The blocks' times, ignoring their order: what a learner's right to withdraw in full follows. */
-function timesKey(blocks: readonly { date: string; startTime: string; endTime: string }[]): string {
-  return blocks
-    .map((b) => `${b.date} ${b.startTime}-${b.endTime}`)
-    .sort()
-    .join('|')
-}
-
-/** The API's sentence for a Part 3 code (entry 6.2's table). */
+/** The API's sentence for a code that has one. */
 const refusal = (code: string): string => REFUSAL_TEXT[code] ?? code
 
 /** The details of an `ApiError` as a plain record, when it has one. */
@@ -122,84 +111,70 @@ function detailsOf(error: unknown): Record<string, unknown> {
     : {}
 }
 
-function ClassForm({ initial }: { initial: ClassDetail | null }) {
+const people = (n: number, one: string, many: string) =>
+  n === 1 ? `1 person ${one}` : `${n} people ${many}`
+
+function ClassForm({ initial, start }: { initial: ClassDetail | null; start: SessionRow[] }) {
   const { path, profile, can } = useCurrentProfile()
   const navigate = useNavigate()
   const { toast } = useToast()
   const actions = useClassActions()
-  const courses = useCourses()
+  const classes = useClasses()
   const members = useMembers(can('members.read'))
+  const allCourses = useCourses()
+  const [params] = useSearchParams()
   const formRef = useRef<HTMLFormElement>(null)
 
   const timeZone = initial?.timeZone ?? CLASS_TIME_ZONE
   const published = initial?.status === 'published'
-  const ownerId = profile?.owner.id ?? ''
-  const [values, setValues] = useState<Values>(() => valuesOf(initial, ownerId))
-  const startRows = useMemo(
-    () => (initial ? rowsFromBlocks(initial.blocks, timeZone) : [emptyRow()]),
-    [initial, timeZone],
+  const before = useMemo(
+    () => fieldsOf(initial, profile?.owner.id ?? ''),
+    [initial, profile?.owner.id],
   )
-  const [rows, setRows] = useState<ScheduleRow[]>(startRows)
+  // The form keeps the sessions it opened with: the class is read again behind it.
+  const [startRows] = useState(start)
+  const [fields, setFields] = useState<ClassFields>(before)
+  const [rows, setRows] = useState<SessionRow[]>(startRows)
+  const [courseIds, setCourseIds] = useState<string[]>(() => params.getAll('course'))
+  const [linking, setLinking] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map())
+  /** What the API said of a row as it was sent. */
+  const [refused, setRefused] = useState<Map<string, string>>(new Map())
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
-  /** An edit held back until the change to the blocks' times is confirmed. */
+  const [uploading, setUploading] = useState(false)
+  /** An edit held back until the change to the times is confirmed. */
   const [confirming, setConfirming] = useState<UpdateClass | null>(null)
-  /** One reason for every block the save removes (S42). */
+  /** One reason for every session the save removes (S42). */
   const [removalReason, setRemovalReason] = useState('')
   /** The API asked for a reason: the class was published after the form opened on its draft. */
   const [reasonForced, setReasonForced] = useState(false)
 
-  const set = <K extends keyof Values>(key: K, value: Values[K]) =>
-    setValues((v) => ({ ...v, [key]: value }))
-  const changeRows = (next: ScheduleRow[]) => {
-    setRows(next)
-    // What the API said was about the rows as they were sent.
-    setRowErrors(new Map())
-  }
+  const change = (patch: Partial<ClassFields>) => setFields((now) => ({ ...now, ...patch }))
+  const part = { fields, change, errors }
 
-  // Courses on sale, and the class's own course when it is no longer on sale.
-  // A version that a newer one replaced is not in the list of courses at all.
-  const onSaleOrOwn = (courses.data ?? []).filter(
-    (c) => c.status === 'live' || c.id === initial?.courseId,
-  )
-  const courseOptions =
-    initial && courses.isSuccess && !onSaleOrOwn.some((c) => c.id === initial.courseId)
-      ? [
-          { id: initial.courseId, title: initial.courseTitle, status: 'replaced' as const },
-          ...onSaleOrOwn,
-        ]
-      : onSaleOrOwn
-  // The owner and the profile's current members.
   const owner = profile?.owner
-  const instructorOptions = [
-    ...(owner ? [{ userId: owner.id, label: `${owner.name ?? owner.email} (owner)` }] : []),
-    ...(members.data?.members ?? []).map((m) => ({
-      userId: m.userId,
-      label: `${m.name ?? m.email} (${m.role})`,
-    })),
-  ]
-  if (
-    initial &&
-    (values.instructorUserId || ownerId) === initial.instructor.userId &&
-    !instructorOptions.some((o) => o.userId === initial.instructor.userId)
-  ) {
-    instructorOptions.push({
-      userId: initial.instructor.userId,
-      label: `${initial.instructor.displayName} (no longer a member)`,
-    })
-  }
+  const nameOf = (userId: string) =>
+    (userId === initial?.instructor.userId
+      ? initial.instructor.displayName
+      : userId === owner?.id
+        ? owner.name
+        : members.data?.members.find((m) => m.userId === userId)?.name) ?? ''
+  const instructorName = nameOf(fields.instructorUserId)
 
-  const local = scheduleProblems(rows, timeZone)
-  const shownRowProblems = new Map<string, string>()
+  const local = rowProblems(rows, timeZone, published)
+  const problems = new Map<string, string>()
   for (const row of rows) {
-    const mine = rowErrors.get(row.key) ?? local.get(row.key)
-    // An unfinished row is not pointed out until the form is sent.
-    if (mine && (tried || rowErrors.has(row.key) || rowIsComplete(row))) {
-      shownRowProblems.set(row.key, mine)
-    }
+    const mine = refused.get(row.key) ?? local.get(row.key)
+    // A row that is half filled in is not pointed out until the form is sent.
+    if (mine && (tried || refused.has(row.key) || isDated(row))) problems.set(row.key, mine)
   }
+  const notes = rowNotes(rows, timeZone, {
+    instructor: { userId: fields.instructorUserId, name: instructorName || 'The instructor' },
+    classes: classes.data ?? [],
+    classId: initial?.id ?? null,
+  })
+
   const removed = initial
     ? removedBlocks(
         initial.blocks.map((b) => b.id),
@@ -207,86 +182,62 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
       )
     : []
   const needsReason = removed.length > 0 && (published || reasonForced)
-  const ended = published && initial !== null && classEnded(initial.blocks, Date.now())
+  const ended =
+    published &&
+    classEnded(
+      initial.blocks.flatMap((b) => (b.endsAt ? [{ endsAt: b.endsAt }] : [])),
+      Date.now(),
+    )
 
-  // Until the profile has loaded there is no owner to default to.
-  const instructorUserId = values.instructorUserId || ownerId
-
-  function requestBody(): CreateClass {
+  /** Only what changed, so the record of an edit to a published class names the right fields. */
+  function patchOf(): UpdateClass {
+    const now = bodyOf(fields).body
+    const was = bodyOf(before).body
+    const changed = Object.entries(now).filter(
+      ([key, value]) => value !== was[key as keyof typeof was],
+    )
     return {
-      courseId: values.courseId,
-      name: values.name.trim(),
-      delivery: values.delivery,
-      ...(values.delivery === 'in_person' || values.venueAddress.trim()
-        ? { venueAddress: values.venueAddress.trim() }
-        : {}),
-      seats: Number.parseInt(values.seats, 10),
-      instructorUserId,
-      blocks: blocksFromRows(rows),
+      ...Object.fromEntries(changed),
+      ...(JSON.stringify(blocksOf(rows)) === JSON.stringify(blocksOf(startRows))
+        ? {}
+        : { blocks: blocksOf(rows) }),
     }
   }
 
-  /** Only what changed, so the audit of an edit to a published class names the right fields. */
-  function patchBody(detail: ClassDetail): UpdateClass {
-    const body = requestBody()
-    const before = valuesOf(detail, ownerId)
-    const patch: UpdateClass = {}
-    if (body.courseId !== before.courseId) patch.courseId = body.courseId
-    if (body.name !== before.name) patch.name = body.name
-    if (body.delivery !== before.delivery) patch.delivery = body.delivery
-    if ((body.venueAddress ?? '') !== before.venueAddress) {
-      patch.venueAddress = body.venueAddress ?? ''
-    }
-    if (String(body.seats) !== before.seats) patch.seats = body.seats
-    if (body.instructorUserId !== before.instructorUserId) {
-      patch.instructorUserId = body.instructorUserId
-    }
-    if (JSON.stringify(body.blocks) !== JSON.stringify(blocksFromRows(startRows))) {
-      patch.blocks = body.blocks
-    }
-    return patch
-  }
-
-  /** Puts what the API refused next to the field or the block it is about. */
+  /** Puts what the API refused next to the field or the session it is about. */
   function showRefusal(error: unknown) {
-    const fields = fieldErrors(error)
+    const found = fieldErrors(error)
     const byRow = new Map<string, string>()
-    for (const [key, message] of Object.entries(fields)) {
-      const match = /^blocks\.(\d+)/.exec(key)
-      const row = match ? rows[Number(match[1])] : undefined
+    const say = (row: SessionRow | undefined, message: string) => {
       if (row && !byRow.has(row.key)) byRow.set(row.key, message)
+    }
+    for (const [key, message] of Object.entries(found)) {
+      const match = /^blocks\.(\d+)/.exec(key)
+      if (match) say(rows[Number(match[1])], message)
     }
     const details = detailsOf(error)
     const code = error instanceof ApiError ? error.code : ''
-    if (code === 'blocks_invalid' && Array.isArray(details.problems)) {
-      for (const p of details.problems as { index: number; problem: string }[]) {
-        const row = rows[p.index]
-        if (row && !byRow.has(row.key)) byRow.set(row.key, blockProblemText(p.problem))
-      }
-    }
-    if ((code === 'block_frozen' || code === 'block_has_attempts') && error instanceof ApiError) {
-      const row = rows.find((r) => r.id === details.blockId)
-      if (row) byRow.set(row.key, error.message)
-    }
-    if (code === 'block_set_open') {
-      const row = rows.find((r) => r.id === details.blockId)
-      if (row) byRow.set(row.key, refusal('block_set_open'))
-    }
-    if (code === 'schedule_locked') fields.schedule = refusal('schedule_locked')
+    const about = rows.find((r) => r.id === details.blockId)
+    if (code === 'blocks_invalid' && Array.isArray(details.problems))
+      for (const p of details.problems as { index: number; problem: string }[])
+        say(rows[p.index], problemText(p.problem))
+    if (code === 'block_frozen' || code === 'block_has_attempts') say(about, errorMessage(error))
+    if (code === 'block_set_open') say(about, refusal(code))
+    if (code === 'schedule_locked') found.schedule = refusal(code)
     if (code === 'removal_reason_required') {
-      fields.removalReason = refusal('removal_reason_required')
+      found.removalReason = refusal(code)
       setReasonForced(true)
     }
-    if (code === 'venue_address_missing') fields.venueAddress = refusal('venue_address_missing')
-    if (code === 'instructor_not_member') fields.instructorUserId = errorMessage(error)
-    if (code === 'capacity_below_taken' && typeof details.taken === 'number') {
-      fields.seats = `${details.taken} seats are taken, so the class needs at least that many.`
-    }
-    setErrors(fields)
-    setRowErrors(byRow)
+    if (code === 'venue_address_missing') found.venueAddress = refusal(code)
+    if (code === 'price_missing') found.priceCents = errorMessage(error)
+    if (code === 'instructor_not_member') found.instructorUserId = errorMessage(error)
+    if (code === 'capacity_below_taken' && typeof details.taken === 'number')
+      found.seats = `${details.taken} seats are taken, so the class needs at least that many.`
+    setErrors(found)
+    setRefused(byRow)
     toast({
       tone: 'danger',
-      title: initial ? 'Could not save the class' : 'Could not create the class',
+      title: 'Could not save the class',
       description:
         code === 'class_too_late_for_seat' && typeof details.latestEndsAt === 'string'
           ? `The class must end by ${formatClassInstant(details.latestEndsAt, timeZone)}, 75 days after a learner’s payment.`
@@ -298,58 +249,43 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
   async function submit(e: FormEvent) {
     e.preventDefault()
     setTried(true)
-    setErrors({})
-    setRowErrors(new Map())
-    if (local.size > 0) {
+    setRefused(new Map())
+    const { body, errors: found } = bodyOf(fields)
+    if (published && fields.delivery === 'in_person' && !fields.venueAddress.trim())
+      found.venueAddress = refusal('venue_address_missing')
+    if (needsReason && !removalReason.trim())
+      found.removalReason = refusal('removal_reason_required')
+    setErrors(found)
+    if (Object.keys(found).length > 0 || local.size > 0) {
       focusFirstInvalid(formRef.current)
       return
     }
-    if (initial) {
-      const problems: Record<string, string> = {}
-      if (published && values.delivery === 'in_person' && !values.venueAddress.trim()) {
-        problems.venueAddress = refusal('venue_address_missing')
-      }
-      if (needsReason && !removalReason.trim()) {
-        problems.removalReason = refusal('removal_reason_required')
-      }
-      if (Object.keys(problems).length > 0) {
-        setErrors(problems)
-        focusFirstInvalid(formRef.current)
-        return
-      }
-      const patch = patchBody(initial)
-      if (needsReason) patch.removalReason = removalReason.trim()
-      // Changing a block's time gives every seat not counted as attended the right to withdraw
-      // with a full refund, at the profile's cost, so it is confirmed first.
-      if (
-        patch.blocks &&
-        initial.seatsWithChangeRight > 0 &&
-        timesKey(patch.blocks) !== timesKey(blocksFromRows(startRows))
-      ) {
-        setConfirming(patch)
-        return
-      }
-      await save(initial, patch)
+    if (!initial) {
+      await save(async () => actions.create({ ...body, courseIds, blocks: blocksOf(rows) }))
       return
     }
-    setBusy(true)
-    try {
-      const created = await actions.create(requestBody())
-      toast({ tone: 'success', title: 'Draft class created' })
-      navigate(path(`/classes/${created.id}`))
-    } catch (error) {
-      showRefusal(error)
-    } finally {
-      setBusy(false)
+    const patch = patchOf()
+    if (needsReason) patch.removalReason = removalReason.trim()
+    // New times give every seat not counted as attended the right to withdraw with a full
+    // refund, at the organisation's cost, so they are confirmed first.
+    if (initial.seatsWithChangeRight > 0 && timesKey(rows) !== timesKey(startRows)) {
+      setConfirming(patch)
+      return
     }
+    await saveChanges(patch)
   }
 
-  async function save(detail: ClassDetail, patch: UpdateClass) {
+  const saveChanges = (patch: UpdateClass) =>
+    save(async () =>
+      initial && Object.keys(patch).length > 0 ? actions.update(initial.id, patch) : initial,
+    )
+
+  async function save(write: () => Promise<ClassDetail | null>) {
     setBusy(true)
     try {
-      if (Object.keys(patch).length > 0) await actions.update(detail.id, patch)
-      toast({ tone: 'success', title: 'Class saved' })
-      navigate(path(`/classes/${detail.id}`))
+      const saved = await write()
+      toast({ tone: 'success', title: initial ? 'Class saved' : 'Draft class saved' })
+      navigate(path(saved ? `/classes/${saved.id}` : '/classes'))
     } catch (error) {
       showRefusal(error)
     } finally {
@@ -358,207 +294,180 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
   }
 
   const back = initial ? path(`/classes/${initial.id}`) : path('/classes')
+  const buttons = (
+    <>
+      <Button asChild variant="ghost">
+        <Link to={back}>Cancel</Link>
+      </Button>
+      <Button type="submit" form="class-form" loading={busy} disabled={uploading}>
+        {initial ? 'Save changes' : 'Save draft'}
+      </Button>
+    </>
+  )
+  const linked = (allCourses.data ?? []).filter((c) => courseIds.includes(c.id))
+  const showDated = rows.some((r) => r.material !== undefined || isUndated(r)) && rows.length > 1
 
   return (
     <>
       <Link
         to={back}
-        className="mb-4 inline-flex items-center gap-1.5 text-small font-semibold text-brand-fg hover:underline"
+        className="mb-4 inline-flex items-center gap-1 text-small text-ink-secondary hover:text-ink"
       >
-        <ArrowLeft className="size-4" />
-        {initial ? initial.name : 'Classes'}
+        <ArrowLeft className="size-4" aria-hidden /> {initial ? initial.name : 'Classes'}
       </Link>
       <PageHeader
         eyebrow="Classes"
         title={initial ? 'Edit class' : 'New class'}
-        description={
-          published
-            ? 'This class is published. Its course and delivery are fixed. A block’s times cannot change once it has attendance, or once it has started with lessons or files that learners can open.'
-            : 'The class stays a draft until you publish it from its page.'
-        }
+        className="mb-6"
+        actions={buttons}
       />
-      <form ref={formRef} onSubmit={submit} className="space-y-6" noValidate>
-        <FormSection
-          title="Details"
-          description="What the class teaches, who runs it, and how many learners it takes."
-        >
-          <FieldGrid>
-            <NativeSelect
-              label="Course"
-              value={values.courseId}
-              onChange={(e) => set('courseId', e.target.value)}
-              disabled={published}
-              hint={
+      <form id="class-form" ref={formRef} onSubmit={submit} noValidate>
+        <WithAside
+          aside={
+            <SitePreview
+              fields={fields}
+              change={change}
+              rows={rows}
+              instructorName={instructorName}
+              onBusy={setUploading}
+              foot={
                 published
-                  ? 'The course of a published class cannot change.'
-                  : initial && initial.plan.lessons > 0
-                    ? initial.plan.lessons === 1
-                      ? 'Only courses on sale are listed. This class’s plan has 1 lesson. If you change the course, saving takes it out of the plan; class files stay.'
-                      : `Only courses on sale are listed. This class’s plan has ${initial.plan.lessons} lessons. If you change the course, saving takes them out of the plan; class files stay.`
-                    : 'Only courses on sale are listed.'
+                  ? 'Changes show as soon as you save them.'
+                  : 'Nobody sees it until you publish.'
               }
-              error={errors.courseId}
-              required
-            >
-              <option value="" disabled>
-                {courses.isPending ? 'Loading courses…' : 'Choose a course'}
-              </option>
-              {courseOptions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title}
-                  {c.status === 'live' ? '' : ' (not on sale)'}
-                </option>
-              ))}
-            </NativeSelect>
-            <Input
-              label="Name"
-              hint='Shown to the instructor and the learners, for example "March weekend class".'
-              value={values.name}
-              onChange={(e) => set('name', e.target.value)}
-              maxLength={120}
-              error={errors.name}
-              required
             />
-            <NativeSelect
-              label="Delivery"
-              value={values.delivery}
-              onChange={(e) => set('delivery', e.target.value as ClassDelivery)}
-              disabled={published}
-              hint={published ? 'The delivery of a published class cannot change.' : undefined}
-              error={errors.delivery}
-            >
-              {(['in_person', 'remote'] as const).map((d) => (
-                <option key={d} value={d}>
-                  {DELIVERY_LABEL[d]}
-                </option>
-              ))}
-            </NativeSelect>
-            <Input
-              type="number"
-              label="Seats"
-              min={1}
-              max={500}
-              step={1}
-              value={values.seats}
-              onChange={(e) => set('seats', e.target.value)}
-              error={errors.seats}
-              required
+          }
+        >
+          <FormCard title="About the class">
+            <AboutFields {...part} />
+          </FormCard>
+
+          <FormCard
+            title="Sessions"
+            about="Give each session its own date and time. Check-in opens 30 minutes before it starts."
+            action={showDated ? <DatedSoFar rows={rows} /> : undefined}
+          >
+            {errors.schedule ? (
+              <p role="alert" className="text-small text-danger">
+                {errors.schedule}
+              </p>
+            ) : null}
+            {ended ? (
+              <p
+                role="status"
+                className="rounded-control border border-border bg-surface-muted px-3 py-2 text-small text-ink"
+              >
+                This class has ended, so no session can be added or given new times. One with no
+                attendance can still be removed, with a reason.
+              </p>
+            ) : null}
+            <SessionRows
+              rows={rows}
+              onChange={(next) => {
+                setRows(next)
+                setRefused(new Map())
+              }}
+              timeZone={timeZone}
+              problems={problems}
+              notes={notes}
+              disabled={busy}
             />
-            {values.delivery === 'in_person' ? (
-              <Input
-                label="Venue address"
-                hint={
-                  published
-                    ? 'Changing the address emails every learner with a seat the old address and the new one. A published class must keep an address.'
-                    : "Needed before publishing. The venue's position is set later, on the roster screen, from the instructor's device."
-                }
-                value={values.venueAddress}
-                onChange={(e) => set('venueAddress', e.target.value)}
-                maxLength={300}
-                error={errors.venueAddress}
+            {initial && removed.length > 0 ? (
+              <div
+                role="status"
+                className="space-y-1 rounded-control border border-warning bg-warning-tint px-3 py-2 text-small text-ink"
+              >
+                {removed.map((entry) => {
+                  const block = initial.blocks.find((b) => b.id === entry.id)
+                  if (!block) return null
+                  const when = block.startsAt ? ` (${formatBlockSpan(block, timeZone)})` : ''
+                  return (
+                    <p key={entry.id}>
+                      {sessionLabel(entry.number - 1, block.name)}
+                      {when} will be removed. Its lessons and files move to “Before the class”
+                      {published ? ', where everyone with a seat can open them at once.' : '.'}
+                    </p>
+                  )
+                })}
+              </div>
+            ) : null}
+            {needsReason ? (
+              <Textarea
+                label="Reason for removing it"
+                hint="Everyone with a seat is emailed the new dates with this reason. It is kept on the record."
+                value={removalReason}
+                onChange={(e) => setRemovalReason(e.target.value)}
+                required
+                rows={3}
+                maxLength={MAX_REMOVAL_REASON}
+                error={errors.removalReason}
               />
             ) : null}
-            <NativeSelect
-              label="Instructor"
-              value={instructorUserId}
-              onChange={(e) => set('instructorUserId', e.target.value)}
-              hint="Only the instructor runs the blocks and corrects attendance."
-              error={errors.instructorUserId}
-              required
-            >
-              {instructorOptions.length === 0 ? (
-                <option value="">Loading…</option>
-              ) : (
-                instructorOptions.map((o) => (
-                  <option key={o.userId} value={o.userId}>
-                    {o.label}
-                  </option>
-                ))
-              )}
-            </NativeSelect>
-          </FieldGrid>
-        </FormSection>
+          </FormCard>
 
-        <FormSection
-          title="Schedule"
-          description="Each block is one sitting. Check-in opens 30 minutes before a block starts and closes 30 minutes after it ends."
-        >
-          {errors.schedule ? (
-            <p role="alert" className="text-small text-danger">
-              {errors.schedule}
-            </p>
-          ) : null}
-          {ended ? (
-            <div
-              role="status"
-              className="rounded-control border border-border bg-surface-muted px-3 py-2 text-small text-ink"
-            >
-              This class has ended. A block cannot be added now, and no block’s times can change. A
-              block with no check-in attempt and no manual mark can still be removed, with a reason.
-            </div>
-          ) : null}
-          <ClassScheduleEditor
-            rows={rows}
-            onChange={changeRows}
-            timeZone={timeZone}
-            problems={shownRowProblems}
-            disabled={busy}
-          />
-          {initial && removed.length > 0 ? (
-            <div
-              role="status"
-              className="space-y-1 rounded-control border border-warning bg-warning-tint px-3 py-2 text-small text-ink"
-            >
-              {removed.map((entry) => {
-                const block = initial.blocks.find((b) => b.id === entry.id)
-                const time = block ? formatBlockSpan(block, timeZone) : ''
-                return (
-                  <p key={entry.id}>
-                    {published
-                      ? `Block ${entry.number} (${time}) will be removed. Any lessons and files planned for it move to “Before the class”, where every learner with a seat can open them at once.`
-                      : `Block ${entry.number} (${time}) will be removed. Any lessons and files planned for it move to “Before the class”.`}
-                  </p>
-                )
-              })}
-            </div>
-          ) : null}
-          {needsReason ? (
-            <Textarea
-              label={
-                removed.length > 1
-                  ? 'Reason for removing the blocks'
-                  : 'Reason for removing the block'
+          <FormCard title="People and place">
+            <FieldGrid>
+              <InstructorField {...part} current={initial?.instructor ?? null} />
+              <PlaceFields {...part} published={published} />
+            </FieldGrid>
+          </FormCard>
+
+          <FormCard title="Seats and price">
+            <MoneyFields {...part} />
+          </FormCard>
+
+          {initial ? null : (
+            <FormCard
+              title="Courses (optional)"
+              about={
+                linked.length === 0
+                  ? 'This class runs on its own. Link one or more courses to give learners their lessons and show the class on their pages.'
+                  : 'Once the draft is saved, choose which of their lessons go with which session.'
               }
-              hint="Learners with a seat are emailed the new schedule with this reason. It is kept on the record."
-              value={removalReason}
-              onChange={(e) => setRemovalReason(e.target.value)}
-              required
-              rows={3}
-              maxLength={MAX_REMOVAL_REASON}
-              error={errors.removalReason}
-            />
-          ) : null}
-        </FormSection>
-
-        <div className="flex justify-end gap-2">
-          <Button asChild variant="ghost">
-            <Link to={back}>Cancel</Link>
-          </Button>
-          <Button type="submit" loading={busy}>
-            {initial ? 'Save changes' : 'Create draft'}
-          </Button>
-        </div>
+              action={
+                <Button variant="secondary" icon={Link2} onClick={() => setLinking(true)}>
+                  {linked.length === 0 ? 'Link courses' : 'Change courses'}
+                </Button>
+              }
+            >
+              {linked.length > 0 ? (
+                <ul className="list-disc pl-5 text-small text-ink">
+                  {linked.map((c) => (
+                    <li key={c.id}>{c.title}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </FormCard>
+          )}
+          <div className="flex justify-end gap-2">{buttons}</div>
+        </WithAside>
       </form>
+
+      <LinkCoursesDialog
+        open={linking}
+        onOpenChange={setLinking}
+        linked={linked.map((c) => ({
+          id: c.id,
+          title: c.title,
+          slug: c.slug,
+          status: c.status,
+          major: null,
+        }))}
+        onSave={async (ids) => {
+          setCourseIds(ids)
+          return true
+        }}
+      />
       {initial ? (
         <Dialog
           open={confirming !== null}
           onOpenChange={(open) => !open && setConfirming(null)}
           title="Change the class’s times?"
-          description={
-            initial.seatsWithChangeRight === 1
-              ? '1 learner has a seat and has not attended. They are emailed the new times, and can then withdraw with a full refund until the class starts. You bear Stripe’s fee on that refund.'
-              : `${initial.seatsWithChangeRight} learners have a seat and have not attended. Each is emailed the new times, and can then withdraw with a full refund until the class starts. You bear Stripe’s fee on each of those refunds.`
-          }
+          description={`${people(
+            initial.seatsWithChangeRight,
+            'has a seat and has not attended. They are',
+            'have a seat and have not attended. Each is',
+          )} emailed the new times, and can then withdraw with a full refund until the class starts. You bear Stripe’s fee on such a refund.`}
           footer={
             <>
               <Button variant="ghost" onClick={() => setConfirming(null)}>
@@ -569,7 +478,7 @@ function ClassForm({ initial }: { initial: ClassDetail | null }) {
                 onClick={() => {
                   const patch = confirming
                   setConfirming(null)
-                  if (patch) void save(initial, patch)
+                  if (patch) void saveChanges(patch)
                 }}
               >
                 Change the times

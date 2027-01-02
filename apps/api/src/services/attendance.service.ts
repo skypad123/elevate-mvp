@@ -655,7 +655,7 @@ export class AttendanceService {
     const block = await this.deps.db.query.classBlocks.findFirst({
       where: { id: blockId, classId: classRow.id },
     })
-    if (!block) throw errors.notFound('Block')
+    if (!block) throw errors.notFound('Session')
     if (!isDated(block)) throw errors.conflict('session_undated', 'Give this session a date first')
     return block
   }

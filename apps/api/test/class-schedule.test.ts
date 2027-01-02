@@ -142,7 +142,7 @@ describe('a started block whose set is open (S41, block_set_open)', () => {
     expectRefused(res, 409, 'block_set_open')
     expect(res.body.error.details).toEqual({ blockId: started })
     expect(res.body.error.message).toBe(
-      'This block has started and learners can open its lessons and files, so its times cannot change. To change them, first move its lessons and files to "Before the class" or to another block that has started, on the plan page.',
+      'This session has started and learners can open its lessons and files, so its times cannot change. To change them, first move its lessons and files to "Before the class" or to another session that has started, under Material.',
     )
     expect(await blocksOf(c.classId)).toEqual(blocks)
     expect(t.mailer.sent).toEqual([])

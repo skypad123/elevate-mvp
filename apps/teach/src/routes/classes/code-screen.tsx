@@ -37,8 +37,8 @@ function svgDataUrl(svg: string): string {
 }
 
 /**
- * The projector view of one block, opened from the roster screen in its own window: the class
- * name, the block's time, the QR code, the six characters and a countdown. It shows no learner
+ * The projector view of one session, opened from the roster screen in its own window: the class
+ * name, the session's time, the QR code, the six characters and a countdown. It shows no learner
  * and no attendance, and sits outside the portal's navigation.
  *
  * It asks for codes every 20 seconds; each answer holds the current code and the next two. While
@@ -60,7 +60,7 @@ export function CodeScreen() {
     body = (
       <Message
         title="This class was cancelled"
-        body="Its blocks do not run, so there is no code to show."
+        body="Its sessions do not run, so there is no code to show."
       />
     )
   } else if (!codes.data && refusal?.code === 'venue_not_set') {

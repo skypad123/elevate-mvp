@@ -32,16 +32,20 @@ import {
   Pause,
   PencilLine,
   Play,
+  Plus,
   Trash2,
   TriangleAlert,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { ClassStatusBadge, DateTile } from '../../components/class-status'
 import { ChangeList, changesInShort, changesNothing } from '../../components/course-changes'
 import { useCourseMoves } from '../../components/course-moves'
 import { CourseStatusBadge } from '../../components/course-status'
 import { CourseTrail } from '../../components/course-trail'
 import { NewDraftButton } from '../../components/new-draft'
+import { classTab, inOrder } from '../../lib/class-state'
+import { useClasses } from '../../lib/classes'
 import { useCourse, usePublishedCourse } from '../../lib/courses'
 import { useCurrentProfile } from '../../lib/profile'
 import {
@@ -165,6 +169,7 @@ function CourseHome({ course }: { course: CourseView }) {
                 ) : null}
               </div>
             </Card>
+            {profile?.classesEnabled && isPublished ? <CourseClasses course={course} /> : null}
             {mayStartMajor && hasDraft ? (
               <Card as="section" className="space-y-3">
                 <h2 className="text-h3 text-ink">A bigger rewrite?</h2>
@@ -284,6 +289,65 @@ function CourseHome({ course }: { course: CourseView }) {
       {moves.dialog}
       {draftMoves.dialog}
     </>
+  )
+}
+
+/** The classes that any version of the course is linked to, those still to come (ADR 027). */
+function CourseClasses({ course }: { course: CourseView }) {
+  const { path, can } = useCurrentProfile()
+  const classes = useClasses()
+  const versions = new Set(course.versions.map((v) => v.id))
+  const now = Date.now()
+  const upcoming = inOrder(
+    (classes.data ?? []).filter(
+      (c) => c.courses.some((k) => versions.has(k.id)) && classTab(c, now) === 'upcoming',
+    ),
+    'upcoming',
+  )
+  // Any version that is published can be linked; an archived course has none.
+  const mayAdd = can('class.manage') && (course.status === 'live' || course.status === 'on_hold')
+  if (!classes.isSuccess || (upcoming.length === 0 && !mayAdd)) return null
+  return (
+    <Card as="section">
+      <h2 className="text-h3 text-ink">Classes</h2>
+      <p className="mt-1 text-small text-ink-secondary">
+        {upcoming.length === 0 ? 'No class uses this course yet.' : 'Classes that use this course.'}
+      </p>
+      {upcoming.length > 0 ? (
+        <ul className="mt-4 divide-y divide-border border-t border-border">
+          {upcoming.slice(0, 4).map((c) => (
+            <li key={c.id} className="flex items-start gap-4 py-4">
+              <DateTile at={c.firstBlockStartsAt} timeZone={c.timeZone} />
+              <div className="min-w-0 space-y-1">
+                <Link
+                  to={path(`/classes/${c.id}`)}
+                  className="block break-words text-small-strong text-ink hover:underline"
+                >
+                  {c.name}
+                </Link>
+                <p className="text-note text-ink-secondary tabular-nums">
+                  {c.enrolledCount} of {c.seats} seats sold
+                </p>
+                <ClassStatusBadge of={c} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {upcoming.length > 4 ? (
+        <Link
+          to={path('/classes')}
+          className="block pb-3 text-small font-semibold text-brand-fg hover:underline"
+        >
+          See all {upcoming.length} on the Classes page
+        </Link>
+      ) : null}
+      {mayAdd ? (
+        <Button asChild variant="secondary" icon={Plus} className="mt-3 w-full">
+          <Link to={path(`/classes/new?course=${course.id}`)}>New class with this course</Link>
+        </Button>
+      ) : null}
+    </Card>
   )
 }
 

@@ -363,7 +363,7 @@ export type DraftChanges = CourseChanges & {
     version: CourseVersion
     /** The learners who keep it. */
     enrolCount: number
-    /** Its published classes that have not ended: their unsold seats stop selling. */
+    /** The published classes linked to it that have not ended: they stay with this version. */
     classes: Array<{ id: string; name: string | null; startsAt: string | null }>
   } | null
 }
