@@ -349,6 +349,8 @@ export type ClassSummary = {
   firstBlockStartsAt: string | null
   lastBlockEndsAt: string | null
   enrolledCount: number
+  /** False when the viewer has the class only because they teach it (ADR 029). */
+  viewerRuns: boolean
 }
 
 /** `GET classes/:id` and the answer to every class write. */

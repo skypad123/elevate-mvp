@@ -23,7 +23,7 @@ import {
 import { ApiError, errorMessage, fieldErrors } from '@elevate/web-ui/portal'
 import { ArrowLeft, CalendarDays, Link2 } from 'lucide-react'
 import { type FormEvent, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   AboutFields,
   bodyOf,
@@ -50,7 +50,7 @@ import {
   usePlan,
 } from '../../lib/classes'
 import { useCourses } from '../../lib/courses'
-import { useMembers } from '../../lib/members'
+import { useInstructors } from '../../lib/members'
 import { useCurrentProfile } from '../../lib/profile'
 import {
   blocksOf,
@@ -67,7 +67,7 @@ import {
 import { plannedLine, rowsFrom, takenAlong } from '../../lib/template-plan'
 
 /**
- * `classes/new` and `classes/:id/edit`. Only the owner and managers set up a class. A new one starts
+ * `classes/new` and `classes/:id/edit`. Only those who run classes set one up. A new one starts
  * blank, or from the template in `?template=` (ADR 028).
  */
 export function ClassFormPage() {
@@ -86,7 +86,7 @@ export function ClassFormPage() {
         <PageHeader eyebrow="Classes" title="Set up a class" />
         <EmptyState
           icon={CalendarDays}
-          title="Only the owner or a manager can set up a class"
+          title="Setting up a class is for whoever runs it"
           body="You can still run the sessions of a class you are assigned to instruct."
           action={
             <Button asChild variant="secondary">
@@ -96,6 +96,9 @@ export function ClassFormPage() {
         />
       </>
     )
+  // They only teach it: its page is as far as they go.
+  if (existing.data && !existing.data.viewerRuns)
+    return <Navigate to={path(`/classes/${id}`)} replace />
   const failed = existing.error ?? plan.error
   if (id && failed)
     return <EmptyState tone="danger" title="Could not load the class" body={errorMessage(failed)} />
@@ -165,12 +168,12 @@ function ClassForm({
   /** The template that a new class starts from. */
   from?: { template: ClassTemplateDetail; plan: ClassPlanView }
 }) {
-  const { path, profile, can } = useCurrentProfile()
+  const { path, profile } = useCurrentProfile()
   const navigate = useNavigate()
   const { toast } = useToast()
   const actions = useClassActions()
   const classes = useClasses()
-  const members = useMembers(can('members.read'))
+  const instructors = useInstructors()
   const allCourses = useCourses()
   const [params] = useSearchParams()
   const formRef = useRef<HTMLFormElement>(null)
@@ -216,7 +219,7 @@ function ClassForm({
       ? named.displayName
       : userId === owner?.id
         ? owner.name
-        : members.data?.members.find((m) => m.userId === userId)?.name) ?? ''
+        : instructors.data?.find((m) => m.userId === userId)?.name) ?? ''
   const instructorName = nameOf(fields.instructorUserId)
 
   /** What comes along from the template, as the sessions and the courses stand now. */

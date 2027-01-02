@@ -153,7 +153,7 @@ export function MixLine({ mix }: { mix: CheckInMix }) {
   )
 }
 
-/** Disputed manual marks, open ones first. The owner or a manager upholds or voids each. */
+/** Disputed manual marks, open ones first. Whoever runs the class upholds or voids each. */
 export function DisputesSection({ detail }: { detail: ClassDetail }) {
   const disputes = useDisputes(detail.id)
   const actions = useClassActions()
@@ -344,7 +344,7 @@ function RefundState({ refund, zone }: { refund: SeatRefundView; zone: string })
 
 /**
  * The seats bought in the class, for those who read earnings: each learner's money, attendance
- * as the refund rules count it, and their refunds. The owner and managers move a learner; a
+ * as the refund rules count it, and their refunds. Whoever runs the class moves a learner; a
  * discretionary refund needs `class.refund`.
  */
 export function SeatsSection({
@@ -358,8 +358,8 @@ export function SeatsSection({
   const [moving, setMoving] = useState<SeatView | null>(null)
   const [refunding, setRefunding] = useState<SeatView | null>(null)
   const zone = detail.timeZone
-  const manages = can('class.manage')
-  const refunds = can('class.refund')
+  const manages = can('class.manage') && detail.viewerRuns
+  const refunds = can('class.refund') && detail.viewerRuns
 
   return (
     <section className="space-y-3">

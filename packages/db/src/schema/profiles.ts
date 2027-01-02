@@ -5,6 +5,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   primaryKey,
   snakeCase,
   text,
@@ -158,7 +159,20 @@ export const payoutAccounts = snakeCase.table('payout_accounts', {
 })
 
 /**
- * Managers and writers of an organisation. The owner is not here: it is `profiles.owner_user_id`.
+ * What an invitation will give (ADR 029): a course by its `version_group_id`, so all its versions.
+ * `all…` is every one there is and every one to come.
+ */
+export type InvitedAccess = {
+  allCourses: boolean
+  allClasses: boolean
+  courseGroupIds: string[]
+  classIds: string[]
+}
+
+/**
+ * The superadmins, admins and standard members of an organisation. The owner is not here: it is
+ * `profiles.owner_user_id`. Which courses and classes an admin or a standard member was given is in
+ * `member-access.ts`, unless they have every one.
  */
 export const profileMemberships = snakeCase.table(
   'profile_memberships',
@@ -170,6 +184,10 @@ export const profileMemberships = snakeCase.table(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     role: membershipRoleEnum().notNull(),
+    /** Every course, and those made later. Means nothing for a superadmin, who has everything. */
+    allCourses: boolean().notNull().default(false),
+    /** The same for classes. Means nothing for a standard member, who has the ones they teach. */
+    allClasses: boolean().notNull().default(false),
     addedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
   },
@@ -189,11 +207,18 @@ export const profileInvitations = snakeCase.table(
       .references(() => profiles.id, { onDelete: 'cascade' }),
     email: citext().notNull(),
     role: membershipRoleEnum().notNull(),
+    /** Copied to the membership when the invitation is taken; what has gone since is left out. */
+    access: jsonb()
+      .$type<InvitedAccess>()
+      .notNull()
+      .default(
+        sql`'{"allCourses":false,"allClasses":false,"courseGroupIds":[],"classIds":[]}'::jsonb`,
+      ),
     invitedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** Keyed hash of the token in the emailed link; the token itself is never stored. */
     tokenHash: text().notNull().unique(),
     status: invitationStatusEnum().notNull().default('pending'),
-    /** Who used the link. For a manager invitation this can be a different address. */
+    /** Who used the link. For a superadmin or admin invitation this can be a different address. */
     acceptedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     expiresAt: ts().notNull(),
     createdAt: createdAt(),

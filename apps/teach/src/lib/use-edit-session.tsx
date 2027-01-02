@@ -80,7 +80,13 @@ export function EditSessionProvider({
         forgetLock()
         await queryClient.refetchQueries({ queryKey })
       },
-      lostTo,
+      lostTo: (error) => {
+        // The course may not be theirs any more (ADR 029), or what they changed in it is gone. The
+        // course is read again, and the page shows which.
+        if (error instanceof ApiError && error.status === 404)
+          void queryClient.invalidateQueries({ queryKey })
+        return lostTo(error)
+      },
     })
     return created
   })

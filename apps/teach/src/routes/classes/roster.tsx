@@ -114,7 +114,7 @@ function useNow(ms: number): number {
 
 /**
  * The roster screen for one session. The assigned instructor runs the session from here: the code
- * screen, the venue position, and the corrections. The owner, a manager or staff see the same
+ * screen, the venue position, and the corrections. Whoever runs the class, and staff, see the same
  * table without any action. It asks the API again every 3 seconds while the tab is visible.
  */
 export function RosterPage() {

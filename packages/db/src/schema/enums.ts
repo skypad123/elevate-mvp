@@ -25,7 +25,12 @@ export const profileTypeEnum = pgEnum('profile_type', ['personal', 'corporate'])
 export const payoutAccountStatusEnum = pgEnum('payout_account_status', ['onboarding', 'active'])
 export const stripeBusinessTypeEnum = pgEnum('stripe_business_type', ['individual', 'company'])
 /** The roles a member holds on a profile. The owner is a column on the profile, not a member. */
-export const membershipRoleEnum = pgEnum('membership_role', ['manager', 'writer'])
+export const membershipRoleEnum = pgEnum('membership_role', [
+  // Not Elevate's own `super_admin`, which is a `user_role`.
+  'superadmin',
+  'admin',
+  'member',
+])
 export const invitationStatusEnum = pgEnum('invitation_status', [
   'pending',
   'awaiting_confirmation',

@@ -15,8 +15,8 @@ import { requireClasses } from '../middleware/classes-enabled'
 import { ClassTemplatesService } from '../services/class-templates.service'
 
 /**
- * Class templates in Elevate Teach (ADR 028), mounted at `/teach` beside `teach-classes.ts`. The owner
- * and the managers set classes up, so they alone see and change templates: every route here, the
+ * Class templates in Elevate Teach (ADR 028), mounted at `/teach` beside `teach-classes.ts`. Whoever
+ * sets classes up, admins included, shares the templates, and they alone see and change templates: every route here, the
  * reads too, needs `class.manage`. All of them answer 404 while the `CLASSES` setting is off.
  */
 export const teachClassTemplateRoutes = (deps: Deps) => {

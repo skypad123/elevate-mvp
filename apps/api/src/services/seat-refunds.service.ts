@@ -47,7 +47,7 @@ export type SeatRefundRequest = {
   paymentId: string
   classId: string
   kind: SeatRefundKind
-  /** For `discretionary` only: the amount the owner or manager chose. */
+  /** For `discretionary` only: the amount that whoever runs the class chose. */
   requestedCents?: number
   reason?: string
   /** Null or absent for a row the system writes. */

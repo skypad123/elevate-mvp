@@ -44,13 +44,13 @@ one organisation.
   is before it saves. To leave them as they are, discontinue the plan and publish another.
 - **Discontinuing closes a plan to newcomers only.** Whoever is on it stays on it, as it is.
 - **Any Support agent reads plans; only a `super_admin` changes them** or moves an organisation. In
-  an organisation the owner and managers see the plan and the owner changes it.
+  an organisation the owner and superadmins see the plan and change it ([ADR 029](029-roles-and-access.md)).
 - **Everything is recorded:** `plan.*` and `subscription.change` in the audit log, with who and when,
   and every plan an organisation has been on in `subscriptions`.
 
 ### Limits
 
-- **Seats** are the owner, managers and writers, and open invitations. Learners and Elevate's staff
+- **Seats** are the owner, everyone else in the organisation, and open invitations. Learners and Elevate's staff
   take none. Sending an open invitation again and accepting one are never refused.
 - **Storage** is the uploaded size of the organisation's files, used or not. Previews and
   certificates that Elevate makes, and a person's own picture, are not counted. An upload that never
@@ -58,7 +58,7 @@ one organisation.
 - **A limit stops what is new and takes nothing away.** At the limit a new invitation answers
   409 `seat_limit` and a new upload 409 `storage_limit`. An organisation that is over, because its
   plan changed, keeps its people, files and courses, and is told so under Plan in its settings.
-- **Files can be deleted** there by the owner and managers, when nothing uses them. Without
+- **Files can be deleted** there by the owner and superadmins, when nothing uses them. Without
   it an organisation at its limit would have no way back.
 
 ### No billing

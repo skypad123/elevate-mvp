@@ -1,11 +1,11 @@
 import type { OrganisationFile, OrganisationFiles } from '@elevate/core'
 import { schema as s } from '@elevate/db'
-import { and, desc, eq, exists, or, type SQL, sql } from 'drizzle-orm'
+import { and, desc, eq, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { errors } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
 import { recordAudit } from './audit.service'
-import { usedInCourses } from './courses.service'
+import { inUse } from './media-use'
 import { countedFile } from './plans.service'
 
 /**
@@ -15,48 +15,12 @@ import { countedFile } from './plans.service'
 export class FilesService {
   constructor(private readonly deps: Deps) {}
 
-  /**
-   * Whether anything still uses a file: a lesson item, live or in a draft, a course's picture or
-   * preview, a picture inside a text, a file or the picture of a class or a class template, the organisation's picture, logo or teaching
-   * sample, or a company's registry document.
-   */
-  private inUse(): SQL<boolean> {
-    const { db } = this.deps
-    const id = s.mediaAssets.id
-    const one = { one: sql`1` }
-    return or(
-      usedInCourses(db),
-      exists(db.select(one).from(s.classFiles).where(eq(s.classFiles.mediaAssetId, id))),
-      exists(db.select(one).from(s.classes).where(eq(s.classes.thumbnailMediaId, id))),
-      exists(
-        db.select(one).from(s.classTemplateFiles).where(eq(s.classTemplateFiles.mediaAssetId, id)),
-      ),
-      exists(
-        db.select(one).from(s.classTemplates).where(eq(s.classTemplates.thumbnailMediaId, id)),
-      ),
-      exists(
-        db
-          .select(one)
-          .from(s.profiles)
-          .where(
-            or(
-              eq(s.profiles.avatarMediaId, id),
-              eq(s.profiles.logoMediaId, id),
-              eq(s.profiles.teachingSampleMediaId, id),
-            ),
-          ),
-      ),
-      exists(
-        db.select(one).from(s.legalEntities).where(eq(s.legalEntities.registryDocumentMediaId, id)),
-      ),
-    ) as SQL<boolean>
-  }
-
   /** The organisation's files, largest first. */
   async list(
     profileId: string,
     query: { unused?: '1'; cursor?: string; limit: number },
   ): Promise<OrganisationFiles> {
+    const { db } = this.deps
     const size = sql<number>`coalesce(${s.mediaAssets.sizeBytes}, 0)::float8`
     const conditions: SQL[] = [eq(s.mediaAssets.profileId, profileId), countedFile(this.deps.now())]
     const at = query.cursor ? /^(\d{1,20})_([0-9a-f-]{36})$/.exec(query.cursor) : null
@@ -64,8 +28,8 @@ export class FilesService {
       conditions.push(
         sql`(coalesce(${s.mediaAssets.sizeBytes}, 0), ${s.mediaAssets.id}) < (${at[1]}::bigint, ${at[2]}::uuid)`,
       )
-    if (query.unused) conditions.push(sql`not ${this.inUse()}`)
-    const rows = await this.deps.db
+    if (query.unused) conditions.push(sql`not ${inUse(db)}`)
+    const rows = await db
       .select({
         id: s.mediaAssets.id,
         kind: s.mediaAssets.kind,
@@ -73,7 +37,7 @@ export class FilesService {
         filename: s.mediaAssets.filename,
         createdAt: s.mediaAssets.createdAt,
         sizeBytes: size,
-        inUse: this.inUse(),
+        inUse: inUse(db),
       })
       .from(s.mediaAssets)
       .where(and(...conditions))
@@ -101,7 +65,7 @@ export class FilesService {
         .for('update')
       if (!row) throw errors.notFound('File')
       const [used] = await tx
-        .select({ inUse: this.inUse() })
+        .select({ inUse: inUse(db) })
         .from(s.mediaAssets)
         .where(eq(s.mediaAssets.id, assetId))
       if (used?.inUse)

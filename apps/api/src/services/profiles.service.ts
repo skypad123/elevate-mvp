@@ -1,5 +1,7 @@
 import {
+  type Actor,
   ANALYTICS_EVENTS,
+  can,
   type OpenOrganisation,
   type Page,
   type ProfileSummary,
@@ -155,12 +157,11 @@ export class ProfilesService {
     return profile
   }
 
-  private async toView(
-    profile: ProfileWithRelations,
-    actingAsStaff: boolean,
-  ): Promise<ProfileView> {
-    const account = profile.payoutAccount
-    const company = paidCompany(profile)
+  private async toView(profile: ProfileWithRelations, actor: Actor): Promise<ProfileView> {
+    // Not for everyone on the organisation to know: who is paid, and how that stands (ADR 029).
+    const paid = can(actor, 'payouts.read')
+    const account = paid ? profile.payoutAccount : null
+    const company = paid ? paidCompany(profile) : null
     return {
       id: profile.id,
       status: profile.status,
@@ -180,7 +181,7 @@ export class ProfilesService {
       logoMediaId: profile.logoMediaId,
       logoUrl: await this.media.publicUrl(profile.logo),
       reviewNote: profile.reviewNote,
-      commissionBps: profile.commissionBps,
+      commissionBps: paid || can(actor, 'earnings.read') ? profile.commissionBps : null,
       payout: account
         ? {
             status: account.status,
@@ -198,7 +199,7 @@ export class ProfilesService {
         email: profile.owner.email,
         name: teachingNameOnly(profile.owner),
       },
-      actingAsStaff,
+      actingAsStaff: actor.role === 'staff',
       classesEnabled: this.deps.env.CLASSES,
       openedAt: openedAt(profile)?.toISOString() ?? null,
       terms: await this.terms.status(profile.id),
@@ -213,7 +214,7 @@ export class ProfilesService {
   }
 
   async getProfile(actor: ProfileActor): Promise<ProfileView> {
-    return this.toView(await this.load(actor.profileId), actor.role === 'staff')
+    return this.toView(await this.load(actor.profileId), actor)
   }
 
   /**
@@ -288,7 +289,10 @@ export class ProfilesService {
   /** What follows once a profile is open: the record of it, and the welcome email to its owner. */
   private async opened(user: SessionUser, profileId: string): Promise<ProfileView> {
     const { env, mailer } = this.deps
-    const view = await this.toView(await this.load(profileId), false)
+    const view = await this.toView(await this.load(profileId), {
+      role: 'owner',
+      profileStatus: 'approved',
+    })
     await recordAudit(this.deps, {
       actorId: user.id,
       action: 'profile.open',
@@ -370,7 +374,7 @@ export class ProfilesService {
       const id = patch[key]
       if (id === undefined) continue
       // The picture is the profile's own file, like its course media.
-      if (id) await this.media.getProfileAsset(profile.id, id, { ready: true, kind: 'image' })
+      if (id) await this.media.getProfileAsset(actor, id, { ready: true, kind: 'image' })
       values[key] = id
     }
     if (Object.keys(values).length > 0)
@@ -501,7 +505,10 @@ export class ProfilesService {
       : null
     const company = paidCompany(profile)
     return {
-      profile: await this.toView(profile, false),
+      profile: {
+        ...(await this.toView(profile, { role: 'owner', profileStatus: 'approved' })),
+        commissionBps: profile.commissionBps,
+      },
       courses: await this.courses.listSummaries({ profileId }),
       payoutAccounts: account ? [payoutAccountView(account, verifier?.email ?? null)] : [],
       legalEntity: company ? await this.entities.supportView(company) : null,
@@ -530,7 +537,10 @@ export class ProfilesService {
         metadata: { from: profile.siteSlug, to: siteSlug },
       })
     }
-    return this.toView(await this.load(profileId), false)
+    return this.toView(await this.load(profileId), {
+      role: 'owner',
+      profileStatus: 'approved',
+    })
   }
 
   async setCommission(
@@ -548,6 +558,9 @@ export class ProfilesService {
       profileId,
       metadata: { from: profile.commissionBps, to: commissionBps },
     })
-    return this.toView(await this.load(profileId), false)
+    return this.toView(await this.load(profileId), {
+      role: 'owner',
+      profileStatus: 'approved',
+    })
   }
 }

@@ -21,7 +21,7 @@ export const paymentsEn = {
   // Shown while that mismatch is on record
   'payments.nameCheck.note':
     'Elevate compared the legal name on the Stripe account with the company you gave us, and they differ. The owner has an email that says what to change in Stripe.',
-  // What a manager or writer sees in place of the buttons
+  // What someone who is not the owner sees in place of the buttons
   'payments.ownerOnly': 'Only the organisation’s owner can connect Stripe or open its dashboard.',
   // Button: goes back to Stripe's onboarding form, which was started but not finished
   'payments.finishOnboarding': 'Finish Stripe onboarding',

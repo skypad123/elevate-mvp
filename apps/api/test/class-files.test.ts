@@ -38,7 +38,7 @@ beforeAll(async () => {
   t = await createTestApp()
   profileId = (await t.createProfile('owner@example.com')).profile.id
   courseId = (await t.createCourse(profileId, { status: 'live' })).courseId
-  await t.addMember(profileId, 'writer@example.com', 'writer')
+  await t.addMember(profileId, 'writer@example.com', 'member')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   base = `/api/teach/profiles/${profileId}/classes`
 })
@@ -118,7 +118,7 @@ describe('adding a file', () => {
   it('refuses another profile’s asset', async () => {
     const c = await newClass({ blocks: [TOMORROW] })
     const other = (await t.createProfile('other-owner@example.com')).profile.id
-    await t.addMember(other, 'owner@example.com', 'writer')
+    await t.addMember(other, 'owner@example.com', 'member')
     const theirs = await t.createDocumentMedia(other)
     expect((await addFile(c.classId, theirs, null)).status).toBe(404)
   })

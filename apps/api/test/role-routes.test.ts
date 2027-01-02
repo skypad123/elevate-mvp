@@ -1,5 +1,6 @@
 import { type Actor, type Capability, can } from '@elevate/core'
 import { schema as s } from '@elevate/db'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
@@ -14,22 +15,22 @@ import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
  *   only the owner may do it.
  * - `instructor`: the code, venue-location, overturn and manual-mark routes of a class.
  *   `attendance.take`, and the actor must be the class's assigned instructor. The fixture's class
- *   is taught by a writer, so here that is "a writer with `attendance.take`".
+ *   is taught by a standard member, so here that is "a member with `attendance.take`".
  * - `roster`: a block's roster. `class.read`, then `attendance.read` or being the instructor.
  * - `joining`: a class's joining details, read. `class.read`, then `class.manage` or being the
- *   assigned instructor, so staff are refused. The fixture's class is taught by a writer, so here
- *   that is "a writer".
+ *   assigned instructor, so staff are refused. The fixture's class is taught by a standard
+ *   member, so here that is "a member".
  */
 type Status = 'draft' | 'live' | 'archived'
 type Fixture = Awaited<ReturnType<TestApp['createCourse']>> & {
-  /** A pending writer invitation on the profile. */
+  /** A pending invitation of a standard member. */
   invitationId: string
-  /** A writer on the profile, other than whoever is calling. */
+  /** A standard member of the profile, other than whoever is calling. */
   memberId: string
   /** A published, in-person class of the course, with its venue set and one block open now. */
   classId: string
   blockId: string
-  /** The class's instructor: a writer on the profile. */
+  /** The class's instructor: a standard member of the profile. */
   instructorUserId: string
   /** A class learner whose check-in in the block is flagged. */
   flaggedEnrollmentId: string
@@ -119,7 +120,7 @@ const ROUTES: Route[] = [
   {
     method: 'GET',
     pattern: 'stripe/status',
-    capability: 'profile.read',
+    capability: 'payouts.read',
     path: () => '/stripe/status',
   },
   {
@@ -150,7 +151,7 @@ const ROUTES: Route[] = [
   {
     method: 'GET',
     pattern: 'class-sales',
-    capability: 'profile.read',
+    capability: 'payouts.read',
     path: () => '/class-sales',
   },
   {
@@ -171,7 +172,7 @@ const ROUTES: Route[] = [
   {
     method: 'GET',
     pattern: 'earnings/reconcile',
-    capability: 'earnings.read',
+    capability: 'payouts.read',
     path: () => '/earnings/reconcile',
   },
   {
@@ -184,29 +185,55 @@ const ROUTES: Route[] = [
   {
     method: 'POST',
     pattern: 'invitations',
-    capability: 'members.manageWriters',
+    capability: 'members.manage',
     path: () => '/invitations',
-    body: () => ({ email: 'invited-by-the-table@example.com', role: 'writer' }),
+    body: () => ({ email: 'invited-by-the-table@example.com', role: 'member' }),
   },
   {
     method: 'POST',
     pattern: 'invitations/:id/resend',
-    capability: 'members.manageWriters',
+    capability: 'members.manage',
     path: (f) => `/invitations/${f.invitationId}/resend`,
   },
   {
     // The fixture's invitation is not waiting for confirmation, so the owner gets a 409 here.
     method: 'POST',
     pattern: 'invitations/:id/confirm',
-    capability: 'members.manageManagers',
+    capability: 'members.manage',
     path: (f) => `/invitations/${f.invitationId}/confirm`,
   },
   {
     method: 'PATCH',
+    pattern: 'invitations/:id',
+    capability: 'members.manage',
+    path: (f) => `/invitations/${f.invitationId}`,
+    body: () => ({ access: { allCourses: true } }),
+  },
+  {
+    method: 'GET',
+    pattern: 'courses/:id/people',
+    capability: 'course.people',
+    path: (f) => `/courses/${f.courseId}/people`,
+  },
+  {
+    method: 'PUT',
+    pattern: 'courses/:id/people',
+    capability: 'members.manage',
+    path: (f) => `/courses/${f.courseId}/people`,
+    body: () => ({ userIds: [] }),
+  },
+  {
+    method: 'GET',
+    pattern: 'instructors',
+    capability: 'class.manage',
+    path: () => '/instructors',
+  },
+  {
+    method: 'PATCH',
     pattern: 'members/:userId',
-    capability: 'members.manageManagers',
+    capability: 'members.manage',
     path: (f) => `/members/${f.memberId}`,
-    body: () => ({ role: 'manager' }),
+    body: () => ({ role: 'admin' }),
   },
   { method: 'DELETE', pattern: 'members/me', capability: 'membership', path: () => '/members/me' },
   { method: 'GET', pattern: 'courses', capability: 'profile.read', path: () => '/courses' },
@@ -644,13 +671,13 @@ const ROUTES: Route[] = [
   {
     method: 'DELETE',
     pattern: 'invitations/:id',
-    capability: 'members.manageWriters',
+    capability: 'members.manage',
     path: (f) => `/invitations/${f.invitationId}`,
   },
   {
     method: 'DELETE',
     pattern: 'members/:userId',
-    capability: 'members.manageWriters',
+    capability: 'members.manage',
     path: (f) => `/members/${f.memberId}`,
   },
   {
@@ -742,9 +769,9 @@ const ROUTES: Route[] = [
 
 let t: TestApp
 let founderId: string
-/** An open organisation, owned by owner@example.com, with writer@example.com on it. */
+/** An open organisation, owned by owner@example.com, with writer@example.com as a standard member. */
 let approved: string
-/** An open organisation that is a company, with manager@example.com on it. */
+/** An open organisation that is a company, with superadmin@example.com and admin@example.com on it. */
 let company: string
 /** An organisation that is still closed (ADR 017). */
 let closed: string
@@ -759,13 +786,13 @@ function allowed(actor: Actor, route: Route): boolean {
   if (route.capability === 'membership') throw new Error('leaving has its own test')
   if (route.capability === 'owner') return actor.role === 'owner' && can(actor, 'profile.edit')
   if (route.capability === 'instructor') {
-    return can(actor, 'attendance.take') && actor.role === 'writer'
+    return can(actor, 'attendance.take') && actor.role === 'member'
   }
   if (route.capability === 'roster') {
-    return can(actor, 'class.read') && (can(actor, 'attendance.read') || actor.role === 'writer')
+    return can(actor, 'class.read') && (can(actor, 'attendance.read') || actor.role === 'member')
   }
   if (route.capability === 'joining') {
-    return can(actor, 'class.read') && (can(actor, 'class.manage') || actor.role === 'writer')
+    return can(actor, 'class.read') && (can(actor, 'class.manage') || actor.role === 'member')
   }
   return can(actor, route.capability)
 }
@@ -819,7 +846,7 @@ async function classFixture(profileId: string, courseId: string, instructorUserI
     ...of(disputing),
     type: 'manual_mark',
     actorUserId: instructorUserId,
-    actorRole: 'writer',
+    actorRole: 'member',
     reasonCode: 'phone_not_working',
     idDocumentType: 'nric',
   })
@@ -872,17 +899,17 @@ async function templateFixture(profileId: string, courseId: string) {
   return { templateId, templateSessionId, templateFileId: file?.id as string }
 }
 
-/** A course in the given status, a pending invitation and a writer, all on the profile. */
+/** A course in the given status, a pending invitation and a standard member, all on the profile. */
 async function fixture(profileId: string, status: Status = 'draft'): Promise<Fixture> {
   const n = ++fixtures
   const course = await t.createCourse(profileId, { status })
-  const member = await t.addMember(profileId, `fixture-writer-${n}@example.com`, 'writer')
-  // The class is taught by writer@example.com where that user is a member, else by a writer
+  const member = await t.addMember(profileId, `fixture-writer-${n}@example.com`, 'member')
+  // The class is taught by writer@example.com where that user is a member, else by a member
   // added for it; never by `member`, whom a route removes.
   const instructor =
     profileId === approved
       ? await t.ensureUser('writer@example.com')
-      : await t.addMember(profileId, `fixture-instructor-${n}@example.com`, 'writer')
+      : await t.addMember(profileId, `fixture-instructor-${n}@example.com`, 'member')
   const classes = await classFixture(profileId, course.courseId, instructor.id)
   const deletable = await t.createClass(profileId, course.courseId, {
     status: 'draft',
@@ -901,7 +928,7 @@ async function fixture(profileId: string, status: Status = 'draft'): Promise<Fix
     .values({
       profileId,
       email: `fixture-invitee-${n}@example.com`,
-      role: 'writer',
+      role: 'member',
       tokenHash: `fixture-token-${n}`,
       expiresAt: new Date('2027-01-01T00:00:00.000Z'),
       // Old enough not to count toward the profile's sending limit.
@@ -993,8 +1020,9 @@ async function checkAgainstTable(
 }
 
 const OWNER: Actor = { role: 'owner', profileStatus: 'approved' }
-const MANAGER: Actor = { role: 'manager', profileStatus: 'approved' }
-const WRITER: Actor = { role: 'writer', profileStatus: 'approved' }
+const SUPERADMIN: Actor = { role: 'superadmin', profileStatus: 'approved' }
+const ADMIN: Actor = { role: 'admin', profileStatus: 'approved' }
+const MEMBER: Actor = { role: 'member', profileStatus: 'approved' }
 const STAFF: Actor = { role: 'staff', profileStatus: 'approved' }
 
 /** The owner's choice of plan. */
@@ -1008,6 +1036,8 @@ const MEMBER_ROUTES = [
   'DELETE invitations/:id',
   'DELETE members/:userId',
   'PATCH members/:userId',
+  'PATCH invitations/:id',
+  'PUT courses/:id/people',
 ]
 const STRIPE_LINKS = [
   'POST stripe/onboarding-link',
@@ -1027,12 +1057,9 @@ const PUBLISHING = [
   'POST courses/:id/preview-clip',
   'DELETE courses/:id',
 ]
-const EARNINGS = [
-  'GET earnings',
-  'GET earnings/reconcile',
-  'GET earnings/courses/:id',
-  'GET classes/:id/seats',
-]
+/** The organisation's own money: its payouts, and what Stripe says. */
+const PAYOUTS = ['GET stripe/status', 'GET class-sales', 'GET earnings/reconcile']
+const EARNINGS = ['GET earnings', 'GET earnings/courses/:id', 'GET classes/:id/seats']
 const INSTRUCTOR_ROUTES = [
   'GET classes/:id/blocks/:blockId/code',
   'PUT classes/:id/venue-location',
@@ -1040,6 +1067,7 @@ const INSTRUCTOR_ROUTES = [
   'POST classes/:id/blocks/:blockId/learners/:enrollmentId/manual-mark',
 ]
 const CLASS_MANAGE_ROUTES = [
+  'GET instructors',
   'POST classes',
   'PATCH classes/:id',
   'POST classes/:id/publish',
@@ -1069,10 +1097,10 @@ const CLASS_MANAGE_ROUTES = [
   'PATCH class-templates/:id/files/:fileId',
   'DELETE class-templates/:id/files/:fileId',
 ]
-/** `class.refund`: the owner and managers only. */
+/** `class.refund`: whoever runs the class. */
 const CLASS_REFUND = ['POST classes/:id/learners/:enrollmentId/refund']
 const DISPUTE_ROUTES = ['GET classes/:id/disputes', 'POST classes/:id/disputes/:eventId/decision']
-/** The joining details' read: managers and the assigned instructor, not staff. */
+/** The joining details' read: whoever runs the class and the assigned instructor, not staff. */
 const JOINING_READ = ['GET classes/:id/joining-details']
 
 beforeAll(async () => {
@@ -1082,8 +1110,9 @@ beforeAll(async () => {
   company = (await t.createProfile('boss@example.com', { company: true, payable: true })).profile.id
   await t.createProfile('another@example.com', { siteSlug: 'taken-by-another' })
   closed = (await t.createProfile('closed@example.com', { status: 'rejected' })).profile.id
-  await t.addMember(approved, 'writer@example.com', 'writer')
-  await t.addMember(company, 'manager@example.com', 'manager')
+  await t.addMember(approved, 'writer@example.com', 'member')
+  await t.addMember(company, 'superadmin@example.com', 'superadmin')
+  await t.addMember(company, 'admin@example.com', 'admin')
   await t.grantRole('root@example.com', 'super_admin')
 })
 afterAll(async () => {
@@ -1103,30 +1132,41 @@ describe('the role table, route by route', () => {
 
   for (const status of STATUSES) {
     it(`lets the owner of an open profile use every route, on a ${status} course`, async () => {
-      // The fixture's class is taught by a writer, so the owner may not run it.
+      // The fixture's class is taught by a member, so the owner may not run it.
       expect(await checkAgainstTable(OWNER, 'owner@example.com', approved, status)).toEqual(
         [...INSTRUCTOR_ROUTES].sort(),
       )
     })
 
-    it(`gives a manager everything but Stripe links, managers and the plan, on a ${status} course`, async () => {
-      const refused = await checkAgainstTable(MANAGER, 'manager@example.com', company, status)
+    it(`gives a superadmin everything but bank details and the terms, on a ${status} course`, async () => {
+      const refused = await checkAgainstTable(SUPERADMIN, 'superadmin@example.com', company, status)
+      expect(refused).toEqual(
+        [...STRIPE_LINKS, 'PUT apply', 'POST terms/accept', ...INSTRUCTOR_ROUTES].sort(),
+      )
+    })
+
+    it(`refuses an admin what is the organisation's own, on a ${status} course`, async () => {
+      const refused = await checkAgainstTable(ADMIN, 'admin@example.com', company, status)
       expect(refused).toEqual(
         [
           ...STRIPE_LINKS,
+          ...PLAN_READ,
           ...PLAN_CHOICE,
+          ...FILE_DELETE,
+          ...PAYOUTS,
+          'PATCH profile',
           'PUT apply',
           'POST terms/accept',
-          'POST invitations/:id/confirm',
-          'PATCH members/:userId',
+          'GET members',
+          ...MEMBER_ROUTES,
           ...INSTRUCTOR_ROUTES,
         ].sort(),
       )
     })
 
-    it(`refuses a writer money, publishing, members and Stripe, on a ${status} course`, async () => {
-      const refused = await checkAgainstTable(WRITER, 'writer@example.com', approved, status)
-      // Written out, so a change to what a writer may do shows up here as well as in the table.
+    it(`refuses a standard member money, publishing and members, on a ${status} course`, async () => {
+      const refused = await checkAgainstTable(MEMBER, 'writer@example.com', approved, status)
+      // Written out, so a change to what a member may do shows up here as well as in the table.
       expect(refused).toEqual(
         [
           'PATCH profile',
@@ -1137,6 +1177,9 @@ describe('the role table, route by route', () => {
           ...PLAN_CHOICE,
           ...FILE_DELETE,
           ...EARNINGS,
+          ...PAYOUTS,
+          'POST courses',
+          'GET courses/:id/people',
           ...PUBLISHING,
           'GET members',
           ...MEMBER_ROUTES,
@@ -1166,6 +1209,52 @@ describe('the role table, route by route', () => {
           ...JOINING_READ,
         ].sort(),
       )
+    })
+  }
+
+  // ADR 029: a role says what someone may do, and what they were given says where.
+  const NAMES_ONE = /^(courses|lessons|artefacts|classes)\/:id/
+  for (const { actor, email, access } of [
+    { actor: ADMIN, email: 'new-admin@example.com', access: {} },
+    { actor: MEMBER, email: 'new-member@example.com', access: {} },
+  ]) {
+    it(`finds no course or class that ${email} was not given, on any route`, async () => {
+      const user = await t.addMember(company, email, actor.role as 'admin' | 'member', access)
+      const f = await fixture(company)
+      const statuses = await callAll(await signIn(email), company, f)
+      const named = [...statuses].filter(
+        ([route]) => NAMES_ONE.test(route.pattern) && can(actor, 'profile.read'),
+      )
+      expect(named.length).toBeGreaterThan(50)
+      for (const [route, got] of named) {
+        // The instructor is given the class by teaching it, which this person does not.
+        const may = allowed(actor, route) || route.capability === 'instructor'
+        expect(got, label(route)).toBe(may ? 404 : 403)
+      }
+
+      // Given the course and the class, they use them as the table says.
+      const g = await fixture(company)
+      const course = await t.db.query.courses.findFirst({ where: { id: g.courseId } })
+      const mine = { profileId: company, userId: user.id }
+      await t.db
+        .insert(s.memberCourses)
+        .values({ ...mine, versionGroupId: course?.versionGroupId as string })
+      // A file that is on nothing yet is its uploader's to use.
+      await t.db
+        .update(s.mediaAssets)
+        .set({ uploaderId: user.id })
+        .where(eq(s.mediaAssets.id, g.documentMediaId))
+      if (actor.role === 'admin')
+        for (const classId of [g.classId, g.deletableClassId, g.moveTargetClassId])
+          await t.db.insert(s.memberClasses).values({ ...mine, classId })
+      const then = await callAll(await signIn(email), company, g)
+      for (const [route, got] of then) {
+        if (!NAMES_ONE.test(route.pattern) || !allowed(actor, route)) continue
+        // A standard member has no class but the ones they teach.
+        if (actor.role === 'member' && route.pattern.startsWith('classes'))
+          expect(got, label(route)).toBe(404)
+        else expect([401, 403, 404], label(route)).not.toContain(got)
+      }
     })
   }
 
@@ -1206,6 +1295,7 @@ describe('the role table, route by route', () => {
         'POST terms/accept',
         'GET stripe/status',
         'GET class-sales',
+        'GET earnings/reconcile',
         'GET courses',
         'GET courses/:id',
         'GET courses/:id/draft',
@@ -1213,22 +1303,15 @@ describe('the role table, route by route', () => {
     )
   })
 
-  it('lets a writer on a closed profile read, and nothing else', async () => {
-    await t.addMember(closed, 'early-writer@example.com', 'writer')
-    const actor: Actor = { role: 'writer', profileStatus: 'rejected' }
+  it('lets a standard member of a closed profile read, and nothing else', async () => {
+    await t.addMember(closed, 'early-writer@example.com', 'member')
+    const actor: Actor = { role: 'member', profileStatus: 'rejected' }
     const refused = await checkAgainstTable(actor, 'early-writer@example.com', closed)
     const permitted = ROUTES.map(label).filter(
       (route) => !refused.includes(route) && route !== 'DELETE members/me',
     )
     expect(permitted.sort()).toEqual(
-      [
-        'GET profile',
-        'GET stripe/status',
-        'GET class-sales',
-        'GET courses',
-        'GET courses/:id',
-        'GET courses/:id/draft',
-      ].sort(),
+      ['GET profile', 'GET courses', 'GET courses/:id', 'GET courses/:id/draft'].sort(),
     )
   })
 
@@ -1242,8 +1325,8 @@ describe('the role table, route by route', () => {
     // the owner is not a member and cannot leave; staff do not belong to the profile
     expect(await leave('owner@example.com', approved)).toBe(409)
     expect(await leave('root@example.com', approved)).toBe(404)
-    await t.addMember(company, 'leaving-manager@example.com', 'manager')
-    await t.addMember(approved, 'leaving-writer@example.com', 'writer')
+    await t.addMember(company, 'leaving-manager@example.com', 'admin')
+    await t.addMember(approved, 'leaving-writer@example.com', 'member')
     expect(await leave('leaving-manager@example.com', company)).toBe(200)
     expect(await leave('leaving-writer@example.com', approved)).toBe(200)
     // once gone, the profile is not found for them
@@ -1257,7 +1340,7 @@ describe('the role table, route by route', () => {
     for (const [route, status] of statuses) expect(status, label(route)).toBe(404)
     // a support agent is a stranger here too, and so is a member of another profile
     await t.grantRole('agent@example.com', 'support_agent')
-    for (const email of ['agent@example.com', 'manager@example.com']) {
+    for (const email of ['agent@example.com', 'admin@example.com']) {
       for (const [route, status] of await callAll(await signIn(email), approved, f, true)) {
         expect(status, `${email}: ${label(route)}`).toBe(404)
       }

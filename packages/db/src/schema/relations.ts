@@ -28,6 +28,7 @@ import {
 } from './courses'
 import { artefactProgress, certificates, quizAttempts } from './learning'
 import { mediaAssets } from './media'
+import { memberClasses, memberCourses } from './member-access'
 import { classCancellations, payoutAdjustments, payoutRuns, payouts, seatRefunds } from './payouts'
 import { plans, subscriptions } from './plans'
 import {
@@ -55,6 +56,8 @@ const tables = {
   legalEntities,
   payoutAccounts,
   profileMemberships,
+  memberCourses,
+  memberClasses,
   profileInvitations,
   plans,
   subscriptions,
@@ -108,7 +111,7 @@ export const relations = defineRelations(tables, (r) => ({
     sessions: r.many.sessions({ from: r.users.id, to: r.sessions.userId }),
     roles: r.many.userRoles({ from: r.users.id, to: r.userRoles.userId }),
     ownedProfiles: r.many.profiles({ from: r.users.id, to: r.profiles.ownerUserId }),
-    /** The profiles this user is a manager or writer of. */
+    /** The profiles this user is a member of. */
     memberships: r.many.profileMemberships({
       from: r.users.id,
       to: r.profileMemberships.userId,
@@ -181,6 +184,14 @@ export const relations = defineRelations(tables, (r) => ({
     }),
     user: r.one.users({ from: r.profileMemberships.userId, to: r.users.id, optional: false }),
     adder: r.one.users({ from: r.profileMemberships.addedBy, to: r.users.id }),
+    courses: r.many.memberCourses({
+      from: [r.profileMemberships.profileId, r.profileMemberships.userId],
+      to: [r.memberCourses.profileId, r.memberCourses.userId],
+    }),
+    classes: r.many.memberClasses({
+      from: [r.profileMemberships.profileId, r.profileMemberships.userId],
+      to: [r.memberClasses.profileId, r.memberClasses.userId],
+    }),
   },
   profileInvitations: {
     profile: r.one.profiles({

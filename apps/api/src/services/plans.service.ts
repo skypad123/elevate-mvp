@@ -101,7 +101,7 @@ export class PlansService {
   // ── What is used ───────────────────────────────────────────────────────────
 
   /**
-   * Seats taken: the owner, each manager and writer, and each invitation that can still be used or
+   * Seats taken: the owner, each member, and each invitation that can still be used or
    * waits for the owner. Learners and Elevate's staff take none.
    */
   private async seatsUsed(db: Tx | Deps['db'], profileId: string) {

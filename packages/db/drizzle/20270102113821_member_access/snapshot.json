@@ -1,0 +1,561 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "667f2c44-0a94-4977-b08e-97f2454f98fd",
+  "prevIds": [
+    "085064c4-a468-4b0d-ac9a-6b18c23e61c4"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "member_classes"
+      ],
+      "writes": [
+        "s|tbl|public.member_classes",
+        "n|tbl|public.member_classes",
+        "e|tbl|public.member_classes",
+        "n|rel|public.member_classes",
+        "n|type|public.member_classes",
+        "n|rel|public.member_classes_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "member_courses"
+      ],
+      "writes": [
+        "s|tbl|public.member_courses",
+        "n|tbl|public.member_courses",
+        "e|tbl|public.member_courses",
+        "n|rel|public.member_courses",
+        "n|type|public.member_courses",
+        "n|rel|public.member_courses_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "profile_invitations",
+        "access"
+      ],
+      "writes": [
+        "s|col|public.profile_invitations.access",
+        "n|col|public.profile_invitations.access",
+        "e|col|public.profile_invitations.access"
+      ],
+      "reads": [
+        "n|tbl|public.profile_invitations",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "profile_memberships",
+        "all_courses"
+      ],
+      "writes": [
+        "s|col|public.profile_memberships.all_courses",
+        "n|col|public.profile_memberships.all_courses",
+        "e|col|public.profile_memberships.all_courses"
+      ],
+      "reads": [
+        "n|tbl|public.profile_memberships",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "profile_memberships",
+        "all_classes"
+      ],
+      "writes": [
+        "s|col|public.profile_memberships.all_classes",
+        "n|col|public.profile_memberships.all_classes",
+        "e|col|public.profile_memberships.all_classes"
+      ],
+      "reads": [
+        "n|tbl|public.profile_memberships",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "membership_role"
+      ],
+      "writes": [
+        "s|enum|public.membership_role",
+        "n|enum|public.membership_role",
+        "e|enum|public.membership_role",
+        "n|type|public.membership_role",
+        "s|colprop|public.profile_invitations.role.type",
+        "s|colprop|public.profile_invitations.role.default",
+        "s|colprop|public.profile_memberships.role.type",
+        "s|colprop|public.profile_memberships.role.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.profile_invitations",
+        "n|sch|public",
+        "n|col|public.profile_invitations.role",
+        "n|tbl|public.profile_memberships",
+        "n|sch|public",
+        "n|col|public.profile_memberships.role"
+      ],
+      "sqlHash": "6aa953cc3c01bff6"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "member_classes",
+        "member_classes_class_id_index"
+      ],
+      "writes": [
+        "s|idx|public.member_classes_class_id_index",
+        "n|idx|public.member_classes_class_id_index",
+        "e|idx|public.member_classes_class_id_index",
+        "n|rel|public.member_classes_class_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.member_classes",
+        "n|sch|public",
+        "n|col|public.member_classes.class_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "member_courses",
+        "member_courses_version_group_id_index"
+      ],
+      "writes": [
+        "s|idx|public.member_courses_version_group_id_index",
+        "n|idx|public.member_courses_version_group_id_index",
+        "e|idx|public.member_courses_version_group_id_index",
+        "n|rel|public.member_courses_version_group_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.member_courses",
+        "n|sch|public",
+        "n|col|public.member_courses.version_group_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "member_classes"
+      ],
+      "writes": [
+        "s|fk|public.member_classes.member_classes_class_id_classes_id_fkey",
+        "n|fk|public.member_classes.member_classes_class_id_classes_id_fkey",
+        "e|fk|public.member_classes.member_classes_class_id_classes_id_fkey",
+        "n|con|public.member_classes.member_classes_class_id_classes_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.member_classes",
+        "n|sch|public",
+        "n|tbl|public.classes",
+        "n|sch|public",
+        "n|col|public.member_classes.class_id",
+        "n|col|public.classes.id",
+        "e|uniqueness|public.classes.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "member_classes"
+      ],
+      "writes": [
+        "s|fk|public.member_classes.member_classes_membership_fkey",
+        "n|fk|public.member_classes.member_classes_membership_fkey",
+        "e|fk|public.member_classes.member_classes_membership_fkey",
+        "n|con|public.member_classes.member_classes_membership_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.member_classes",
+        "n|sch|public",
+        "n|tbl|public.profile_memberships",
+        "n|sch|public",
+        "n|col|public.member_classes.profile_id",
+        "n|col|public.member_classes.user_id",
+        "n|col|public.profile_memberships.profile_id",
+        "n|col|public.profile_memberships.user_id",
+        "e|uniqueness|public.profile_memberships.profile_id.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "member_courses"
+      ],
+      "writes": [
+        "s|fk|public.member_courses.member_courses_membership_fkey",
+        "n|fk|public.member_courses.member_courses_membership_fkey",
+        "e|fk|public.member_courses.member_courses_membership_fkey",
+        "n|con|public.member_courses.member_courses_membership_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.member_courses",
+        "n|sch|public",
+        "n|tbl|public.profile_memberships",
+        "n|sch|public",
+        "n|col|public.member_courses.profile_id",
+        "n|col|public.member_courses.user_id",
+        "n|col|public.profile_memberships.profile_id",
+        "n|col|public.profile_memberships.user_id",
+        "e|uniqueness|public.profile_memberships.profile_id.user_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "member_classes",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "member_courses",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_classes",
+        "name": "profile_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_classes",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_classes",
+        "name": "class_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_courses",
+        "name": "profile_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_courses",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_courses",
+        "name": "version_group_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profile_invitations",
+        "name": "access",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"allCourses\":false,\"allClasses\":false,\"courseGroupIds\":[],\"classIds\":[]}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profile_memberships",
+        "name": "all_courses",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "profile_memberships",
+        "name": "all_classes",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_classes",
+        "name": "member_classes_class_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "class_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_courses",
+        "name": "member_courses_version_group_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "version_group_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_classes",
+        "name": "member_classes_class_id_classes_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "class_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "classes",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_classes",
+        "name": "member_classes_membership_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "profile_id",
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "profile_memberships",
+        "columnsTo": [
+          "profile_id",
+          "user_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_courses",
+        "name": "member_courses_membership_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "profile_id",
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "profile_memberships",
+        "columnsTo": [
+          "profile_id",
+          "user_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_classes",
+        "name": "member_classes_pkey",
+        "columns": [
+          "profile_id",
+          "user_id",
+          "class_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "member_courses",
+        "name": "member_courses_pkey",
+        "columns": [
+          "profile_id",
+          "user_id",
+          "version_group_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"membership_role\"]",
+      "set": {
+        "values": [
+          "superadmin",
+          "admin",
+          "member"
+        ]
+      }
+    }
+  ]
+}

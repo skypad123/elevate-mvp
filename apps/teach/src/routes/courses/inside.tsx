@@ -1,16 +1,8 @@
-import {
-  Button,
-  EmptyState,
-  Skeleton,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@elevate/web-ui'
-import { errorMessage } from '@elevate/web-ui/portal'
+import { Button, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@elevate/web-ui'
 import { ArrowLeft } from 'lucide-react'
 import { Navigate, useParams } from 'react-router'
 import { CoursePaths } from '../../components/course-paths'
+import { CourseProblem } from '../../components/course-problem'
 import { CourseStatusBadge } from '../../components/course-status'
 import { CourseTrail } from '../../components/course-trail'
 import { CurriculumEditor } from '../../components/curriculum-editor'
@@ -28,10 +20,7 @@ export function InsideCoursePage() {
   const course = usePublishedCourse(id, true)
 
   if (course.isPending) return <Skeleton className="h-96 w-full" />
-  if (course.isError)
-    return (
-      <EmptyState tone="danger" title="Could not load course" body={errorMessage(course.error)} />
-    )
+  if (course.isError) return <CourseProblem error={course.error} />
   const c = course.data
   if (!c.publishedAt) return <Navigate to={path(`/courses/${id}`)} replace />
   const label = versionLabel(c.version)

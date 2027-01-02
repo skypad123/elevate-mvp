@@ -266,9 +266,9 @@ function PersonLine({ person, profileId }: { person: PersonSummary; profileId: s
       </span>
       {membership ? (
         <Badge tone="info">
-          {membership.role === 'manager'
-            ? t('recovery.owner.managerHere')
-            : t('recovery.owner.writerHere')}
+          {membership.role === 'owner'
+            ? t('profileRole.owner')
+            : t(`recovery.owner.${membership.role}Here`)}
         </Badge>
       ) : null}
     </span>

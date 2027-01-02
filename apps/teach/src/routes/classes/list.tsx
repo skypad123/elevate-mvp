@@ -53,8 +53,8 @@ const FILTERS: Record<string, { label: string; holds: (c: ClassSummary) => boole
 }
 
 /**
- * The organisation's classes. A class stands on its own; courses can be linked to it (ADR 027). A
- * writer sees only the classes they instruct. The owner and managers set them up.
+ * The organisation's classes. A class stands on its own; courses can be linked to it (ADR 027). An
+ * admin sees the ones they were given and both they and a standard member the ones they instruct.
  */
 export function ClassesPage() {
   const classes = useClasses()
@@ -109,7 +109,7 @@ export function ClassesPage() {
           body={
             canCreate
               ? 'Name it, plan its sessions and give each one a date. You can link courses if you want learners to have their lessons too.'
-              : 'A class you are assigned to instruct appears here.'
+              : 'A class appears here once you are its instructor.'
           }
           action={
             buttons ? (

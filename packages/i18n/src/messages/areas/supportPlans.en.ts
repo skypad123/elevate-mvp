@@ -137,7 +137,7 @@ export const supportPlansEn = {
   'planForm.limits': 'Limits',
   'planForm.limits.description': 'Leave a limit empty for none.',
   'planForm.seats': 'Organisation seats',
-  'planForm.seats.hint': 'The owner, managers and writers, and open invitations.',
+  'planForm.seats.hint': 'The owner, everyone else in the organisation, and open invitations.',
   'planForm.seats.invalid': 'Enter a whole number from 1.',
   'planForm.storage': 'Total storage (GB)',
   'planForm.storage.hint': 'Every file of its courses, classes and pages.',

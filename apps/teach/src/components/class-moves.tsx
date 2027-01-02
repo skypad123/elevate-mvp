@@ -76,9 +76,10 @@ export function useClassMoves(after?: (move: 'delete') => void) {
       const state = classState(of, Date.now())
       const ask = (move: Asked['move']) => () => setAsked({ move, of })
       const page = own ? null : pageOf(of)
+      const manages = can('class.manage') && of.viewerRuns
       const over = state === 'ended' || state === 'cancelled'
       const entries: ActionEntry[] = []
-      if (can('class.manage') && !over) {
+      if (manages && !over) {
         if (of.onHold)
           entries.push({
             key: 'resume',
@@ -109,7 +110,7 @@ export function useClassMoves(after?: (move: 'delete') => void) {
         })
       }
       // One that is over too: the next one is often planned from it.
-      if (can('class.manage'))
+      if (manages)
         entries.push({
           key: 'template',
           label: 'Save as a template',
@@ -125,7 +126,7 @@ export function useClassMoves(after?: (move: 'delete') => void) {
           detail: 'Opens your course site.',
           href: page,
         })
-      if (can('class.manage') && of.status === 'published' && !over)
+      if (manages && of.status === 'published' && !over)
         entries.push({
           key: 'cancel',
           label: 'Cancel class',
@@ -134,7 +135,7 @@ export function useClassMoves(after?: (move: 'delete') => void) {
           detail: 'Refunds the people with a seat.',
           onSelect: ask('cancel'),
         })
-      if (can('class.manage') && of.status === 'draft')
+      if (manages && of.status === 'draft')
         entries.push({
           key: 'delete',
           label: 'Delete draft',

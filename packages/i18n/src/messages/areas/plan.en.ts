@@ -41,7 +41,7 @@ export const planEn = {
     'This plan is no longer offered. You keep it as it is until you choose another.',
   // Label of the choice between monthly and yearly, and the sentence for someone who cannot change it
   'plan.interval.label': 'How you would pay',
-  'plan.ownerOnly': 'Only the owner can change the plan.',
+  'plan.ownerOnly': 'Only the owner or a superadmin can change the plan.',
   // What is used. {people} and {invitations} are numbers
   'plan.usage.seats.detail':
     '{people} in the organisation, the owner included · {invitations} invited',

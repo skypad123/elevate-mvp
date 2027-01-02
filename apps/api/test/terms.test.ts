@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import {
   ORGANISATION_TERMS_HASHES,
   ORGANISATION_TERMS_VERSION,
+  ORGANISATION_TERMS_VERSIONS,
   type ProfileView,
   supportedLocales,
 } from '@elevate/core'
@@ -56,6 +57,23 @@ describe('the organisation terms', () => {
     ).toBe(1)
   })
 
+  it('asks again of an organisation that accepted an earlier version', async () => {
+    const f = await unaccepted()
+    const token = await f.token()
+    await t.db.insert(s.termsAcceptances).values({
+      profileId: f.profileId,
+      version: '2027-01',
+      locale: 'en',
+      contentHash: ORGANISATION_TERMS_HASHES['2027-01'].en,
+      acceptedAt: new Date('2027-01-02T00:00:00Z'),
+    })
+    const before = await t.api('GET', `${f.base}/courses`, { token })
+    expect([before.status, before.body.error.code]).toEqual([403, 'terms_required'])
+    await t.api('POST', `${f.base}/terms/accept`, { token, body: TERMS })
+    expect((await t.api('GET', `${f.base}/courses`, { token })).status).toBe(200)
+    expect(await rows(f.profileId)).toHaveLength(2)
+  })
+
   it('refuses a version that is not the current one', async () => {
     const f = await unaccepted()
     const res = await t.api('POST', `${f.base}/terms/accept`, {
@@ -66,11 +84,11 @@ describe('the organisation terms', () => {
     expect(await rows(f.profileId)).toEqual([])
   })
 
-  it('is the owner’s to accept: a manager and staff are refused, and kept out until then', async () => {
+  it('is the owner’s to accept: a superadmin and staff are refused, and kept out until then', async () => {
     const f = await unaccepted()
-    await t.addMember(f.profileId, 'terms-manager@example.com', 'manager')
+    await t.addMember(f.profileId, 'terms-superadmin@example.com', 'superadmin')
     await t.grantRole('terms-staff@example.com', 'super_admin')
-    for (const who of ['terms-manager@example.com', 'terms-staff@example.com']) {
+    for (const who of ['terms-superadmin@example.com', 'terms-staff@example.com']) {
       const token = await f.token(who)
       const accept = await t.api('POST', `${f.base}/terms/accept`, { token, body: TERMS })
       expect(accept.status, who).toBe(403)
@@ -159,10 +177,23 @@ describe('the organisation terms', () => {
 describe('the published text', () => {
   const documents = organisationTerms[ORGANISATION_TERMS_VERSION]
 
-  it('is the text the pinned hashes were taken of', () => {
+  it('is the text the pinned hashes were taken of, in every version there was', () => {
+    for (const version of ORGANISATION_TERMS_VERSIONS)
+      for (const locale of supportedLocales) {
+        const text = JSON.stringify(organisationTerms[version][locale])
+        const hash = createHash('sha256').update(text).digest('hex')
+        expect(hash, `${version} ${locale}`).toBe(ORGANISATION_TERMS_HASHES[version][locale])
+      }
+  })
+
+  it('changed terms 24 and 28 and nothing else in its second version', () => {
     for (const locale of supportedLocales) {
-      const hash = createHash('sha256').update(JSON.stringify(documents[locale])).digest('hex')
-      expect(hash, locale).toBe(ORGANISATION_TERMS_HASHES[ORGANISATION_TERMS_VERSION][locale])
+      const [before, after] = (['2027-01', '2027-01.2'] as const).map((version) =>
+        organisationTerms[version][locale].sections.flatMap((section) => section.blocks),
+      )
+      const changed = after?.filter((b, i) => JSON.stringify(b) !== JSON.stringify(before?.[i]))
+      expect(after).toHaveLength(before?.length ?? 0)
+      expect(changed?.map((b) => ('n' in b ? b.n : 0))).toEqual([24, 28])
     }
   })
 

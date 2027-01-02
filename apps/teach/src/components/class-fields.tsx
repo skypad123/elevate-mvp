@@ -11,7 +11,7 @@ import {
 import { Card, FieldGrid, fullRow, Input, NativeSelect, Textarea } from '@elevate/web-ui'
 import { ImageIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useMembers } from '../lib/members'
+import { instructorOptions, useInstructors } from '../lib/members'
 import { useCurrentProfile } from '../lib/profile'
 import { isDated, type SessionRow } from '../lib/session-rows'
 import { type Picture, PictureButtons } from './class-picture'
@@ -179,20 +179,12 @@ export function InstructorField({
   /** A template may leave it open. */
   optional?: boolean
 }) {
-  const { profile, can } = useCurrentProfile()
-  const members = useMembers(can('members.read'))
-  const owner = profile?.owner
-  const options = [
-    ...(owner ? [{ userId: owner.id, label: `${owner.name ?? owner.email} (owner)` }] : []),
-    ...(members.data?.members ?? []).map((m) => ({
-      userId: m.userId,
-      label: `${m.name ?? m.email} (${m.role})`,
-    })),
-  ]
+  const instructors = useInstructors()
+  const options = instructorOptions(instructors.data)
   if (current && !options.some((o) => o.userId === current.userId))
     options.push({
       userId: current.userId,
-      label: `${current.displayName}${members.isSuccess ? ' (no longer a member)' : ''}`,
+      label: `${current.displayName}${instructors.isSuccess ? ' (no longer a member)' : ''}`,
     })
   return (
     <NativeSelect

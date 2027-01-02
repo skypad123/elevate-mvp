@@ -18,7 +18,10 @@ import { Dashboard } from './routes/dashboard'
 import { CourseEarningsPage, EarningsPage } from './routes/earnings'
 import { HomeRedirect, OnboardingLayout, ProfileGate, StartPage } from './routes/gate'
 import { InvitationPage } from './routes/invitation'
-import { MembersPage } from './routes/members'
+import { MemberInvitationPage } from './routes/members/invitation'
+import { InvitePage } from './routes/members/invite'
+import { MembersPage } from './routes/members/list'
+import { MemberPage } from './routes/members/person'
 import { AccountPage, SettingsPage } from './routes/settings'
 import { StripeRefresh, StripeReturn } from './routes/stripe'
 
@@ -99,6 +102,9 @@ export const router = createBrowserRouter([
           { path: 'earnings', element: <EarningsPage /> },
           { path: 'earnings/:courseId', element: <CourseEarningsPage /> },
           { path: 'members', element: <MembersPage /> },
+          { path: 'members/invite', element: <InvitePage /> },
+          { path: 'members/invitations/:invitationId', element: <MemberInvitationPage /> },
+          { path: 'members/:userId', element: <MemberPage /> },
           // Links from when the plan had a page of its own, in emails too.
           { path: 'plan', element: <Navigate to="../settings?section=plan" replace /> },
           { path: 'settings', element: <SettingsPage /> },

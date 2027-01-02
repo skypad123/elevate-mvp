@@ -30,7 +30,7 @@ export const planZh = {
   'plan.current.ending': '此方案将于 {date}停止提供。此后您仍可继续使用。',
   'plan.current.discontinued': '此方案已不再提供。在您选择其他方案之前，它将保持不变。',
   'plan.interval.label': '付款周期',
-  'plan.ownerOnly': '只有所有者可以更改方案。',
+  'plan.ownerOnly': '只有所有者或超级管理员可以更改方案。',
   'plan.usage.seats.detail': '机构内 {people} 人（含所有者） · 已邀请 {invitations} 人',
   'plan.usage.seats.hint': '未使用的邀请会占用一个席位，直到被接受、撤销或过期。学员不占用席位。',
   'plan.usage.storage.hint': '包括课程和班级的文件，以及机构自身的图片。',

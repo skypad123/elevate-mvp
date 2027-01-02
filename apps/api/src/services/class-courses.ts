@@ -2,7 +2,9 @@ import type { ClassCourseRef, CourseStatus } from '@elevate/core'
 import { schema as s } from '@elevate/db'
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
+import { hasCourse } from '../lib/access'
 import { errors, HttpError } from '../lib/errors'
+import type { ProfileActor } from '../middleware/auth'
 import { groupsWithVersions } from './course-versions'
 
 /**
@@ -87,13 +89,14 @@ export function openCourses(
 /**
  * Refuses courses that cannot be linked together to a class or a class template: another profile's,
  * one that was never published, one that is archived or replaced, and two versions of one course.
- * One that is linked already (`kept`) stays whatever has become of it since.
+ * One that is linked already (`kept`) stays whatever has become of it since, and whoever has it. Any
+ * other has to be one that the actor was given, or come with the template they start from (`offered`).
  */
 export async function assertLinkable(
   db: Deps['db'],
-  profileId: string,
+  actor: ProfileActor,
   courseIds: readonly string[],
-  kept: ReadonlySet<string> = new Set(),
+  { kept = new Set(), offered = new Set() }: Partial<Record<'kept' | 'offered', Set<string>>> = {},
 ): Promise<void> {
   if (courseIds.length === 0) return
   const rows = await db
@@ -104,8 +107,12 @@ export async function assertLinkable(
       versionGroupId: s.courses.versionGroupId,
     })
     .from(s.courses)
-    .where(and(inArray(s.courses.id, [...courseIds]), eq(s.courses.profileId, profileId)))
-  if (rows.length !== courseIds.length) throw errors.notFound('Course')
+    .where(and(inArray(s.courses.id, [...courseIds]), eq(s.courses.profileId, actor.profileId)))
+  const reached = rows.filter(
+    (course) =>
+      kept.has(course.id) || offered.has(course.id) || hasCourse(actor, course.versionGroupId),
+  )
+  if (reached.length !== courseIds.length) throw errors.notFound('Course')
   const refuse = (code: string, message: string, courseId: string) =>
     new HttpError(409, code, message, { courseId })
   for (const course of rows) {

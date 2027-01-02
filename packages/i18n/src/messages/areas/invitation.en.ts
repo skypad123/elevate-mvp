@@ -31,8 +31,9 @@ export const invitationEn = {
   // Badge above the heading
   'invitation.badge': 'Invitation',
   // The heading, by the role offered. {profile} is the name of the organisation.
-  'invitation.join.manager': 'Join {profile} as a manager',
-  'invitation.join.writer': 'Join {profile} as a writer',
+  'invitation.join.superadmin': 'Join {profile} as a superadmin',
+  'invitation.join.admin': 'Join {profile} as an admin',
+  'invitation.join.member': 'Join {profile} as a standard member',
   // Under the heading. {name} is whoever sent the invitation; "its" is the organisation's
   'invitation.invitedBy': '{name} invited you to work on its courses on Elevate.',
   // The same, when the account that sent the invitation no longer exists
@@ -49,9 +50,10 @@ export const invitationEn = {
   'invitation.expires': 'This invitation expires on {date}.',
 
   // Toast after accepting. {profile} is the organisation's name.
-  'invitation.toast.joined.manager': 'You joined {profile} as a manager',
-  'invitation.toast.joined.writer': 'You joined {profile} as a writer',
-  // The toast's second line, for a writer
-  'invitation.toast.joined.writer.note':
-    'You can edit any course that is a draft. The owner or a manager publishes it.',
+  'invitation.toast.joined.superadmin': 'You joined {profile} as a superadmin',
+  'invitation.toast.joined.admin': 'You joined {profile} as an admin',
+  'invitation.toast.joined.member': 'You joined {profile} as a standard member',
+  // The toast's second line, for a standard member
+  'invitation.toast.joined.member.note':
+    'You can edit the drafts of your courses. Whoever runs a course publishes it.',
 } as const

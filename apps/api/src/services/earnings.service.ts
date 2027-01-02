@@ -1,6 +1,7 @@
 import {
   CLASS_TIME_ZONE,
   type CourseEarningsView,
+  can,
   EARNINGS_MONTHS,
   type EarningsMonth,
   type EarningsView,
@@ -10,6 +11,7 @@ import {
 } from '@elevate/core'
 import type { schema as s } from '@elevate/db'
 import type { Deps } from '../deps'
+import { givenCourses, givenPayments, runClasses } from '../lib/access'
 import { errors } from '../lib/errors'
 import { disputeLost, feeReturned, type LedgerAmounts, paymentShare } from '../lib/share'
 import type { ProfileActor } from '../middleware/auth'
@@ -87,7 +89,8 @@ const LISTED = {
  * Earnings are derived from stored Stripe events (payments + refunds), never settled separately.
  *
  * Every query here selects payments by payout account, not by profile or by course ownership:
- * earnings follow the account that was paid.
+ * earnings follow the account that was paid. Someone without `payouts.read` is shown the payments for
+ * the courses and classes they were given, and nothing of the organisation's own (ADR 029).
  */
 export class EarningsService {
   constructor(private readonly deps: Deps) {}
@@ -117,9 +120,10 @@ export class EarningsService {
     const { db } = this.deps
     const profile = await this.profileWithAccount(actor.profileId)
     const account = profile.payoutAccount
+    const whole = can(actor, 'payouts.read')
     const rows = account
       ? await db.query.payments.findMany({
-          where: { payoutAccountId: account.id },
+          where: { payoutAccountId: account.id, ...(whole ? {} : givenPayments(actor)) },
           orderBy: { paidAt: 'desc', createdAt: 'desc' },
           with: {
             ...LEDGER,
@@ -141,7 +145,7 @@ export class EarningsService {
     // have not sold yet are listed too, with zeros, so the page shows every course as before.
     const listed = new Map(rows.flatMap((row) => (row.course ? [[row.course.id, row.course]] : [])))
     const ownCourses = await db.query.courses.findMany({
-      where: { profileId: actor.profileId },
+      where: givenCourses(actor),
       columns: LISTED,
     })
     for (const course of ownCourses) if (!listed.has(course.id)) listed.set(course.id, course)
@@ -150,7 +154,7 @@ export class EarningsService {
       rows.flatMap((row) => (row.class ? [[row.class.id, row.class]] : [])),
     )
     const ownClasses = await db.query.classes.findMany({
-      where: { profileId: actor.profileId, status: 'published' },
+      where: { ...runClasses(actor), status: 'published' },
       columns: LISTED_CLASS,
     })
     for (const cls of ownClasses) if (!classesSold.has(cls.id)) classesSold.set(cls.id, cls)
@@ -171,6 +175,7 @@ export class EarningsService {
       }))
       .sort((a, b) => b.netCents - a.netCents || a.title.localeCompare(b.title))
     return {
+      scope: whole ? 'organisation' : 'given',
       totals: breakdown(rows),
       months: byMonth(rows, this.deps.now()),
       courses,
@@ -195,13 +200,15 @@ export class EarningsService {
         paidAt: p.paidAt.toISOString(),
       })),
       stripe: {
-        connected: !!account?.stripeAccountId,
-        chargesEnabled: account?.chargesEnabled ?? false,
-        payoutsEnabled: account?.payoutsEnabled ?? false,
+        connected: whole && !!account?.stripeAccountId,
+        chargesEnabled: whole && (account?.chargesEnabled ?? false),
+        payoutsEnabled: whole && (account?.payoutsEnabled ?? false),
       },
       commissionBps: profile.commissionBps,
       // Class sales: held money and payouts, for a profile on manual payouts.
-      ...(await new PayoutsService(this.deps).forProfile(actor)),
+      ...(whole
+        ? await new PayoutsService(this.deps).forProfile(actor)
+        : { heldCents: 0, heldClasses: [], payouts: [], debtCents: 0 }),
     }
   }
 
@@ -220,8 +227,9 @@ export class EarningsService {
   async forCourse(actor: ProfileActor, courseId: string): Promise<CourseEarningsView> {
     const { db } = this.deps
     const { payoutAccount } = await this.profileWithAccount(actor.profileId)
+    const whole = can(actor, 'payouts.read')
     const course = await db.query.courses.findFirst({
-      where: { id: courseId },
+      where: { AND: [{ id: courseId }, whole ? {} : givenCourses(actor)] },
       columns: {
         id: true,
         title: true,

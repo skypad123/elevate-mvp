@@ -57,7 +57,7 @@ export function TemplatePage() {
       {!can('class.manage') ? (
         <EmptyState
           icon={CalendarDays}
-          title="Only the owner or a manager can see templates"
+          title="Templates are for those who set up classes"
           body="You can still run the sessions of a class you are assigned to instruct."
         />
       ) : failed ? (

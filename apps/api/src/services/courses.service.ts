@@ -30,6 +30,7 @@ import { type AnyDb, type DraftDetails, schema as s } from '@elevate/db'
 import { and, asc, eq, exists, inArray, isNull, ne, or, type SQL, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { givenCourses, givenCoursesSql } from '../lib/access'
 import { datedOnly } from '../lib/class-blocks'
 import { errors } from '../lib/errors'
 import { isPayable } from '../lib/payout'
@@ -62,7 +63,8 @@ import {
   useDraftLock,
 } from './draft-lock.service'
 import { MediaService } from './media.service'
-import { ownerAndManagerEmails } from './recipients'
+import { forgetCourse, giveMadeCourse } from './member-access.service'
+import { courseRunnerEmails } from './recipients'
 import type { Tx } from './seat-refunds.service'
 import { profileSiteUrl } from './sites.service'
 
@@ -126,8 +128,7 @@ export class CoursesService {
   /**
    * The full builder view of a course.
    *
-   * - `profileId`: the course must belong to that profile; another profile's course is reported
-   *   as not found.
+   * - `actor`: the course must be one that they were given; any other is reported as not found.
    * - `published`: the rows that learners have, whatever draft there is beside them. Without it, the
    *   version its teachers work on: the draft if there is one.
    * - `tx`: the transaction to read in, when the caller holds one.
@@ -137,11 +138,11 @@ export class CoursesService {
    */
   async loadCourseView(
     courseId: string,
-    options: { profileId?: string; published?: boolean; tx?: DraftTx } = {},
+    options: { actor?: ProfileActor; published?: boolean; tx?: DraftTx } = {},
   ): Promise<CourseView> {
     const db = options.tx ?? this.deps.db
     const row = await db.query.courses.findFirst({
-      where: { id: courseId, ...(options.profileId ? { profileId: options.profileId } : {}) },
+      where: { AND: [{ id: courseId }, options.actor ? givenCourses(options.actor) : {}] },
       with: {
         thumbnail: true,
         profile: { with: { owner: true, payoutAccount: true } },
@@ -234,6 +235,7 @@ export class CoursesService {
 
     return {
       id: course.id,
+      versionGroupId: course.versionGroupId,
       slug: course.slug,
       title: course.title,
       summary: course.summary,
@@ -339,11 +341,11 @@ export class CoursesService {
   }
 
   /**
-   * Lists courses, optionally narrowed to one status and/or one profile. One that was published is
+   * Lists courses, optionally narrowed to one status and/or one profile, or to what an actor was given. One that was published is
    * listed as its learners have it, whatever draft there is beside it.
    */
   async listSummaries(
-    filter: { status?: CourseStatus; profileId?: string } = {},
+    filter: { status?: CourseStatus; profileId?: string; actor?: ProfileActor } = {},
   ): Promise<CourseSummary[]> {
     const { db } = this.deps
     const rows = await db.query.courses.findMany({
@@ -351,6 +353,7 @@ export class CoursesService {
       where: {
         ...(filter.status ? { status: filter.status } : {}),
         ...(filter.profileId ? { profileId: filter.profileId } : {}),
+        ...(filter.actor ? givenCourses(filter.actor) : {}),
       },
       with: {
         thumbnail: true,
@@ -368,6 +371,7 @@ export class CoursesService {
     for (const c of rows) {
       out.push({
         id: c.id,
+        versionGroupId: c.versionGroupId,
         slug: c.slug,
         title: c.title,
         category: c.category,
@@ -396,9 +400,9 @@ export class CoursesService {
    * was published, or the only one there is.
    */
   async listForProfile(actor: ProfileActor): Promise<CourseSummary[]> {
-    const all = await this.listSummaries({ profileId: actor.profileId })
+    const all = await this.listSummaries({ actor })
     const rows = await this.deps.db.query.courses.findMany({
-      where: { profileId: actor.profileId },
+      where: givenCourses(actor),
       columns: {
         id: true,
         versionGroupId: true,
@@ -434,13 +438,12 @@ export class CoursesService {
     const out: CourseSummary[] = []
     for (const c of all) {
       // `all` is read first: a course that was made in between is in the next answer.
-      const group = rows.find((r) => r.id === c.id)?.versionGroupId
-      if (!group || c.status === 'replaced') continue
+      if (!rows.some((r) => r.id === c.id) || c.status === 'replaced') continue
       if (!c.publishedAt && c.version.major > 1) continue
       out.push({
         ...c,
-        enrolCount: counts.get(group) ?? c.enrolCount,
-        drafts: await draftsOf(group),
+        enrolCount: counts.get(c.versionGroupId) ?? c.enrolCount,
+        drafts: await draftsOf(c.versionGroupId),
       })
     }
     return out
@@ -452,23 +455,23 @@ export class CoursesService {
     courseId: string,
     options: { published?: boolean } = {},
   ): Promise<CourseView> {
-    return this.loadCourseView(courseId, { profileId: actor.profileId, ...options })
+    return this.loadCourseView(courseId, { actor, ...options })
   }
 
   private async profileCourse(actor: ProfileActor, courseId: string): Promise<CourseRow> {
     const course = await this.deps.db.query.courses.findFirst({
-      where: { id: courseId, profileId: actor.profileId },
+      where: { AND: [{ id: courseId }, givenCourses(actor)] },
     })
     if (!course) throw errors.notFound('Course')
     return course
   }
 
-  /** Locks the course's row, which is found through the actor's profile. */
+  /** Locks the course's row, which is found among the courses the actor was given. */
   private async lockCourse(tx: DraftTx, actor: ProfileActor, courseId: string): Promise<CourseRow> {
     const [course] = await tx
       .select()
       .from(s.courses)
-      .where(and(eq(s.courses.id, courseId), eq(s.courses.profileId, actor.profileId)))
+      .where(and(eq(s.courses.id, courseId), givenCoursesSql(actor)))
       .for('update')
     if (!course) throw errors.notFound('Course')
     return course
@@ -489,7 +492,7 @@ export class CoursesService {
     courseId: string,
   ): Promise<{ course: CourseRow; others: CourseRow[] }> {
     const found = await tx.query.courses.findFirst({
-      where: { id: courseId, profileId: actor.profileId },
+      where: { AND: [{ id: courseId }, givenCourses(actor)] },
       columns: { versionGroupId: true },
     })
     if (!found) throw errors.notFound('Course')
@@ -539,7 +542,7 @@ export class CoursesService {
   ): Promise<CourseView> {
     if (!can(actor, 'course.editDraft')) throw errors.forbidden()
     const found = await this.deps.db.query.lessons.findFirst({
-      where: { id: lessonId, course: { profileId: actor.profileId } },
+      where: { id: lessonId, course: givenCourses(actor) },
       columns: { courseId: true },
     })
     if (!found) throw errors.notFound('Lesson')
@@ -560,7 +563,7 @@ export class CoursesService {
   ): Promise<CourseView> {
     if (!can(actor, 'course.editDraft')) throw errors.forbidden()
     const found = await this.deps.db.query.artefacts.findFirst({
-      where: { id: artefactId, lesson: { course: { profileId: actor.profileId } } },
+      where: { id: artefactId, lesson: { course: givenCourses(actor) } },
       columns: { id: true },
       with: { lesson: { columns: { courseId: true } } },
     })
@@ -601,17 +604,23 @@ export class CoursesService {
   }
 
   async create(actor: ProfileActor, input: CreateCourse): Promise<CourseView> {
-    const [course] = await this.deps.db
-      .insert(s.courses)
-      .values({
-        profileId: actor.profileId,
-        title: input.title,
-        slug: await this.uniqueSlug(slugify(input.title)),
-        category: input.category,
-      })
-      .returning()
-    if (!course) throw new Error('failed to create course')
-    return this.loadCourseView(course.id)
+    const slug = await this.uniqueSlug(slugify(input.title))
+    const id = await this.deps.db.transaction(async (transaction) => {
+      const tx = transaction as DraftTx
+      const [course] = await tx
+        .insert(s.courses)
+        .values({
+          profileId: actor.profileId,
+          title: input.title,
+          slug,
+          category: input.category,
+        })
+        .returning()
+      if (!course) throw new Error('failed to create course')
+      await giveMadeCourse(tx, actor, course.versionGroupId)
+      return course.id
+    })
+    return this.loadCourseView(id)
   }
 
   /**
@@ -623,13 +632,13 @@ export class CoursesService {
     if (!can(actor, 'course.editDraft')) throw errors.forbidden()
     await this.profileCourse(actor, courseId)
     if (patch.thumbnailMediaId) {
-      await this.media.getProfileAsset(actor.profileId, patch.thumbnailMediaId, {
+      await this.media.getProfileAsset(actor, patch.thumbnailMediaId, {
         ready: true,
         kind: 'image',
       })
     }
     if (patch.previewMediaId && patch.previewEnabled !== false)
-      await this.media.getProfileAsset(actor.profileId, patch.previewMediaId, { kind: 'video' })
+      await this.media.getProfileAsset(actor, patch.previewMediaId, { kind: 'video' })
     const slug = patch.title ? await this.uniqueSlug(slugify(patch.title)) : null
     const change: { preview: { from: PreviewChoice; to: PreviewChoice } | null } = { preview: null }
     const view = await this.editing(actor, courseId, async (e) => {
@@ -780,7 +789,9 @@ export class CoursesService {
           'has_class_templates',
           'A class template is linked to this course, so it cannot be deleted. Unlink it there first.',
         )
+      const last = (await this.otherVersions(tx, course)).length === 0
       await tx.delete(s.courses).where(eq(s.courses.id, courseId))
+      if (last) await forgetCourse(tx, course.versionGroupId)
     })
   }
 
@@ -1048,8 +1059,8 @@ export class CoursesService {
     // An update is not news to the people who run the course, and neither is a version on hold.
     if (first && live) {
       const site = await profileSiteUrl(this.deps, actor.profileId)
-      // The owner and the managers hear of it, whoever of them pressed the button.
-      for (const to of await ownerAndManagerEmails(this.deps, actor.profileId)) {
+      // Everyone who runs the course hears of it, whoever of them pressed the button.
+      for (const to of await courseRunnerEmails(this.deps, actor.profileId, view.versionGroupId)) {
         await mailer.send(
           simpleEmail({
             to,
@@ -1340,7 +1351,7 @@ export class CoursesService {
     // Looked up first: inside the transaction only `tx` may be used.
     if (!can(actor, 'course.editDraft')) throw errors.forbidden()
     const asset = patch.mediaAssetId
-      ? await this.media.getProfileAsset(actor.profileId, patch.mediaAssetId)
+      ? await this.media.getProfileAsset(actor, patch.mediaAssetId)
       : null
     return this.editingArtefact(actor, artefactId, async ({ tx, artefact }) => {
       const values: Partial<typeof s.artefacts.$inferInsert> = {}
@@ -1533,22 +1544,34 @@ function assertSameSet(existing: string[], incoming: string[], what: string): vo
 
 /**
  * Whether a course uses the media asset of the query this is put in: a lesson item, live or in a
- * draft, a course's picture or preview, or a picture inside a text.
+ * draft, a course's picture or preview, or a picture inside a text. With an actor, only the courses
+ * they were given count (ADR 029).
  */
-export function usedInCourses(db: Deps['db']): SQL | undefined {
+export function usedInCourses(db: Deps['db'], actor?: ProfileActor): SQL | undefined {
   const id = s.mediaAssets.id
   const one = { one: sql`1` }
+  const given = actor && givenCoursesSql(actor)
   return or(
-    exists(db.select(one).from(s.artefacts).where(eq(s.artefacts.mediaAssetId, id))),
+    exists(
+      db
+        .select(one)
+        .from(s.artefacts)
+        .innerJoin(s.lessons, eq(s.lessons.id, s.artefacts.lessonId))
+        .innerJoin(s.courses, eq(s.courses.id, s.lessons.courseId))
+        .where(and(eq(s.artefacts.mediaAssetId, id), given)),
+    ),
     exists(
       db
         .select(one)
         .from(s.courses)
         .where(
-          or(
-            eq(s.courses.thumbnailMediaId, id),
-            eq(s.courses.previewMediaId, id),
-            eq(s.courses.previewSourceMediaId, id),
+          and(
+            or(
+              eq(s.courses.thumbnailMediaId, id),
+              eq(s.courses.previewMediaId, id),
+              eq(s.courses.previewSourceMediaId, id),
+            ),
+            given,
           ),
         ),
     ),
@@ -1562,6 +1585,7 @@ export function usedInCourses(db: Deps['db']): SQL | undefined {
         .where(
           and(
             eq(s.courses.profileId, s.mediaAssets.profileId),
+            given,
             eq(s.courseChangeSets.status, 'open'),
             sql`${s.courseChangeSets.details}::text like '%' || ${id} || '%'`,
           ),
@@ -1578,6 +1602,7 @@ export function usedInCourses(db: Deps['db']): SQL | undefined {
             .where(
               and(
                 eq(s.courses.profileId, s.mediaAssets.profileId),
+                given,
                 sql`${s.courses.descriptionJson}::text like '%' || ${id} || '%'`,
               ),
             ),
@@ -1591,6 +1616,7 @@ export function usedInCourses(db: Deps['db']): SQL | undefined {
             .where(
               and(
                 eq(s.courses.profileId, s.mediaAssets.profileId),
+                given,
                 sql`${s.artefacts.contentJson}::text like '%' || ${id} || '%'`,
               ),
             ),

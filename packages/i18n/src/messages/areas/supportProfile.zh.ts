@@ -32,7 +32,7 @@ export const supportProfileZh = {
   'profileDetail.courses.column.price': '价格',
   'profileDetail.courses.column.enrolled': '报名人数',
   'profileDetail.members.title': '成员',
-  'profileDetail.members.description': '参与课程工作的管理员和撰稿人，由该机构自行邀请和移除。',
+  'profileDetail.members.description': '参与课程和班级工作的人，由该机构自行邀请和移除。',
   'profileDetail.members.empty': '除所有者外没有其他成员。',
   'profileDetail.members.column.person': '用户',
   'profileDetail.members.column.added': '添加日期',

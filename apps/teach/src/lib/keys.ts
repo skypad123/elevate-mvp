@@ -12,6 +12,11 @@ export const teachKeys = {
   plan: (profileId: string) => ['teach', profileId, 'plan'] as const,
   files: (profileId: string) => ['teach', profileId, 'files'] as const,
   members: (profileId: string) => ['teach', profileId, 'members'] as const,
+  /** Who can be chosen to teach a class. */
+  instructors: (profileId: string) => ['teach', profileId, 'instructors'] as const,
+  /** Who can open one course. Under `members`, so that it goes when someone's courses change. */
+  coursePeople: (profileId: string, courseId: string) =>
+    ['teach', profileId, 'members', 'course', courseId] as const,
 }
 
 export const courseKeys = {

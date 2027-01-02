@@ -11,6 +11,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Outlet } from 'react-router'
+import { useClasses } from '../lib/classes'
 import { useCurrentProfile } from '../lib/profile'
 import { profilePath } from '../lib/urls'
 
@@ -82,7 +83,10 @@ export function ProfileSwitcher({
 
 export function TeachLayout() {
   const { user, name, signOut } = usePortalAuth()
-  const { path, profileId, displayName, actingAsStaff, profile, can } = useCurrentProfile()
+  const { path, profileId, displayName, actingAsStaff, profile, role, can } = useCurrentProfile()
+  const onlyTeaches = role === 'member'
+  const taught = useClasses(onlyTeaches && !!profile?.classesEnabled)
+  const teaches = (taught.data?.length ?? 0) > 0
   const t = useT()
   return (
     <PortalShell
@@ -92,10 +96,11 @@ export function TeachLayout() {
         { to: path(), label: t('nav.dashboard'), icon: LayoutDashboard, end: true },
         { to: path('/courses'), label: t('nav.courses'), icon: BookOpen },
         // Hidden while the API's `CLASSES` setting is off, when every class route answers 404.
-        ...(profile?.classesEnabled && can('class.read')
+        // A standard member has Classes only while they teach one.
+        ...(profile?.classesEnabled && can('class.read') && (!onlyTeaches || teaches)
           ? [{ to: path('/classes'), label: t('nav.classes'), icon: CalendarDays }]
           : []),
-        // A writer has no earnings or members page: the API would refuse both.
+        // A standard member has neither page, an admin no members page: the API would refuse them.
         ...(can('earnings.read')
           ? [{ to: path('/earnings'), label: t('nav.earnings'), icon: Wallet }]
           : []),

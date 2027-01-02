@@ -49,7 +49,7 @@ import { useSignInAgain } from '../lib/queries'
 import { StripeCard } from './dashboard'
 import { PlanSettings } from './plan'
 
-/** For a manager or writer: what their role is, and the way out. The owner cannot leave. */
+/** For anyone but the owner: what their role is, and the way out. The owner cannot leave. */
 function MembershipCard() {
   const { role, displayName } = useCurrentProfile()
   const { refreshUser } = usePortalAuth()
@@ -60,7 +60,7 @@ function MembershipCard() {
   const errorMessage = useErrorMessage()
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
-  if (role !== 'manager' && role !== 'writer') return null
+  if (role === 'owner' || role === 'staff') return null
 
   async function leave() {
     setBusy(true)
@@ -439,7 +439,7 @@ export function SettingsPage() {
           },
         ]
       : []),
-    // A writer has no plan to see: the API would refuse it.
+    // Only for the owner and superadmins: the API would refuse anyone else.
     ...(can('plan.read')
       ? [
           {
@@ -450,17 +450,21 @@ export function SettingsPage() {
           },
         ]
       : []),
-    {
-      id: 'payments',
-      label: t('organisationSettings.section.payments'),
-      icon: CreditCard,
-      content: (
-        <>
-          <StripeCard />
-          <ClassSalesCard />
-        </>
-      ),
-    },
+    ...(can('payouts.read')
+      ? [
+          {
+            id: 'payments',
+            label: t('organisationSettings.section.payments'),
+            icon: CreditCard,
+            content: (
+              <>
+                <StripeCard />
+                <ClassSalesCard />
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       id: 'terms',
       label: t('organisationSettings.section.terms'),
@@ -684,10 +688,10 @@ function OrganisationAccountCard() {
       <DescriptionList
         items={[
           { label: t('account.owner'), value: profile?.owner.email },
-          {
-            label: t('account.commission'),
-            value: profile ? formatBps(profile.commissionBps) : '—',
-          },
+          // Only for those who see the organisation's money.
+          ...(typeof profile?.commissionBps === 'number'
+            ? [{ label: t('account.commission'), value: formatBps(profile.commissionBps) }]
+            : []),
           { label: t('account.approved'), value: formatDate(profile?.openedAt) },
         ]}
       />

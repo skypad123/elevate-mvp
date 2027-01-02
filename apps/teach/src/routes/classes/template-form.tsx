@@ -29,7 +29,7 @@ import { LengthField } from '../../components/class-templates'
 import { LinkCoursesDialog } from '../../components/link-courses'
 import { useTemplate, useTemplateActions } from '../../lib/class-templates'
 import { useCourses } from '../../lib/courses'
-import { useMembers } from '../../lib/members'
+import { useInstructors } from '../../lib/members'
 import { useCurrentProfile } from '../../lib/profile'
 import { newRow, type SessionRow } from '../../lib/session-rows'
 import { rowsFrom } from '../../lib/template-plan'
@@ -48,7 +48,7 @@ export function TemplateFormPage() {
         <PageHeader eyebrow="Classes" title="Set up a template" />
         <EmptyState
           icon={CalendarDays}
-          title="Only the owner or a manager can set up a template"
+          title="Templates are for those who set up classes"
           body="You can still run the sessions of a class you are assigned to instruct."
           action={
             <Button asChild variant="secondary">
@@ -71,11 +71,11 @@ export function TemplateFormPage() {
 }
 
 function TemplateForm({ initial }: { initial: ClassTemplateDetail | null }) {
-  const { path, profile, can } = useCurrentProfile()
+  const { path, profile } = useCurrentProfile()
   const navigate = useNavigate()
   const { toast } = useToast()
   const actions = useTemplateActions()
-  const members = useMembers(can('members.read'))
+  const instructors = useInstructors()
   const allCourses = useCourses()
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -99,7 +99,7 @@ function TemplateForm({ initial }: { initial: ClassTemplateDetail | null }) {
       ? initial.instructor.displayName
       : fields.instructorUserId === owner?.id
         ? owner.name
-        : members.data?.members.find((m) => m.userId === fields.instructorUserId)?.name) ?? ''
+        : instructors.data?.find((m) => m.userId === fields.instructorUserId)?.name) ?? ''
 
   async function submit(e: FormEvent) {
     e.preventDefault()

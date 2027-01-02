@@ -31,7 +31,7 @@ lessons and files into each and set the price, though only the dates were new.
   before. `lessons.origin_id` says which lesson each was copied from. A lesson that the new version
   left out is taken off and named on the template (`missing_lessons`) until someone has seen it.
   A class stays on the version it was made with.
-- **The owner and managers** (`class.manage`) see and change templates. A writer does not, and learners
+- **Everyone who sets classes up** (`class.manage`) sees and changes templates. A standard member does not, and learners
   never do.
 
 ## Consequences

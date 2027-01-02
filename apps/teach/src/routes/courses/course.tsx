@@ -10,7 +10,6 @@ import {
   Card,
   cn,
   DescriptionList,
-  EmptyState,
   formatDate,
   PageHeader,
   Skeleton,
@@ -22,7 +21,7 @@ import {
   TR,
   WithAside,
 } from '@elevate/web-ui'
-import { errorMessage, usePortalAuth } from '@elevate/web-ui/portal'
+import { usePortalAuth } from '@elevate/web-ui/portal'
 import {
   Archive,
   ArchiveRestore,
@@ -41,6 +40,8 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { ClassStatusBadge, DateTile } from '../../components/class-status'
 import { ChangeList, changesInShort, changesNothing } from '../../components/course-changes'
 import { useCourseMoves } from '../../components/course-moves'
+import { CoursePeople } from '../../components/course-people'
+import { CourseProblem } from '../../components/course-problem'
 import { CourseStatusBadge } from '../../components/course-status'
 import { CourseTrail } from '../../components/course-trail'
 import { NewDraftButton } from '../../components/new-draft'
@@ -67,10 +68,7 @@ export function CoursePage() {
   const { path } = useCurrentProfile()
   const course = useCourse(id)
   if (course.isPending) return <Skeleton className="h-96 w-full" />
-  if (course.isError)
-    return (
-      <EmptyState tone="danger" title="Could not load course" body={errorMessage(course.error)} />
-    )
+  if (course.isError) return <CourseProblem error={course.error} />
   // Each major version is a course record, and they share one page.
   const current = currentVersion(course.data)
   if (current && current.id !== id) return <Navigate to={path(`/courses/${current.id}`)} replace />
@@ -89,10 +87,7 @@ function CourseHome({ course }: { course: CourseView }) {
   const beside = usePublishedCourse(course.id, isPublished && hasDraft)
   const nextMajor = isPublished ? unpublishedMajor(course) : undefined
   const major = useCourse(nextMajor?.id ?? '', nextMajor !== undefined)
-  if (beside.isError)
-    return (
-      <EmptyState tone="danger" title="Could not load course" body={errorMessage(beside.error)} />
-    )
+  if (beside.isError) return <CourseProblem error={beside.error} />
   /** What the page calls the course: the published version, or the draft when there is only that. */
   const shown = isPublished && hasDraft ? beside.data : course
   if (!shown) return <Skeleton className="h-96 w-full" />
@@ -169,6 +164,9 @@ function CourseHome({ course }: { course: CourseView }) {
                 ) : null}
               </div>
             </Card>
+            {can('course.people') ? (
+              <CoursePeople course={{ id: course.id, title: shown.title }} />
+            ) : null}
             {profile?.classesEnabled && isPublished ? <CourseClasses course={course} /> : null}
             {mayStartMajor && hasDraft ? (
               <Card as="section" className="space-y-3">

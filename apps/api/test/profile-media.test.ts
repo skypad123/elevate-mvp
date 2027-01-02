@@ -1,3 +1,5 @@
+import { schema as s } from '@elevate/db'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createTestApp, type TestApp } from './helpers/test-app'
 
@@ -36,7 +38,7 @@ const voice = { kind: 'audio', filename: 'voice.mp3', mimeType: 'audio/mpeg' } a
 beforeAll(async () => {
   t = await createTestApp()
   profileId = (await t.createProfile('owner@example.com')).profile.id
-  await t.addMember(profileId, 'writer@example.com', 'writer')
+  await t.addMember(profileId, 'writer@example.com', 'member')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   writer = (await t.signIn('writer@example.com', 'teach')).token as string
 })
@@ -110,12 +112,17 @@ describe('course media', () => {
   })
 
   it('cannot be put on another profile course, even by someone who is on both profiles', async () => {
-    // "both" writes for the first profile and owns a second one
-    await t.addMember(profileId, 'both@example.com', 'writer')
+    // "both" is a member of the first profile and owns a second one
+    await t.addMember(profileId, 'both@example.com', 'member')
     const second = (await t.createProfile('both@example.com')).profile.id
     const both = (await t.signIn('both@example.com', 'teach')).token as string
     const theirs = await upload(owner, cover, profileId)
-    // as a writer on the first profile they may read its media
+    // as a member of the first profile they may read what is on its courses
+    const { courseId } = await t.createCourse(profileId)
+    await t.db
+      .update(s.courses)
+      .set({ thumbnailMediaId: theirs.id })
+      .where(eq(s.courses.id, courseId))
     expect((await t.api('GET', `/api/media/assets/${theirs.id}`, { token: both })).status).toBe(200)
 
     const course = await t.createCourse(second)

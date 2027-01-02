@@ -104,13 +104,13 @@ describe('giving the owner a new address', () => {
 })
 
 describe('naming a new owner (CUJ 7)', () => {
-  it('makes another user the owner and keeps the previous owner as a manager', async () => {
+  it('makes another user the owner and keeps the previous owner as a superadmin', async () => {
     const { profile, user: previous } = await t.createProfile('departed@example.com', {
       displayName: 'Dough Co',
       company: true,
     })
-    // the person the company names is already on the profile, as a writer
-    const next = await t.addMember(profile.id, 'successor@example.com', 'writer')
+    // the person the company names is already on the profile, as a standard member
+    const next = await t.addMember(profile.id, 'successor@example.com', 'member')
     const previousSession = await signIn('departed@example.com')
     const nextSession = await signIn('successor@example.com')
     const authorisation = await uploadPdf(root)
@@ -123,15 +123,15 @@ describe('naming a new owner (CUJ 7)', () => {
     expect(res.status).toBe(200)
     expect(res.body.profile.owner).toMatchObject({ id: next.id, email: 'successor@example.com' })
 
-    // the owner is a column, never a member as well; the previous owner is now a manager
+    // the owner is a column, never a member as well; the previous owner is now a superadmin
     const members = await t.db.query.profileMemberships.findMany({
       where: { profileId: profile.id },
     })
-    expect(members.map((m) => [m.userId, m.role])).toEqual([[previous.id, 'manager']])
+    expect(members.map((m) => [m.userId, m.role])).toEqual([[previous.id, 'superadmin']])
     // Support's page for each person shows the profile with their new role on it
     for (const [userId, role] of [
       [next.id, 'owner'],
-      [previous.id, 'manager'],
+      [previous.id, 'superadmin'],
     ] as const) {
       const person = await t.api('GET', `/api/support/people/${userId}`, { token: root })
       expect(person.body.person.profiles).toMatchObject([{ id: profile.id, role }])
@@ -144,10 +144,10 @@ describe('naming a new owner (CUJ 7)', () => {
       token: nextSession,
     })
     expect(stripe.status).toBe(200)
-    // signing in again, the previous owner is a manager: no Stripe links, no managing managers
+    // signing in again, the previous owner is a superadmin: no Stripe links
     const again = await signIn('departed@example.com')
     expect((await me(again)).body.user.profiles).toMatchObject([
-      { id: profile.id, role: 'manager' },
+      { id: profile.id, role: 'superadmin' },
     ])
     const refused = await t.api(
       'POST',
@@ -164,12 +164,12 @@ describe('naming a new owner (CUJ 7)', () => {
       fromUserId: previous.id,
       toUserId: next.id,
       authorisationMediaId: authorisation,
-      previousOwnerKeptAsManager: true,
+      previousOwnerKept: true,
     })
     const toPrevious = mailTo('departed@example.com').find(
       (m) => m.subject === 'You are no longer the owner of Dough Co',
     )
-    expect(toPrevious?.text).toContain('as a manager')
+    expect(toPrevious?.text).toContain('as a superadmin')
     expect(
       mailTo('successor@example.com').some(
         (m) => m.subject === 'You are now the owner of Dough Co',

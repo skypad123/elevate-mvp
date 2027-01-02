@@ -128,7 +128,7 @@ let h: ReturnType<typeof bind>
 beforeAll(async () => {
   t = await createTestApp()
   profileId = (await t.createProfile('owner@example.com', { payable: true })).profile.id
-  await t.addMember(profileId, 'writer@example.com', 'writer')
+  await t.addMember(profileId, 'writer@example.com', 'member')
   owner = (await t.signIn('owner@example.com', 'teach')).token as string
   writer = (await t.signIn('writer@example.com', 'teach')).token as string
   h = bind(t, profileId, owner)

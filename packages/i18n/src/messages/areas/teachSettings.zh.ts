@@ -37,7 +37,7 @@ export const teachSettingsZh = {
 
   'account.owner': '所有者',
 
-  'settings.teach.readOnly': '只有所有者或管理员可以修改学员看到的机构信息。',
+  'settings.teach.readOnly': '只有所有者或超级管理员可以更改学员看到的机构信息。',
 
   // The class-sales card: drafted by Claude; signed off by the author on 2026-11-27, but for the
   // description, notPayable, leftBefore, start and started texts, drafted on 2027-01-02.

@@ -2,13 +2,15 @@ import type { domainEn } from './domain.en'
 
 export const domainZh = {
   'profileRole.owner': '所有者',
-  'profileRole.manager': '管理员',
-  'profileRole.writer': '撰稿人',
-  'profileRole.owner.summary': '拥有全部权限，包括收款设置和管理员的任免。',
-  'profileRole.manager.summary':
-    '与所有者一起运营机构，包括课程、价格、发布、撰稿人和收入。收款设置和管理员的任免仍由所有者负责。',
-  'profileRole.writer.summary':
-    '创建课程并编辑草稿。不能修改价格、发布课程或暂停招生，也不能查看收入。',
+  'profileRole.superadmin': '超级管理员',
+  'profileRole.admin': '管理员',
+  'profileRole.member': '普通成员',
+  'profileRole.owner.summary': '拥有全部权限，包括银行资料、条款以及超级管理员的任免。',
+  'profileRole.superadmin.summary':
+    '与所有者一起查看和管理全部内容。银行资料、条款以及超级管理员的任免仍由所有者负责。',
+  'profileRole.admin.summary':
+    '负责获分配的课程和班级，包括内容、价格、发布、退款和销售，也可新建课程和班级。',
+  'profileRole.member.summary': '编辑获分配的课程，并打开自己任教的班级，看不到销售。',
   'profileRole.note': '{role}：{summary}',
 
   'status.profile.applied': '未开放',

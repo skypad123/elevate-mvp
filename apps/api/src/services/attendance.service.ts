@@ -735,7 +735,7 @@ export class AttendanceService {
 
   /** Anyone with `attendance.read`, and the assigned instructor; for anyone else, not found. */
   async roster(actor: ProfileActor, classId: string, blockId: string): Promise<RosterView> {
-    const classRow = await this.classes.load(actor, classId)
+    const classRow = await this.classes.loadOpen(actor, classId)
     if (!this.canRead(actor, classRow)) throw errors.notFound('Class')
     return this.rosterView(classRow, await this.blockOf(classRow, blockId))
   }
@@ -751,7 +751,7 @@ export class AttendanceService {
     blockId: string,
     enrollmentId?: string,
   ) {
-    const classRow = await this.classes.load(actor, classId)
+    const classRow = await this.classes.loadOpen(actor, classId)
     if (!isAssignedInstructor(actor, classRow)) throw errors.forbidden()
     const block = await this.blockOf(classRow, blockId)
     const enrollment = enrollmentId ? await this.classEnrollment(classRow, enrollmentId) : null

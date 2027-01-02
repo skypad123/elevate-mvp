@@ -32,8 +32,9 @@ export const supportRecoveryEn = {
   // {search} is what was typed into the search field
   'recovery.owner.noMatch': 'No other account matches “{search}”.',
   // Badge on a person in the results who is already in this organisation
-  'recovery.owner.managerHere': 'Manager here',
-  'recovery.owner.writerHere': 'Writer here',
+  'recovery.owner.superadminHere': 'Superadmin here',
+  'recovery.owner.adminHere': 'Admin here',
+  'recovery.owner.memberHere': 'Standard member here',
   // Button beside the chosen person: goes back to the search
   'recovery.owner.newOwner.change': 'Change',
   // The upload of the written authorisation
@@ -44,7 +45,7 @@ export const supportRecoveryEn = {
   'recovery.owner.removePrevious': 'Remove {email} from the organisation',
   // "They" is the present owner
   'recovery.owner.removePrevious.hint':
-    'Left unticked, they stay in the organisation as a manager. Either way they are signed out.',
+    'Left unticked, they stay in the organisation as a superadmin. Either way they are signed out.',
   // Under the form: what changing the owner does
   'recovery.owner.effects':
     'Both people are emailed. The change is recorded in the audit log under your name.',

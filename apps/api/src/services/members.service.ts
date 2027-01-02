@@ -1,24 +1,31 @@
 import {
-  type Capability,
+  type ChangeMember,
+  type CoursePeopleView,
   can,
   type InvitationAccepted,
   type InvitationPreview,
   type InvitationStatus,
   type InvitationView,
   type Invite,
+  type MemberAccess,
+  type MemberAccessView,
   type MembershipRole,
   type MembersView,
   nameIn,
 } from '@elevate/core'
-import { schema as s } from '@elevate/db'
-import { and, eq, gt, lt, sql } from 'drizzle-orm'
+import { type InvitedAccess, schema as s } from '@elevate/db'
+import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
+import { givenCourses } from '../lib/access'
 import { type TeachingNamed, teachingName, teachingNameOnly } from '../lib/account-settings'
+import { datedOnly } from '../lib/class-blocks'
 import { hmacHex, randomToken } from '../lib/crypto'
 import { errors } from '../lib/errors'
 import type { ProfileActor, SessionUser } from '../middleware/auth'
 import { recordAudit } from './audit.service'
+import { dropDraftLocks, editingNow } from './draft-lock.service'
+import { accessFor, accessView, namesOf, setAccess, setCourseFor } from './member-access.service'
 import { PlansService } from './plans.service'
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -34,26 +41,51 @@ const nameOf = (person: TeachingNamed | null | undefined): string | null =>
 /** The same for whoever is signed in. */
 const signedInName = (user: SessionUser): string => nameIn(user, 'teaching') || user.email
 
-const article = (role: MembershipRole) => (role === 'manager' ? 'a manager' : 'a writer')
-
-/** Inviting, removing or revoking a role needs the capability for that role. */
-const capabilityFor = (role: MembershipRole): Capability =>
-  role === 'manager' ? 'members.manageManagers' : 'members.manageWriters'
+const ARTICLE: Record<MembershipRole, string> = {
+  superadmin: 'a superadmin',
+  admin: 'an admin',
+  member: 'a standard member',
+}
 
 const WHAT_A_ROLE_DOES: Record<MembershipRole, string> = {
-  writer:
-    'Writers create and edit course content. They cannot change prices, publish courses or see earnings.',
-  manager:
-    'Managers run the organisation with the owner: courses, prices, members and earnings. Payout settings stay with the owner.',
+  superadmin:
+    'Superadmins see and run everything in the organisation with the owner. Only the owner handles bank details, accepts the terms and chooses superadmins.',
+  admin:
+    'Admins run the courses and classes they are given: content, prices, publishing, learners, refunds and earnings. They can also create new ones.',
+  member:
+    'Standard members edit the courses they are given, and open the classes they teach. They cannot change prices, publish or see earnings.',
+}
+
+/** What someone can open, for an email. Names typed by people are escaped by `simpleEmail`. */
+function whatOpens(role: MembershipRole, access: MemberAccessView): string {
+  if (role === 'superadmin') return 'You can open every course and class.'
+  const list = (every: boolean, names: string[], all: string, none: string) =>
+    every ? all : names.length ? names.map((name) => `"${name}"`).join(', ') : none
+  const courses = list(
+    access.allCourses,
+    access.courses.map((c) => c.title),
+    'every course',
+    'none yet',
+  )
+  if (role === 'member') return `Courses you can open: ${courses}.`
+  const classes = list(
+    access.allClasses,
+    access.classes.map((c) => c.name),
+    'every class',
+    'none yet',
+  )
+  return `Courses you can open: ${courses}. Classes you can open: ${classes}.`
 }
 
 function invitationView(
   row: InvitationRow & { inviter: TeachingNamed | null; accepter: TeachingNamed | null },
+  names: Awaited<ReturnType<typeof namesOf>>,
 ): InvitationView {
   return {
     id: row.id,
     email: row.email,
     role: row.role,
+    access: accessView(row.access, names),
     status: row.status,
     invitedBy: nameOf(row.inviter),
     acceptedByEmail: row.accepter?.email ?? null,
@@ -63,7 +95,7 @@ function invitationView(
 }
 
 /**
- * Managers, writers and the invitations that bring them in.
+ * Superadmins, admins, standard members and the invitations that bring them in (ADR 029).
  *
  * The owner is not a member: it is a column on the profile, and only Support's recovery changes
  * it. Every function that changes something takes the
@@ -80,7 +112,21 @@ export class MembersService {
   }
 
   private assertCanManage(actor: ProfileActor, role: MembershipRole): void {
-    if (!can(actor, capabilityFor(role))) throw errors.forbidden()
+    if (!can(actor, role === 'superadmin' ? 'members.manageSuperadmins' : 'members.manage'))
+      throw errors.forbidden()
+  }
+
+  /** What was chosen for someone, kept as their role needs it. Anything unknown is not found. */
+  private async chosen(
+    profileId: string,
+    role: MembershipRole,
+    wanted: MemberAccess | undefined,
+  ): Promise<{ access: InvitedAccess; view: MemberAccessView }> {
+    const access = accessFor(role, wanted)
+    const names = await namesOf(this.deps.db, profileId, [access])
+    if (names.courses.size !== access.courseGroupIds.length) throw errors.notFound('Course')
+    if (names.classes.size !== access.classIds.length) throw errors.notFound('Class')
+    return { access, view: accessView(access, names) }
   }
 
   private async profile(profileId: string) {
@@ -148,7 +194,12 @@ export class MembersService {
     await this.expireOverdue(profileId)
     const members = await db.query.profileMemberships.findMany({
       where: { profileId: profileId },
-      with: { user: true, adder: true },
+      with: {
+        user: true,
+        adder: true,
+        courses: { columns: { versionGroupId: true } },
+        classes: { columns: { classId: true } },
+      },
       orderBy: { createdAt: 'asc' },
     })
     const invitations = await db.query.profileInvitations.findMany({
@@ -159,18 +210,65 @@ export class MembersService {
       with: { inviter: true, accepter: true },
       orderBy: { createdAt: 'desc' },
     })
+    const accessOf = (m: (typeof members)[number]) =>
+      accessFor(m.role, {
+        allCourses: m.allCourses,
+        allClasses: m.allClasses,
+        courseGroupIds: m.courses.map((c) => c.versionGroupId),
+        classIds: m.classes.map((c) => c.classId),
+      })
+    const [names, teaches, editing] = await Promise.all([
+      namesOf(db, profileId, [...members.map(accessOf), ...invitations.map((i) => i.access)]),
+      this.taught(
+        profileId,
+        members.map((m) => m.userId),
+      ),
+      editingNow(db as unknown as Parameters<typeof editingNow>[0], profileId, this.deps.now()),
+    ])
     return {
       members: members.map((m) => ({
         userId: m.userId,
         name: teachingNameOnly(m.user),
         email: m.user.email,
         role: m.role,
+        access: accessView(accessOf(m), names),
+        teaches: teaches.get(m.userId) ?? [],
+        editing: editing.get(m.userId) ?? null,
         addedAt: m.createdAt.toISOString(),
         addedBy: nameOf(m.adder),
       })),
-      invitations: invitations.map(invitationView),
+      invitations: invitations.map((i) => invitationView(i, names)),
       seats: await this.plans.seats(profileId),
     }
+  }
+
+  /** The classes each of these people teaches, newest first. */
+  private async taught(profileId: string, userIds: string[]) {
+    const out = new Map<string, MembersView['members'][number]['teaches']>()
+    if (userIds.length === 0) return out
+    const rows = await this.deps.db.query.classes.findMany({
+      where: { profileId, instructorUserId: { in: userIds } },
+      columns: { id: true, name: true, status: true, timeZone: true, instructorUserId: true },
+      with: {
+        blocks: { columns: { startsAt: true, endsAt: true }, orderBy: { startsAt: 'asc' } },
+      },
+      orderBy: { createdAt: 'desc' },
+    })
+    for (const row of rows) {
+      const dated = datedOnly(row.blocks)
+      const list = out.get(row.instructorUserId) ?? []
+      list.push({
+        classId: row.id,
+        name: row.name,
+        status: row.status,
+        sessions: row.blocks.length,
+        startsAt: dated[0]?.startsAt.toISOString() ?? null,
+        endsAt: dated.at(-1)?.endsAt.toISOString() ?? null,
+        timeZone: row.timeZone,
+      })
+      out.set(row.instructorUserId, list)
+    }
+    return out
   }
 
   /**
@@ -185,6 +283,7 @@ export class MembersService {
     const { db } = this.deps
     this.assertCanManage(actor, input.role)
     const profile = await this.profile(actor.profileId)
+    const { access } = await this.chosen(profile.id, input.role, input.access)
     const invitee = await db.query.users.findFirst({ where: { email: input.email } })
     if (invitee) {
       if (invitee.id === profile.ownerUserId) {
@@ -207,10 +306,10 @@ export class MembersService {
     if (pending && pending.role !== input.role) {
       throw errors.conflict(
         'invitation_pending',
-        `That address already has a pending invitation as ${article(pending.role)}. Revoke it first to change the role.`,
+        `That address already has a pending invitation as ${ARTICLE[pending.role]}. Revoke it first to change the role.`,
       )
     }
-    return this.send(user, profile, input, pending ?? null)
+    return this.send(user, profile, { ...input, access }, pending ?? null)
   }
 
   /** A new link and a new 7 days for a pending invitation. The old link stops working. */
@@ -229,13 +328,14 @@ export class MembersService {
         'Only an invitation that is still waiting can be sent again',
       )
     }
-    return this.send(user, profile, { email: invitation.email, role: invitation.role }, invitation)
+    const { email, role, access } = invitation
+    return this.send(user, profile, { email, role, access }, invitation)
   }
 
   private async send(
     user: SessionUser,
     profile: Awaited<ReturnType<MembersService['profile']>>,
-    input: Invite,
+    input: { email: string; role: MembershipRole; access: InvitedAccess },
     replaces: InvitationRow | null,
   ): Promise<{ invitation: InvitationView; dev?: { link: string } }> {
     const { db, env, mailer } = this.deps
@@ -264,6 +364,7 @@ export class MembersService {
           profileId: profile.id,
           email: input.email,
           role: input.role,
+          access: input.access,
           invitedBy: user.id,
           tokenHash: this.hash(token),
           expiresAt: new Date(now.getTime() + INVITATION_TTL_MS),
@@ -277,6 +378,7 @@ export class MembersService {
       throw errors.conflict('invitation_pending', 'An invitation to that address was just sent')
     }
 
+    const names = await namesOf(db, profile.id, [input.access])
     const inviter = signedInName(user)
     const link = `${env.TEACH_URL}/invitations/${token}`
     await mailer.send(
@@ -284,8 +386,9 @@ export class MembersService {
         to: input.email,
         title: `${inviter} invited you to ${profile.displayName} on Elevate Teach`,
         paragraphs: [
-          `${inviter} invited you to join "${profile.displayName}" as ${article(input.role)}.`,
+          `${inviter} invited you to join "${profile.displayName}" as ${ARTICLE[input.role]}.`,
           WHAT_A_ROLE_DOES[input.role],
+          whatOpens(input.role, accessView(input.access, names)),
           'The link works for 7 days. If you were not expecting this, you can ignore this email.',
         ],
         cta: { href: link, label: 'View the invitation' },
@@ -299,12 +402,52 @@ export class MembersService {
       profileId: profile.id,
       metadata: { email: input.email, role: input.role },
     })
-    const invitation = invitationView({
-      ...created,
-      inviter: { ...user, teachingName: user.settings.teaching.name },
-      accepter: null,
-    })
+    const invitation = invitationView(
+      {
+        ...created,
+        inviter: { ...user, teachingName: user.settings.teaching.name },
+        accepter: null,
+      },
+      names,
+    )
     return env.DEV_ENDPOINTS_ENABLED && !env.isProd ? { invitation, dev: { link } } : { invitation }
+  }
+
+  /** Changes what an open invitation will give. Its link stays as it is. */
+  async changeInvitation(
+    user: SessionUser,
+    actor: ProfileActor,
+    invitationId: string,
+    wanted: MemberAccess,
+  ): Promise<MembersView> {
+    await this.expireOverdue(actor.profileId)
+    const invitation = await this.invitation(actor.profileId, invitationId)
+    this.assertCanManage(actor, invitation.role)
+    const { access } = await this.chosen(actor.profileId, invitation.role, wanted)
+    const [changed] = await this.deps.db
+      .update(s.profileInvitations)
+      .set({ access })
+      .where(
+        and(
+          eq(s.profileInvitations.id, invitation.id),
+          inArray(s.profileInvitations.status, ['pending', 'awaiting_confirmation']),
+        ),
+      )
+      .returning({ id: s.profileInvitations.id })
+    if (!changed)
+      throw errors.conflict(
+        `invitation_${invitation.status}`,
+        'Only an invitation that is still waiting can be changed',
+      )
+    await recordAudit(this.deps, {
+      actorId: user.id,
+      action: 'member.invite.access',
+      entityType: 'profile_invitation',
+      entityId: invitation.id,
+      profileId: actor.profileId,
+      metadata: { email: invitation.email, from: invitation.access, to: access },
+    })
+    return this.list(actor.profileId)
   }
 
   /** Withdraws an invitation that has not become a membership yet. */
@@ -370,9 +513,9 @@ export class MembersService {
   }
 
   /**
-   * The signed-in user takes the invitation. A writer invitation, or one used from the invited
-   * address, makes them a member at once. A manager invitation used from another address waits
-   * for the owner to confirm it.
+   * The signed-in user takes the invitation. A standard member's invitation, or one used from
+   * the invited address, makes them a member at once. A superadmin's or an admin's that is used from
+   * another address waits to be confirmed, because it opens money.
    */
   async accept(token: string, user: SessionUser): Promise<InvitationAccepted> {
     const { db, env, mailer } = this.deps
@@ -398,7 +541,7 @@ export class MembersService {
     }
 
     const sameAddress = user.email.toLowerCase() === invitation.email.toLowerCase()
-    const joins = invitation.role === 'writer' || sameAddress
+    const joins = invitation.role === 'member' || sameAddress
     const next = joins ? 'accepted' : 'awaiting_confirmation'
     await db.transaction(async (tx) => {
       const claimed = await tx
@@ -411,7 +554,7 @@ export class MembersService {
           ),
         )
         .returning()
-      if (claimed.length === 0) {
+      if (!claimed[0]) {
         throw errors.conflict('invitation_accepted', 'This invitation was already used.')
       }
       if (joins) {
@@ -422,6 +565,7 @@ export class MembersService {
           addedBy: invitation.invitedBy,
           createdAt: this.deps.now(),
         })
+        await setAccess(tx, profile.id, user.id, invitation.role, claimed[0].access)
       }
     })
     await recordAudit(this.deps, {
@@ -444,7 +588,7 @@ export class MembersService {
         await mailer.send(
           simpleEmail({
             to,
-            title: `${who} joined ${profile.displayName} as ${article(invitation.role)}`,
+            title: `${who} joined ${profile.displayName} as ${ARTICLE[invitation.role]}`,
             paragraphs: [
               `${who} (${user.email}) accepted the invitation sent to ${invitation.email}.`,
               'If this is not who you meant to invite, remove them on the members page.',
@@ -457,10 +601,10 @@ export class MembersService {
       await mailer.send(
         simpleEmail({
           to: profile.owner.email,
-          title: `Confirm ${who} as a manager of ${profile.displayName}`,
+          title: `Confirm ${who} as ${ARTICLE[invitation.role]} of ${profile.displayName}`,
           paragraphs: [
-            `The manager invitation sent to ${invitation.email} was accepted from a different address: ${user.email}.`,
-            'They are not a manager yet. Confirm them on the members page if this is the right person, or revoke the invitation.',
+            `The invitation as ${ARTICLE[invitation.role]} sent to ${invitation.email} was accepted from a different address: ${user.email}.`,
+            'They cannot open anything yet. Confirm them on the members page if this is the right person, or revoke the invitation.',
           ],
           cta: members,
         }),
@@ -474,7 +618,7 @@ export class MembersService {
     }
   }
 
-  /** The owner confirms a manager who accepted from an address other than the invited one. */
+  /** Confirms someone who accepted from an address other than the invited one. */
   async confirm(
     user: SessionUser,
     actor: ProfileActor,
@@ -511,7 +655,7 @@ export class MembersService {
           ),
         )
         .returning()
-      if (claimed.length === 0) {
+      if (!claimed[0]) {
         throw errors.conflict(
           'invitation_not_awaiting',
           'This invitation is not waiting for confirmation',
@@ -524,6 +668,7 @@ export class MembersService {
         addedBy: user.id,
         createdAt: this.deps.now(),
       })
+      await setAccess(tx, profile.id, accepter.id, invitation.role, claimed[0].access)
     })
     await recordAudit(this.deps, {
       actorId: user.id,
@@ -536,9 +681,9 @@ export class MembersService {
     await mailer.send(
       simpleEmail({
         to: accepter.email,
-        title: `You are now ${article(invitation.role)} of ${profile.displayName}`,
+        title: `You are now ${ARTICLE[invitation.role]} of ${profile.displayName}`,
         paragraphs: [
-          `${signedInName(user)} confirmed you as ${article(invitation.role)} of "${profile.displayName}" on Elevate Teach.`,
+          `${signedInName(user)} confirmed you as ${ARTICLE[invitation.role]} of "${profile.displayName}" on Elevate Teach.`,
           WHAT_A_ROLE_DOES[invitation.role],
         ],
         cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the organisation' },
@@ -547,7 +692,7 @@ export class MembersService {
     return this.list(actor.profileId)
   }
 
-  /** The owner removes anyone; a manager removes writers only. */
+  /** Only the owner removes a superadmin. */
   async remove(user: SessionUser, actor: ProfileActor, userId: string): Promise<MembersView> {
     const membership = await this.membership(actor.profileId, userId)
     if (!membership) throw errors.notFound('Member')
@@ -564,7 +709,7 @@ export class MembersService {
     return this.list(actor.profileId)
   }
 
-  /** A manager or writer removes their own membership. The owner cannot leave. */
+  /** A member removes their own membership. The owner cannot leave. */
   async leave(actor: ProfileActor): Promise<void> {
     if (actor.role === 'owner') {
       throw errors.conflict(
@@ -586,56 +731,242 @@ export class MembersService {
   }
 
   private async deleteMembership(profileId: string, userId: string): Promise<void> {
-    await this.deps.db
-      .delete(s.profileMemberships)
-      .where(
-        and(eq(s.profileMemberships.profileId, profileId), eq(s.profileMemberships.userId, userId)),
-      )
+    await this.deps.db.transaction(async (tx) => {
+      await tx
+        .delete(s.profileMemberships)
+        .where(
+          and(
+            eq(s.profileMemberships.profileId, profileId),
+            eq(s.profileMemberships.userId, userId),
+          ),
+        )
+      await dropDraftLocks(tx, profileId, userId)
+    })
   }
 
   /**
-   * Writer to manager, or manager to writer. The route lets only the owner in.
+   * Someone's role, and the courses and classes they can open, as they should be from now on
+   * (ADR 029). They are told once, whichever of the two changed. Only the owner makes a superadmin
+   * or takes that away.
    */
-  async changeRole(
+  async change(
     user: SessionUser,
     actor: ProfileActor,
     userId: string,
-    role: MembershipRole,
+    input: ChangeMember,
   ): Promise<MembersView> {
-    const { db, env, mailer } = this.deps
+    const { db } = this.deps
+    const { role } = input
     const profile = await this.profile(actor.profileId)
-    const membership = await this.membership(profile.id, userId)
-    if (!membership) throw errors.notFound('Member')
-    if (membership.role !== role) {
-      await db
-        .update(s.profileMemberships)
-        .set({ role })
+    const found = await this.membership(profile.id, userId)
+    if (!found) throw errors.notFound('Member')
+    this.assertCanManage(actor, found.role)
+    this.assertCanManage(actor, role)
+    const { access, view } = await this.chosen(profile.id, role, input.access)
+    const before = await db.transaction(async (tx) => {
+      const [membership] = await tx
+        .select()
+        .from(s.profileMemberships)
         .where(
           and(
             eq(s.profileMemberships.profileId, profile.id),
             eq(s.profileMemberships.userId, userId),
           ),
         )
+        .for('update')
+      if (!membership) throw errors.notFound('Member')
+      this.assertCanManage(actor, membership.role)
+      const had = await this.accessOfMember(tx, membership)
+      if (membership.role !== role)
+        await tx
+          .update(s.profileMemberships)
+          .set({ role })
+          .where(
+            and(
+              eq(s.profileMemberships.profileId, profile.id),
+              eq(s.profileMemberships.userId, userId),
+            ),
+          )
+      await setAccess(tx, profile.id, userId, role, access)
+      return { role: membership.role, access: had }
+    })
+    const roleChanged = before.role !== role
+    const accessChanged = !sameAccess(before.access, access)
+    if (roleChanged) {
       await recordAudit(this.deps, {
         actorId: user.id,
         action: 'member.role',
         entityType: 'profile_membership',
         entityId: userId,
         profileId: profile.id,
-        metadata: { email: membership.user.email, from: membership.role, to: role },
+        metadata: { email: found.user.email, from: before.role, to: role },
       })
-      await mailer.send(
-        simpleEmail({
-          to: membership.user.email,
-          title: `You are now ${article(role)} of ${profile.displayName}`,
-          paragraphs: [
-            `${signedInName(user)} changed your role on "${profile.displayName}" from ${membership.role} to ${role}.`,
-            WHAT_A_ROLE_DOES[role],
-          ],
-          cta: { href: `${env.TEACH_URL}/p/${profile.id}`, label: 'Open the organisation' },
-        }),
-      )
     }
+    if (accessChanged) {
+      await recordAudit(this.deps, {
+        actorId: user.id,
+        action: 'member.access',
+        entityType: 'profile_membership',
+        entityId: userId,
+        profileId: profile.id,
+        metadata: { email: found.user.email, from: before.access, to: access },
+      })
+    }
+    if (roleChanged || accessChanged)
+      await this.tell(user, profile, found.user.email, role, view, roleChanged ? before.role : null)
     return this.list(actor.profileId)
   }
+
+  private async accessOfMember(
+    tx: Pick<Deps['db'], 'query'>,
+    m: typeof s.profileMemberships.$inferSelect,
+  ): Promise<InvitedAccess> {
+    const where = { profileId: m.profileId, userId: m.userId }
+    const courses = await tx.query.memberCourses.findMany({ where })
+    const classes = await tx.query.memberClasses.findMany({ where })
+    return accessFor(m.role, {
+      allCourses: m.allCourses,
+      allClasses: m.allClasses,
+      courseGroupIds: courses.map((c) => c.versionGroupId),
+      classIds: classes.map((c) => c.classId),
+    })
+  }
+
+  /** The one email about a change of role or of what someone can open. */
+  private async tell(
+    user: SessionUser,
+    profile: { id: string; displayName: string },
+    to: string,
+    role: MembershipRole,
+    access: MemberAccessView,
+    formerRole: MembershipRole | null,
+  ): Promise<void> {
+    await this.deps.mailer.send(
+      simpleEmail({
+        to,
+        title: formerRole
+          ? `You are now ${ARTICLE[role]} of ${profile.displayName}`
+          : `What you can open in ${profile.displayName} has changed`,
+        paragraphs: [
+          formerRole
+            ? `${signedInName(user)} changed your role in "${profile.displayName}". You were ${ARTICLE[formerRole]}.`
+            : `${signedInName(user)} changed the courses and classes you can open in "${profile.displayName}".`,
+          ...(formerRole ? [WHAT_A_ROLE_DOES[role]] : []),
+          whatOpens(role, access),
+        ],
+        cta: {
+          href: `${this.deps.env.TEACH_URL}/p/${profile.id}`,
+          label: 'Open the organisation',
+        },
+      }),
+    )
+  }
+
+  // ── who can open a course, on the course's page ──────────────────────────
+
+  /**
+   * Who has the course. Someone who can change it is given everybody, to choose from; an admin is
+   * told only who has it.
+   */
+  async coursePeople(actor: ProfileActor, courseId: string): Promise<CoursePeopleView> {
+    const { db } = this.deps
+    const course = await this.givenCourse(actor, courseId)
+    const profile = await this.profile(actor.profileId)
+    const members = await db.query.profileMemberships.findMany({
+      where: { profileId: profile.id },
+      with: { user: true, courses: { where: { versionGroupId: course.versionGroupId } } },
+      orderBy: { createdAt: 'asc' },
+    })
+    const all = can(actor, 'members.manage')
+    return {
+      everything: [
+        { userId: profile.owner.id, name: teachingName(profile.owner), role: 'owner' as const },
+        ...members
+          .filter((m) => m.role === 'superadmin')
+          .map((m) => ({
+            userId: m.userId,
+            name: teachingName(m.user),
+            role: 'superadmin' as const,
+          })),
+      ],
+      people: members
+        .flatMap((m) =>
+          m.role === 'superadmin'
+            ? []
+            : [
+                {
+                  userId: m.userId,
+                  name: teachingName(m.user),
+                  role: m.role,
+                  has: m.allCourses || m.courses.length > 0,
+                  every: m.allCourses,
+                },
+              ],
+        )
+        .filter((person) => all || person.has),
+    }
+  }
+
+  /** Gives the course to these people and to nobody else, but for those who have every course. */
+  async setCoursePeople(
+    user: SessionUser,
+    actor: ProfileActor,
+    courseId: string,
+    userIds: readonly string[],
+  ): Promise<CoursePeopleView> {
+    const course = await this.givenCourse(actor, courseId)
+    const before = await this.coursePeople(actor, courseId)
+    const wanted = new Set(userIds)
+    if ([...wanted].some((id) => !before.people.some((person) => person.userId === id)))
+      throw errors.notFound('Member')
+    const changed = before.people.filter((p) => !p.every && p.has !== wanted.has(p.userId))
+    await this.deps.db.transaction(async (tx) => {
+      for (const given of [true, false])
+        await setCourseFor(
+          tx,
+          actor.profileId,
+          course.versionGroupId,
+          changed.filter((p) => wanted.has(p.userId) === given).map((p) => p.userId),
+          given,
+        )
+    })
+    if (changed.length) {
+      const profile = await this.profile(actor.profileId)
+      const now = await this.list(actor.profileId)
+      for (const person of changed) {
+        const member = now.members.find((m) => m.userId === person.userId)
+        if (!member) continue
+        await recordAudit(this.deps, {
+          actorId: user.id,
+          action: 'member.access',
+          entityType: 'profile_membership',
+          entityId: person.userId,
+          profileId: actor.profileId,
+          metadata: {
+            email: member.email,
+            [person.has ? 'removed' : 'added']: course.versionGroupId,
+          },
+        })
+        await this.tell(user, profile, member.email, member.role, member.access, null)
+      }
+    }
+    return this.coursePeople(actor, courseId)
+  }
+
+  private async givenCourse(actor: ProfileActor, courseId: string) {
+    const course = await this.deps.db.query.courses.findFirst({
+      where: { AND: [{ id: courseId }, givenCourses(actor)] },
+      columns: { versionGroupId: true },
+    })
+    if (!course) throw errors.notFound('Course')
+    return course
+  }
 }
+
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id))
+const sameAccess = (a: InvitedAccess, b: InvitedAccess): boolean =>
+  a.allCourses === b.allCourses &&
+  a.allClasses === b.allClasses &&
+  sameIds(a.courseGroupIds, b.courseGroupIds) &&
+  sameIds(a.classIds, b.classIds)

@@ -6,13 +6,18 @@
 export const domainEn = {
   // A person's role on a teaching profile. Platform roles (staff) are `role.*`.
   'profileRole.owner': 'Owner',
-  'profileRole.manager': 'Manager',
-  'profileRole.writer': 'Writer',
-  'profileRole.owner.summary': 'Everything, including payout settings and who the managers are.',
-  'profileRole.manager.summary':
-    'Runs the organisation with the owner: courses, prices, publishing, writers and earnings. Payout settings and managers stay with the owner.',
-  'profileRole.writer.summary':
-    'Creates courses and edits drafts. Cannot change prices, publish courses or put them on hold, or see earnings.',
+  'profileRole.superadmin': 'Superadmin',
+  'profileRole.admin': 'Admin',
+  'profileRole.member': 'Standard member',
+  // What a role can do, for the person who has it or is offered it
+  'profileRole.owner.summary':
+    'Everything, including bank details, the terms and who the superadmins are.',
+  'profileRole.superadmin.summary':
+    'Sees and runs everything with the owner. Bank details, the terms and choosing superadmins stay with the owner.',
+  'profileRole.admin.summary':
+    'Runs the courses and classes they are given: content, prices, publishing, refunds and sales. Creates new ones.',
+  'profileRole.member.summary':
+    'Edits the courses they are given, and opens the classes they teach. Sees no sales.',
   // A role and what it can do, with the role in bold: fill both slots with `fillSlots`.
   'profileRole.note': '{role}. {summary}',
 

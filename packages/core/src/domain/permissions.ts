@@ -16,10 +16,17 @@ export const CAPABILITIES = [
   'course.publish',
   'course.delete',
   'media.upload',
+  // What the actor's courses and classes sold (ADR 029): an admin sees that of the ones they were given.
   'earnings.read',
+  // The organisation's money as a whole: payouts, held money, debts, Stripe's state, the fee rate.
+  'payouts.read',
   'members.read',
-  'members.manageWriters',
-  'members.manageManagers',
+  // Inviting people, removing them, and choosing their role, courses and classes.
+  'members.manage',
+  // Making someone a superadmin, or taking that away.
+  'members.manageSuperadmins',
+  // Who can open a course, on the course's own page.
+  'course.people',
   'stripe.links',
   // Scheduled classes. `attendance.take` also needs the actor to be the class's assigned
   // instructor; the API checks that separately.
@@ -28,10 +35,10 @@ export const CAPABILITIES = [
   'attendance.read',
   'attendance.take',
   'attendance.review',
-  // Selling classes: a discretionary refund of a seat spends the profile's money, so only the
-  // owner and managers hold it.
+  // Selling classes: a discretionary refund of a seat spends the profile's money, so a standard
+  // member does not hold it.
   'class.refund',
-  // The organisation's plan, and what it uses of it (ADR 018). Choosing a plan is the owner's.
+  // The organisation's plan, and what it uses of it (ADR 018).
   'plan.read',
   'plan.manage',
   // Deleting a file that nothing uses, which frees storage for good.
@@ -46,8 +53,13 @@ export type Capability = (typeof CAPABILITIES)[number]
  */
 export type ProfileStatus = 'applied' | 'approved' | 'rejected'
 
-/** `staff` is a `super_admin` acting inside Teach; it is never stored on a profile. */
-export type ActorRole = 'owner' | 'manager' | 'writer' | 'staff'
+/**
+ * Who someone is in an organisation (ADR 029). The owner and superadmins have everything in it. An
+ * admin runs, and a member edits, the courses they were given; `can` says what a role may do, and
+ * the API says to which courses and classes. `superadmin` has nothing to do with Elevate's own
+ * `super_admin`, who acts inside Teach as `staff` and is never stored on a profile.
+ */
+export type ActorRole = 'owner' | 'superadmin' | 'admin' | 'member' | 'staff'
 /** The roles a user can hold on a profile. */
 export type ProfileRole = Exclude<ActorRole, 'staff'>
 
@@ -58,17 +70,28 @@ export type Actor = {
 
 const ALL: readonly Capability[] = CAPABILITIES
 
-/** What only an owner does: Stripe links, choosing managers and choosing the plan. */
+/** What only the owner does: bank details and choosing superadmins. So is accepting the terms. */
 const OWNER_ONLY: ReadonlySet<Capability> = new Set<Capability>([
   'stripe.links',
-  'members.manageManagers',
-  'plan.manage',
+  'members.manageSuperadmins',
 ])
-const MANAGER: readonly Capability[] = ALL.filter((capability) => !OWNER_ONLY.has(capability))
+const SUPERADMIN: readonly Capability[] = ALL.filter((capability) => !OWNER_ONLY.has(capability))
 
-const WRITER: readonly Capability[] = [
+/** What belongs to the organisation and not to a course or class of it. */
+const NOT_ADMIN: ReadonlySet<Capability> = new Set<Capability>([
+  'profile.edit',
+  'payouts.read',
+  'members.read',
+  'members.manage',
+  'plan.read',
+  'plan.manage',
+  'media.delete',
+])
+const ADMIN: readonly Capability[] = SUPERADMIN.filter((capability) => !NOT_ADMIN.has(capability))
+
+/** A standard member. They reach a class only by teaching it. */
+const MEMBER: readonly Capability[] = [
   'profile.read',
-  'course.create',
   'course.editDraft',
   'media.upload',
   'class.read',
@@ -85,7 +108,9 @@ const STAFF: readonly Capability[] = [
   'course.editDraft',
   'media.upload',
   'earnings.read',
+  'payouts.read',
   'members.read',
+  'course.people',
   'class.read',
   'attendance.read',
   'plan.read',
@@ -93,16 +118,21 @@ const STAFF: readonly Capability[] = [
 
 const TABLE: Record<ActorRole, ReadonlySet<Capability>> = {
   owner: new Set(ALL),
-  manager: new Set(MANAGER),
-  writer: new Set(WRITER),
+  superadmin: new Set(SUPERADMIN),
+  admin: new Set(ADMIN),
+  member: new Set(MEMBER),
   staff: new Set(STAFF),
 }
 
 /**
  * The most that the owner and members of a closed profile get. A role never gains from this: a
- * writer cannot edit the profile when it is open, so not while it is closed either.
+ * member cannot edit the profile when it is open, so not while it is closed either.
  */
-const CLOSED: ReadonlySet<Capability> = new Set<Capability>(['profile.read', 'profile.edit'])
+const CLOSED: ReadonlySet<Capability> = new Set<Capability>([
+  'profile.read',
+  'profile.edit',
+  'payouts.read',
+])
 
 export function can(actor: Actor, capability: Capability): boolean {
   const granted = TABLE[actor.role].has(capability)

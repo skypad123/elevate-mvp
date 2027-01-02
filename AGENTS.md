@@ -72,8 +72,17 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
 - What people read is "organisation"; the code, database and routes say `profile`, and both mean the
   same (ADR 018). No text says "profile" for it. An organisation is not a person's or a company's:
   nothing reads `profiles.type`. Who is paid is asked once, when payments are set up
-  (`payeeSchema`), and only then is there a `legal_entities` row. A person may own several, and any
-  of them can have managers.
+  (`payeeSchema`), and only then is there a `legal_entities` row. A person may own several.
+- Roles in an organisation are owner, superadmin, admin and member (ADR 029), on screen "Standard
+  member". A request passes two checks: `can` (what the role may do) and the actor's `access` (which
+  courses and classes). Every Teach lookup of a course, class, payment or file takes its filter from
+  `apps/api/src/lib/access.ts` in the same query, and what was not given answers 404. Nothing else in the
+  API compares a role to decide what someone sees. `runClasses` is for running a class, `openClasses` adds
+  the ones the actor teaches; in Teach a move on a class also asks `viewerRuns`.
+- Only `member-access.service.ts` writes `member_courses` and `member_classes`, by `version_group_id`
+  and class ID. What creates a course or class gives it to its creator (`giveMadeCourse`,
+  `giveMadeClass`) in the same transaction. Money of the whole organisation (payouts, held money, the
+  commission rate) needs `payouts.read`; `earnings.read` is for the sales of what someone runs.
 - An organisation's owner accepts the organisation terms before anyone uses it in Teach (ADR 024):
   `requireProfile` answers 403 `terms_required` until there is a `terms_acceptances` row for
   `ORGANISATION_TERMS_VERSION`. A route takes `{ beforeTerms: true }` only if the terms leave it
@@ -87,7 +96,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   transaction that adds it) or a new upload (`assertStorage`) and never takes anything away. Nobody
   is charged for a plan. A new organisation gets its plan in the transaction that creates it
   (`start`). `FilesService` lists an organisation's files and deletes one that nothing uses: a new
-  column or text that points at a media asset goes into its `inUse` (courses: `usedInCourses`).
+  column or text that points at a media asset goes into `inUse` and `openFiles` in
+  `media-use.ts` (courses: `usedInCourses`).
 - Inside `db.transaction` use only `tx`. A query on `deps.db` there waits for a second connection
   and hangs the API tests.
 - Support's own staff are managed in its
@@ -201,7 +211,8 @@ with `npx expo install <pkg>` so versions come from SDK 58's bundled module list
   (`apps/api/test/class-materials-guards.test.ts`, ADR 014). A full-client lookup by learner and
   course adds `classId: { isNull: true }`.
 - A lookup of a class for Teach goes through `ClassesService.load`, which filters by the actor's
-  profile (and a writer's assignment) in the same query and answers 404 when no row matches.
+  profile and the classes they run in the same query and answers 404 when no row matches.
+  `loadOpen` also finds the ones they only teach: for the roster, the plan and joining details.
 - The API runs as the database user `elevate_api`, which owns no table, cannot create one and
   cannot update or delete `attendance_events`; the API tests run as it too. Anything that needs
   the owner, such as a migration or `reset-schema.js`, runs from the migration task

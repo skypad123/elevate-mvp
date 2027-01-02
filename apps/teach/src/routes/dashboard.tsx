@@ -15,16 +15,17 @@ import {
 import { usePortalAuth } from '@elevate/web-ui/portal'
 import { useErrorMessage, useT } from '@elevate/web-ui/preferences'
 import { ArrowRight, BookOpen, CreditCard, ExternalLink, ShieldCheck } from 'lucide-react'
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { CourseStatusBadge } from '../components/course-status'
+import { NothingAssigned, useIsGiven } from '../components/nothing-assigned'
 import { PayeeDialog } from '../components/payee-dialog'
 import { useClassSales } from '../lib/classes'
 import { useCourses } from '../lib/courses'
 import { useCurrentProfile } from '../lib/profile'
 import { useEarnings, useStripeLinks, useStripeStatus } from '../lib/queries'
 
-/** The profile's payout account. Anyone on the profile sees its state; only the owner manages it. */
+/** The profile's payout account. The owner and superadmins see its state; only the owner manages it. */
 export function StripeCard() {
   const { profile, can } = useCurrentProfile()
   const stripe = useStripeStatus()
@@ -102,11 +103,9 @@ export function StripeCard() {
             {status?.connected ? t('payments.finishOnboarding') : t('stripe.connect')}
           </Button>
         )}
-        {enabled ? (
+        {enabled && typeof profile?.commissionBps === 'number' ? (
           <span className="text-small text-ink-tertiary">
-            {t('payments.commission', {
-              rate: profile ? formatBps(profile.commissionBps) : '—',
-            })}
+            {t('payments.commission', { rate: formatBps(profile.commissionBps) })}
           </span>
         ) : null}
         {status && !enabled && !nameMismatch && status.detailsSubmitted ? (
@@ -129,6 +128,18 @@ export function StripeCard() {
 /** How many courses the dashboard lists: an even number, for the two columns of a wide window. */
 const SHOWN = 8
 
+/** The courses, beside the payout account for those who see it. */
+function Beside({ children }: { children: ReactNode }) {
+  const { can } = useCurrentProfile()
+  return can('payouts.read') ? (
+    <WithAside className="mt-6" aside={<StripeCard />}>
+      {children}
+    </WithAside>
+  ) : (
+    <div className="mt-6">{children}</div>
+  )
+}
+
 export function Dashboard() {
   const { user } = usePortalAuth()
   const { displayName, path, can } = useCurrentProfile()
@@ -137,6 +148,7 @@ export function Dashboard() {
   const courses = useCourses()
   const seesMoney = can('earnings.read')
   const creates = can('course.create')
+  const isGiven = useIsGiven()
   const earnings = useEarnings(seesMoney)
   const list = (courses.data ?? []).filter((c) => c.status !== 'archived')
   const live = list.filter((c) => c.status === 'live').length
@@ -178,14 +190,14 @@ export function Dashboard() {
           />
         )}
       </StatGrid>
-      <WithAside className="mt-6" aside={<StripeCard />}>
+      <Beside>
         <Card as="section">
           <CardHeader
             title={t('nav.courses')}
             description={
               creates
                 ? t('dashboard.courses.description')
-                : t('dashboard.courses.description.writer')
+                : t('dashboard.courses.description.member')
             }
             action={<ShieldCheck className="size-5 text-brand-fg" />}
           />
@@ -198,15 +210,13 @@ export function Dashboard() {
               body={errorMessage(courses.error)}
               className="py-8"
             />
+          ) : list.length === 0 && isGiven ? (
+            <NothingAssigned icon={BookOpen} className="py-8" />
           ) : list.length === 0 ? (
             <EmptyState
               icon={BookOpen}
               title={t('dashboard.courses.empty.title')}
-              body={
-                creates
-                  ? t('dashboard.courses.empty.body')
-                  : t('dashboard.courses.empty.body.writer')
-              }
+              body={t('dashboard.courses.empty.body')}
               action={
                 creates ? (
                   <Button asChild variant="secondary">
@@ -242,7 +252,7 @@ export function Dashboard() {
             </ul>
           )}
         </Card>
-      </WithAside>
+      </Beside>
     </>
   )
 }

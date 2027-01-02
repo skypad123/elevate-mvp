@@ -53,10 +53,11 @@ export function classRefusal(error: unknown): string {
   return refusalText(error instanceof ApiError ? error.code : undefined, errorMessage(error))
 }
 
-export function useClasses() {
+export function useClasses(enabled = true) {
   const { profileId } = useCurrentProfile()
   return useQuery({
     queryKey: classKeys.list(profileId),
+    enabled,
     queryFn: async () =>
       (await unwrap(await scoped.classes.$get({ param: { profileId } }))).items as ClassSummary[],
   })

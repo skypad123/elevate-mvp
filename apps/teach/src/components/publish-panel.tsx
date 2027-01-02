@@ -155,7 +155,7 @@ function PublishButton({
   if (!can('course.publish'))
     return (
       <p className="text-small text-ink-secondary">
-        Publishing a course is for the owner or a manager.
+        Publishing is for an admin of this course, a superadmin or the owner.
       </p>
     )
   return (

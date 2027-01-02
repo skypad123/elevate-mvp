@@ -1,4 +1,4 @@
-import type { Locale } from '@elevate/core'
+import type { Locale, MembershipRole } from '@elevate/core'
 import {
   codePeriod,
   DRAFT_LOCK_HEADER,
@@ -14,6 +14,7 @@ import { and, asc, eq, isNull } from 'drizzle-orm'
 import { createApp } from '../../src/app'
 import type { Deps } from '../../src/deps'
 import { loadEnv } from '../../src/env'
+import { EVERYTHING } from '../../src/lib/access'
 import { codesFor, newBlockSecret } from '../../src/lib/class-code'
 import { hmacHex } from '../../src/lib/crypto'
 import { silentLogger } from '../../src/lib/logger'
@@ -443,10 +444,30 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     return { user, profile, payoutAccount }
   }
 
-  /** Makes `email` a manager or writer of a profile, written straight to the database. */
-  async function addMember(profileId: string, email: string, role: 'manager' | 'writer') {
+  /**
+   * Makes `email` a member of a profile, written straight to the database. Without `access` they have
+   * every course, and an admin every class, as the members from before ADR 029 do.
+   */
+  async function addMember(
+    profileId: string,
+    email: string,
+    role: MembershipRole,
+    access?: { courseIds?: string[]; classIds?: string[] },
+  ) {
     const user = await ensureUser(email)
-    await db.insert(s.profileMemberships).values({ profileId, userId: user.id, role })
+    const userId = user.id
+    const all = access === undefined
+    await db
+      .insert(s.profileMemberships)
+      .values({ profileId, userId, role, allCourses: all, allClasses: all && role === 'admin' })
+    for (const courseId of access?.courseIds ?? []) {
+      const course = await db.query.courses.findFirst({ where: { id: courseId } })
+      if (!course) throw new Error('no such course')
+      const { versionGroupId } = course
+      await db.insert(s.memberCourses).values({ profileId, userId, versionGroupId })
+    }
+    for (const classId of access?.classIds ?? [])
+      await db.insert(s.memberClasses).values({ profileId, userId, classId })
     return user
   }
 
@@ -898,6 +919,7 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       profileId,
       userId: profile.ownerUserId,
       profileStatus: profile.status,
+      access: EVERYTHING,
     })
     if (status.payoutMode !== 'manual') throw new Error(`opting in left ${status.payoutMode}`)
     return status

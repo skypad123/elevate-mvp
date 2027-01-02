@@ -35,6 +35,7 @@ import {
   NetEarningsCard,
   SplitBar,
 } from '../components/earnings-charts'
+import { GivenEarnings } from '../components/given-earnings'
 import { formatClassDate, useClassSales } from '../lib/classes'
 import { useCurrentProfile } from '../lib/profile'
 import { useCourseEarnings, useEarnings, useReconciliation, useStripeLinks } from '../lib/queries'
@@ -367,7 +368,7 @@ export function EarningsPage() {
   const earnings = useEarnings()
   const { path, can, profile } = useCurrentProfile()
   const links = useStripeLinks()
-  const sales = useClassSales(!!profile?.classesEnabled)
+  const sales = useClassSales(!!profile?.classesEnabled && can('payouts.read'))
   // On manual payouts Elevate pays the profile; until then Stripe does, on its own schedule.
   const heldPayouts = sales.data?.payoutMode === 'manual'
   // Stripe links are the owner's; everyone else who can read earnings sees the figures only.
@@ -392,6 +393,7 @@ export function EarningsPage() {
       </>
     )
   const e = earnings.data
+  if (e.scope === 'given') return <GivenEarnings e={e} />
   const sold = e.totals.paymentCount > 0
   const courses = e.courses.map((c) => ({
     ...c,

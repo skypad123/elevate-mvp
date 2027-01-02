@@ -23,7 +23,7 @@ beforeAll(async () => {
   t = await createTestApp()
   profileId = (await t.createProfile('owner@example.com')).profile.id
   courseId = (await t.createCourse(profileId, { status: 'live' })).courseId
-  const instructor = await t.addMember(profileId, 'writer@example.com', 'writer')
+  const instructor = await t.addMember(profileId, 'writer@example.com', 'member')
   ;({ classId, blockId } = await t.createClass(profileId, courseId, {
     instructorUserId: instructor.id,
   }))
@@ -104,7 +104,7 @@ describe('overturning a check-in', () => {
     expect(events[1]).toMatchObject({
       type: 'overturn',
       refersToEventId: checkInRow?.id,
-      actorRole: 'writer',
+      actorRole: 'member',
       reasonCode: 'not_in_room',
     })
     // a second overturn finds no standing check-in
@@ -186,7 +186,7 @@ describe('marking by hand', () => {
       disputeUntil: new Date(t.now().getTime() + DISPUTE_WINDOW_MS).toISOString(),
     })
     const stored = await markEventOf(absent.enrollment.id)
-    expect(stored).toMatchObject({ idDocumentType: 'nric', actorRole: 'writer' })
+    expect(stored).toMatchObject({ idDocumentType: 'nric', actorRole: 'member' })
 
     const again = await mark(writer, absent.enrollment.id)
     expect(again.status).toBe(409)

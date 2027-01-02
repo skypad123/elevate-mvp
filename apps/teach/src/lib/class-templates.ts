@@ -15,7 +15,7 @@ import { retryUnlessRefused } from './classes'
 import { templateKeys } from './keys'
 import { useCurrentProfile } from './profile'
 
-/** Class templates (ADR 028). Only the owner and managers see them, so only they ask. */
+/** Class templates (ADR 028). Only those who set classes up see them, so only they ask. */
 const scoped = api.teach.profiles[':profileId']
 const templates = scoped['class-templates']
 

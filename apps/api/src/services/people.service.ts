@@ -78,7 +78,7 @@ export function personSummary(user: UserWithRelations): PersonSummary {
     avatarUrl: staff ? user.supportAvatarUrl : user.avatarUrl,
     roles: user.roles.map((r) => r.role),
     createdAt: user.createdAt.toISOString(),
-    // Owned profiles first, then the ones the person is a manager or writer of.
+    // Owned profiles first, then the ones the person is a member of.
     profiles: [
       ...user.ownedProfiles.map((p) => profileSummary(p, 'owner')),
       ...user.memberships.map((m) => profileSummary(m.profile, m.role)),
