@@ -52,7 +52,9 @@ export function CoursePeople({ course }: { course: { id: string; title: string }
           having.length > 0 && 'border-t border-border pt-3',
         )}
       >
-        {having.length > 0 ? 'And everyone who sees everything: ' : 'Only who sees everything: '}
+        {having.length > 0
+          ? 'And everyone who sees everything: '
+          : 'Only those who see everything: '}
         {names(everything.map((p) => p.name))}.
       </p>
       {can('members.manage') ? (

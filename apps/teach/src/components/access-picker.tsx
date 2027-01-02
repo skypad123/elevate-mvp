@@ -97,7 +97,7 @@ function PickList({
       <div className="flex flex-wrap items-center justify-between gap-3 px-card-pad py-4">
         <h2 className="flex items-baseline gap-3 text-h3 text-ink">
           {title}
-          <span className="text-small font-normal text-ink-secondary tabular-nums">
+          <span className="whitespace-nowrap text-small font-normal text-ink-secondary tabular-nums">
             {t('members.pick.count', { picked: count, total: rows.length })}
           </span>
         </h2>
@@ -146,7 +146,7 @@ function PickList({
                   <span className="block text-note text-ink-secondary">{row.note}</span>
                 </span>
                 {on !== had ? (
-                  <Badge tone="brand">
+                  <Badge tone="brand" className={on ? 'bg-surface' : undefined}>
                     {t(on ? 'members.pick.added' : 'members.pick.takenAway')}
                   </Badge>
                 ) : (
