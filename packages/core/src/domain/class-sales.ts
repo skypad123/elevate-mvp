@@ -43,8 +43,6 @@ export const SWITCHING_STALE_MS = 5 * MINUTE_MS
 export const REFUND_MAX_ATTEMPTS = 96
 /** Past this age a Stripe step is looked up at Stripe before it is repeated. */
 export const IDEMPOTENCY_TRUST_MS = 23 * HOUR_MS
-/** The held-payout terms a profile's owner accepts. */
-export const CLASS_SALES_TERMS_VERSION = '2026-12'
 /** The refund terms a learner is shown before paying for a seat. */
 export const REFUND_TERMS_VERSION = '2026-12'
 /** The only payment methods a class payment page allows. */

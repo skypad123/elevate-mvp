@@ -1,8 +1,11 @@
 # Held-Payout Terms
 
-- **Status:** Draft, revised on 2026-11-25 for the author's best-guess
+- **Status:** Replaced on 2027-01-02 by the
+  [organisation terms](./organisation-terms.md); the product no longer shows it.
+  It was a draft, revised on 2026-11-25 for the author's best-guess
   answers. Not read by a lawyer. Not signed off by the author. Not in force.
-- **Version:** `2026-12`, carried in the code as `CLASS_SALES_TERMS_VERSION`.
+- **Version:** `2026-12`. A row copied from an acceptance of it in
+  `terms_acceptances` reads `held-payout-2026-12`.
 - **Who sees it:** the owner of a teaching profile, on the class-sales card
   in Teach Settings, above "Accept and start selling classes". Accepting is
   what the design calls opting in.

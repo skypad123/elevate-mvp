@@ -1,9 +1,9 @@
 import type { Locale } from '@elevate/core'
 import {
-  CLASS_SALES_TERMS_VERSION,
   codePeriod,
   DRAFT_LOCK_HEADER,
   draftLockIsActive,
+  ORGANISATION_TERMS_VERSION,
   REFUND_TERMS_VERSION,
   SITE_HEADER,
   siteUrl,
@@ -22,6 +22,10 @@ import { FakePaymentsProvider, type PaymentsWebhookEvent } from '../../src/provi
 import { FakeStorage } from '../../src/providers/storage'
 import { FakeVideoProvider } from '../../src/providers/video'
 import { ClassSalesService } from '../../src/services/class-sales.service'
+import { TermsService } from '../../src/services/terms.service'
+
+/** What the organisation form sends besides its fields: it accepts the terms (ADR 024). */
+export const TERMS = { termsVersion: ORGANISATION_TERMS_VERSION, locale: 'en' } as const
 
 export type ApiResponse<T = unknown> = { status: number; body: T; res: Response }
 
@@ -381,6 +385,8 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
       payable?: boolean
       /** The course site's address; made up when left out, and none before approval. */
       siteSlug?: string
+      /** False leaves the owner still to accept the organisation terms (ADR 024). */
+      terms?: boolean
     } = {},
   ) {
     const user = await ensureUser(email)
@@ -417,6 +423,9 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     await db
       .insert(s.subscriptions)
       .values({ profileId: profile.id, planId: founder.id, startedAt: clock })
+    if (options.terms !== false) {
+      await new TermsService(deps).record(db, profile.id, user.id, { locale: 'en' })
+    }
     const payoutAccount = options.payable ? await makePayable(profile.id) : null
     return { user, profile, payoutAccount }
   }
@@ -866,15 +875,12 @@ export async function createTestApp(overrides: Record<string, string> = {}) {
     })
     if (!profile) throw new Error(`no profile ${profileId}`)
     if (!profile.payoutAccount) await makePayable(profileId)
-    const status = await new ClassSalesService(deps).accept(
-      {
-        role: 'owner',
-        profileId,
-        userId: profile.ownerUserId,
-        profileStatus: profile.status,
-      },
-      { termsVersion: CLASS_SALES_TERMS_VERSION },
-    )
+    const status = await new ClassSalesService(deps).start({
+      role: 'owner',
+      profileId,
+      userId: profile.ownerUserId,
+      profileStatus: profile.status,
+    })
     if (status.payoutMode !== 'manual') throw new Error(`opting in left ${status.payoutMode}`)
     return status
   }

@@ -203,10 +203,9 @@ describe('one run', () => {
     const token = (await t.signIn(sell.email, 'teach')).token as string
     const accepted = await t.api(
       'POST',
-      `/api/teach/profiles/${sell.profileId}/class-sales/accept`,
+      `/api/teach/profiles/${sell.profileId}/class-sales/start`,
       {
         token,
-        body: { termsVersion: '2026-12' },
       },
     )
     expect(accepted.body.classSales.payoutMode).toBe('switching')

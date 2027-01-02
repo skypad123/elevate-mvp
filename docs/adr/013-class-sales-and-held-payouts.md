@@ -43,7 +43,8 @@ course, and nothing limited how many learners could pay for the last seat.
   - class sales would be a second payment model beside ADR 003;
   - Stripe's fee on a cancelled seat would have to come out of a later transfer.
 - **A profile opts in, and can leave on 30 days' notice** (G16). Only the owner opts in
-  (`stripe.links` and a recent sign-in), with a payable account and the current held-payout terms.
+  (`stripe.links` and a recent sign-in), with a payable account. (Until [ADR 024](024-organisation-terms.md)
+  it also took the acceptance of the held-payout terms.)
   One transaction records the acceptance and sets `payout_mode` to `switching`; then the Stripe
   account is switched to manual payouts and its balance read; then one transaction sets `manual`
   and `manual_since` and writes the balance as two opening adjustments. The release job finishes an
@@ -145,10 +146,10 @@ course, and nothing limited how many learners could pay for the last seat.
   Elevate keeps the difference when Stripe's fee is lower, as on PayNow (S$7.09 on S$500), and bears
   it when it is higher, as on a card issued abroad. The refund rules use the fee Stripe charged.
 - **The terms in [`docs/terms/`](../terms/README.md) are the source** of the refund terms a learner
-  is shown before paying and the held-payout terms an owner accepts. The screens' text in the
+  is shown before paying. What an owner accepts is
+  [ADR 024](024-organisation-terms.md). The screens' text in the
   message catalogs follows them, and is corrected when the two differ. Each set has a version,
-  `REFUND_TERMS_VERSION` and `CLASS_SALES_TERMS_VERSION`; the API refuses a class checkout that does
-  not name the current refund terms, and records which version an owner accepted.
+  `REFUND_TERMS_VERSION`; the API refuses a class checkout that does not name the current one.
 
 ## Consequences
 

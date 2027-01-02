@@ -7,6 +7,7 @@ import { lastProfileId, useCurrentProfile, useOptionalProfile } from '../lib/pro
 import { profilePath } from '../lib/urls'
 import { ProfileSwitcher, StaffBanner, TeachLayout } from './layout'
 import { PendingPage } from './pending'
+import { TermsGate } from './terms-gate'
 
 /**
  * `/` has no page of its own. It opens the profile last used in this browser if the user is still
@@ -32,10 +33,19 @@ export function HomeRedirect() {
  * was asked for; its form is the one other page it has.
  */
 export function ProfileGate() {
-  const { status, profileId } = useCurrentProfile()
+  const { status, profileId, profile, loading } = useCurrentProfile()
   const { pathname } = useLocation()
   const sub = pathname.slice(profilePath(profileId).length)
   const open = status === 'approved'
+
+  // The owner accepts the current terms before anything else (ADR 024). The API refuses the rest.
+  if (open && loading) return <FullPageSpinner />
+  if (open && profile?.terms && !profile.terms.accepted)
+    return (
+      <OnboardingLayout>
+        <TermsGate profile={profile} />
+      </OnboardingLayout>
+    )
 
   // The pages Stripe sends the owner back to only wait and redirect. They sit outside both
   // layouts, so nothing starts them a second time.

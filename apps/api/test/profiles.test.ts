@@ -1,11 +1,12 @@
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestApp, type TestApp } from './helpers/test-app'
+import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
 let t: TestApp
 
 const application = {
+  ...TERMS,
   displayName: 'Hana Sato',
   headline: 'Ikebana teacher and florist',
   bio: 'Fifteen years arranging flowers for hotels and eight years teaching the Sogetsu school to complete beginners.',

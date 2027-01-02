@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestApp, type TestApp } from './helpers/test-app'
+import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
 /**
  * The headline loop from docs/spec.md, scripted end to end on the fake Stripe/Mux/mail providers:
@@ -56,6 +56,7 @@ describe('money loop', () => {
     const opened = await t.api('POST', '/api/teach/apply', {
       token: teacher,
       body: {
+        ...TERMS,
         displayName: 'Noor Hassan',
         headline: 'Batik artist and workshop lead',
         bio: 'Fifteen years of hand-drawn batik in Kampong Glam, and eight years teaching weekend workshops for complete beginners.',

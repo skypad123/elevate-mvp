@@ -43,6 +43,8 @@ export type CurrentProfile = {
   actingAsStaff: boolean
   /** The whole profile (commission, payout account, company), once loaded. */
   profile: ProfileView | undefined
+  /** True until the API has answered about the profile. */
+  loading: boolean
   /** The same rule the API enforces, so screens hide what the API would refuse. */
   can: (capability: Capability) => boolean
   /** A path inside this profile: `path('/courses')` is `/p/<id>/courses`. */
@@ -57,6 +59,8 @@ export function useProfileView(profileId: string | undefined) {
     queryKey: teachKeys.profile(profileId ?? ''),
     enabled: !!profileId,
     retry: false,
+    // A new version of the terms can come while a tab is open (ADR 024).
+    refetchOnWindowFocus: true,
     queryFn: async () =>
       (
         await unwrap(
@@ -95,10 +99,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       displayName: view?.displayName ?? mine?.displayName ?? '',
       actingAsStaff: role === 'staff',
       profile: view,
+      loading: query.isPending,
       can: (capability) => can({ role, profileStatus: status }, capability),
       path: (sub = '') => profilePath(profileId, sub),
     }
-  }, [profileId, role, mine, view])
+  }, [profileId, role, mine, view, query.isPending])
 
   useEffect(() => {
     if (value) rememberProfile(value.profileId)

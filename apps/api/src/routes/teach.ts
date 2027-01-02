@@ -1,4 +1,5 @@
 import {
+  acceptTermsSchema,
   type Capability,
   changeRoleSchema,
   choosePlanSchema,
@@ -28,6 +29,7 @@ import {
   type AppEnv,
   ensureActor,
   ensureUser,
+  type ProfileOptions,
   requireProfile,
   requireRecentSignIn,
   requireUser,
@@ -41,6 +43,7 @@ import { FilesService } from '../services/files.service'
 import { MembersService } from '../services/members.service'
 import { PlansService } from '../services/plans.service'
 import { ProfilesService } from '../services/profiles.service'
+import { TermsService } from '../services/terms.service'
 
 /**
  * Elevate Teach. A few routes sit outside a profile: listing the caller's organisations, opening
@@ -62,7 +65,9 @@ export const teachRoutes = (deps: Deps) => {
   const earnings = new EarningsService(deps)
   const plans = new PlansService(deps)
   const files = new FilesService(deps)
-  const on = (capability: Capability) => requireProfile(deps, capability)
+  const terms = new TermsService(deps)
+  const on = (capability: Capability, options?: ProfileOptions) =>
+    requireProfile(deps, capability, options)
   const recentSignIn = requireRecentSignIn(deps)
   const courseId = uuidParam('id', 'Course')
   const lessonId = uuidParam('id', 'Lesson')
@@ -95,7 +100,7 @@ export const teachRoutes = (deps: Deps) => {
         return c.json({ accepted }, 200)
       })
       // ── the profile ──
-      .get('/profiles/:profileId/profile', on('profile.read'), async (c) => {
+      .get('/profiles/:profileId/profile', on('profile.read', { beforeTerms: true }), async (c) => {
         const profile = await profiles.getProfile(ensureActor(c.get('actor')))
         return c.json({ profile }, 200)
       })
@@ -112,11 +117,21 @@ export const teachRoutes = (deps: Deps) => {
           return c.json({ profile }, 200)
         },
       )
+      // `profile.edit` lets the request in; the service lets only the owner through.
+      .post(
+        '/profiles/:profileId/terms/accept',
+        on('profile.edit', { beforeTerms: true }),
+        validate('json', acceptTermsSchema),
+        async (c) => {
+          const accepted = await terms.accept(ensureActor(c.get('actor')), c.req.valid('json'))
+          return c.json({ terms: accepted }, 200)
+        },
+      )
       // Opening an organisation that is still closed (ADR 017). `profile.edit` lets the request in;
       // the service lets only the owner through, and only while it is closed.
       .put(
         '/profiles/:profileId/apply',
-        on('profile.edit'),
+        on('profile.edit', { beforeTerms: true }),
         validate('json', openOrganisationSchema),
         async (c) => {
           const profile = await profiles.reopen(

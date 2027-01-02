@@ -1,6 +1,4 @@
 import {
-  type AcceptClassSales,
-  CLASS_SALES_TERMS_VERSION,
   type ClassSalesStatus,
   SWITCHING_STALE_MS,
   UNFINISHED_SEAT_REFUND_STATUSES,
@@ -9,7 +7,7 @@ import { schema as s } from '@elevate/db'
 import { and, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm'
 import type { Deps } from '../deps'
 import { simpleEmail } from '../emails/templates'
-import { errors, HttpError } from '../lib/errors'
+import { errors } from '../lib/errors'
 import { isPayable } from '../lib/payout'
 import type { ProfileActor } from '../middleware/auth'
 import { recordAudit } from './audit.service'
@@ -20,7 +18,7 @@ const LEAVE_NOTICE_MS = 30 * 24 * 60 * 60 * 1000
 type PayoutAccountRow = typeof s.payoutAccounts.$inferSelect
 
 /**
- * A profile's opting in to class sales, and its leaving (docs/designs/scheduled-classes-selling.md,
+ * A profile's starting to sell classes, and its leaving (docs/designs/scheduled-classes-selling.md,
  * "Opting in"). Opting in changes a Stripe account and a profile together, so the intent is
  * recorded first (`switching`) and the Stripe steps follow; a request that dies after the first
  * step leaves a state the release job finishes with `finishStale`. While an account is not
@@ -46,25 +44,18 @@ export class ClassSalesService {
       payoutMode: account?.payoutMode ?? null,
       payable: isPayable(account),
       acceptedAt: profile.classSalesAcceptedAt?.toISOString() ?? null,
-      termsVersion: profile.classSalesTermsVersion,
-      currentTermsVersion: CLASS_SALES_TERMS_VERSION,
       leaveRequestedAt: account?.leaveRequestedAt?.toISOString() ?? null,
       leaveOn: account?.leaveOn?.toISOString() ?? null,
     }
   }
 
   /**
-   * The owner accepts the held-payout terms. Step 1 records the acceptance and sets the account to
+   * The owner starts selling classes; the terms that cover it are already accepted (ADR 024). Step 1 records it and sets the account to
    * `switching` in one transaction; `finishSwitching` then does the Stripe steps. If those fail,
    * the account stays `switching` and the answer says so; the job finishes it.
    */
-  async accept(actor: ProfileActor, input: AcceptClassSales): Promise<ClassSalesStatus> {
+  async start(actor: ProfileActor): Promise<ClassSalesStatus> {
     const { db, log } = this.deps
-    if (input.termsVersion !== CLASS_SALES_TERMS_VERSION) {
-      throw new HttpError(422, 'terms_version', 'These are not the current held-payout terms', {
-        current: CLASS_SALES_TERMS_VERSION,
-      })
-    }
     const profile = await this.load(actor.profileId)
     const account = profile.payoutAccount
     if (account && account.payoutMode !== 'automatic') {
@@ -88,7 +79,6 @@ export class ClassSalesService {
         .set({
           classSalesAcceptedAt: now,
           classSalesAcceptedBy: actor.userId,
-          classSalesTermsVersion: input.termsVersion,
         })
         .where(eq(s.profiles.id, profile.id))
       return true
@@ -153,7 +143,6 @@ export class ClassSalesService {
         entityId: account.profileId,
         profileId: account.profileId,
         metadata: {
-          termsVersion: account.profile.classSalesTermsVersion,
           payoutAccountId: account.id,
           openingAvailableCents: balance.availableCents,
           openingPendingCents: balance.pendingCents,

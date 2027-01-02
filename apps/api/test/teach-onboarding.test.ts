@@ -1,7 +1,7 @@
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestApp, type TestApp } from './helpers/test-app'
+import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
 let t: TestApp
 let applicant: string
@@ -14,6 +14,7 @@ let profileId: string
 const teach = (path: string) => `/api/teach/profiles/${profileId}${path}`
 
 const application = {
+  ...TERMS,
   displayName: 'Mei Lin Tan',
   headline: 'Ceramicist and studio teacher',
   bio: 'Twelve years of throwing pots and eight years teaching beginners how to read clay with their hands.',

@@ -1,7 +1,7 @@
 import { schema as s } from '@elevate/db'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createTestApp, type TestApp } from './helpers/test-app'
+import { createTestApp, TERMS, type TestApp } from './helpers/test-app'
 
 /**
  * Subscription plans (ADR 018): Support writes them, each organisation is on one, and a plan's
@@ -231,6 +231,7 @@ describe('the life of a plan', () => {
     const opened = await t.api('POST', '/api/teach/apply', {
       token: await signIn('newcomer@example.com'),
       body: {
+        ...TERMS,
         displayName: 'Newcomer',
         headline: 'A new teacher here',
         bio: 'Ten years of teaching people to cook at home, with what the market has that day.',

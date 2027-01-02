@@ -25,12 +25,6 @@ export const organisationFormEn = {
   // Under the section: the plan the organisation starts on is not chosen here
   'organisationForm.plan':
     'You start on the plan Elevate gives every new organisation. You find what it includes under Settings.',
-  // Agreement wording, beside the button. "It" in "while it is listed" is the content
-  'organisationForm.agreement':
-    'By opening an organisation you confirm that you may act for it, and agree to the teacher agreement: the organisation owns its content; Elevate holds a non-exclusive hosting licence while it is listed.',
-  // Agreement wording, under the first sentence. "Its course card" is the card of the course on the course site
-  'organisationForm.agreementPreviews':
-    'Elevate may show a few silent seconds of video from each of your courses on its course card, as a preview that anyone can see; you can change the preview or turn it off for each course.',
   'organisationForm.submit': 'Open my course site',
   // Toast once it is open: its title and its description
   'organisationForm.sent.title': 'Your course site is open',

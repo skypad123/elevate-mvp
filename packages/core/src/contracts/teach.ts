@@ -7,6 +7,7 @@ import { ENTITY_TYPES, type EntityType, isValidUen, normaliseUen, UEN_EXAMPLE } 
 import type { HeldClassView, ProfilePayoutView } from './class-sales'
 import { emailSchema, uuidSchema } from './common'
 import type { PlanUsage } from './plans'
+import { type Locale, localeSchema } from './preferences'
 import { siteSlugSchema } from './site'
 
 /**
@@ -19,8 +20,22 @@ export const openOrganisationSchema = z.object({
   bio: z.string().trim().min(50).max(3000),
   /** The address of the course site. Left out, it is made from the name. */
   siteSlug: siteSlugSchema.optional(),
+  /** The organisation terms the form showed, and their language: sending it accepts them. */
+  termsVersion: z.string().trim().min(1).max(40),
+  locale: localeSchema,
 })
 export type OpenOrganisation = z.infer<typeof openOrganisationSchema>
+
+/** `POST /teach/profiles/:profileId/terms/accept`, by the owner. */
+export const acceptTermsSchema = openOrganisationSchema.pick({ termsVersion: true, locale: true })
+export type AcceptTerms = z.infer<typeof acceptTermsSchema>
+
+/** Where an organisation stands on the current terms. */
+export type ProfileTerms = {
+  version: string
+  /** Null until the owner has accepted the current version. */
+  accepted: { at: string; by: string | null; locale: Locale } | null
+}
 
 export const entityTypeSchema = z.enum(ENTITY_TYPES)
 
@@ -282,6 +297,8 @@ export type ProfileView = {
   classesEnabled: boolean
   /** When the profile opened, or was approved before ADR 017. Null while it is closed. */
   openedAt: string | null
+  /** The organisation terms: whether the current version still waits for the owner. */
+  terms: ProfileTerms
 }
 
 // ── Course builder views ─────────────────────────────────────────────────────
